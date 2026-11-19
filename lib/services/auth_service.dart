@@ -12,6 +12,7 @@ import 'package:aqar_user/core/auth/auth_challenge_service.dart';
 import 'package:aqar_user/core/auth/login_security_db.dart';
 import 'package:aqar_user/core/input/input_normalizers.dart';
 import 'package:aqar_user/core/security/install_device_identity.dart';
+import 'package:aqar_user/core/share/app_listing_links.dart';
 
 class LoginResult {
   final bool ok;
@@ -497,6 +498,9 @@ class AuthService {
   /* ============================================================
    * Password recovery
    * ============================================================ */
+
+  static String? passwordRecoveryRedirectUrl({bool isWeb = kIsWeb}) =>
+      isWeb ? AppListingLinks.webOrigin : null;
 
   static Future<LoginResult> sendResetPasswordEmail({
     required String username,

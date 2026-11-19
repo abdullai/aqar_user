@@ -36,11 +36,15 @@ void main() {
     expect(programmaticCheck, greaterThan(historyCheck));
   });
 
-  test('map picker route is excluded from browser history syncing', () {
+  test('map picker routes are excluded from browser history syncing', () {
     final src =
         File('lib/core/navigation/web_in_app_nav.dart').readAsStringSync();
 
     expect(src.contains("route.settings.name == '/map-picker'"), isTrue);
+    expect(
+      src.contains("route.settings.name == '/national-address-picker'"),
+      isTrue,
+    );
     expect(src.split('_bypassesHistory(route)').length - 1, 2);
   });
 
@@ -55,7 +59,7 @@ void main() {
     expect(src.contains('onSubmitted: (_) => _submitSearch()'), isTrue);
   });
 
-  test('map close cancels while confirming copies coordinates and address', () {
+  test('map close confirms and copies coordinates and address', () {
     final picker = File('lib/screens/national_address_picker_screen.dart')
         .readAsStringSync();
     final confirmStart = picker.indexOf('void _confirmSelection()');
@@ -68,7 +72,7 @@ void main() {
         listing.indexOf('Future<void> _fillLocationFromNearest()', applyStart);
     final apply = listing.substring(applyStart, applyEnd);
 
-    expect(picker.contains('leading: const AppPageCloseButton()'), isTrue);
+    expect(picker.contains('onPressed: _confirmSelection'), isTrue);
     expect(picker.contains('_scheduleReverseGeocode(_center);'), isTrue);
     expect(picker.contains('!_loadingAddress'), isTrue);
     expect(picker.contains('!_searching'), isTrue);
@@ -83,6 +87,24 @@ void main() {
         isTrue);
     expect(apply.contains('_addressLine.text = res.street!'), isTrue);
     expect(apply.contains('_applyResolvedLocation('), isTrue);
+  });
+
+  test('location map requires an explicit user action', () {
+    final listing =
+        File('lib/screens/add_property_page.dart').readAsStringSync();
+    final advanceStart = listing.indexOf('void _wizardNext()');
+    final advanceEnd =
+        listing.indexOf('Widget _buildPropertyFormSlice', advanceStart);
+    final advance = listing.substring(advanceStart, advanceEnd);
+    final oldPicker =
+        File('lib/screens/map_picker_page.dart').readAsStringSync();
+    final closeStart = oldPicker.indexOf('leading: AppPageCloseButton(');
+    final closeEnd = oldPicker.indexOf('title: Text(isAr', closeStart);
+    final close = oldPicker.substring(closeStart, closeEnd);
+
+    expect(advanceStart, isNonNegative);
+    expect(advance, isNot(contains('_openMapPicker')));
+    expect(close, isNot(contains('onPressed: _confirm')));
   });
 
   test('settings and embedded payments close to their parent section', () {
@@ -116,6 +138,32 @@ void main() {
     final closeHandler = src.substring(popRouteStart, backHandlerStart);
     expect(closeHandler.contains('bodyNav.pop()'), isTrue);
     expect(closeHandler.contains('_tabIndex = 0'), isFalse);
+  });
+
+  test('returning from external map keeps the current dashboard tab', () {
+    final src = File('lib/screens/user_dashboard.ui.dart').readAsStringSync();
+    final start = src.indexOf('void _returnFromExactMapLocation()');
+    final end = src.indexOf('Future<void> _openSupportHubOverlay()', start);
+    final handler = src.substring(start, end);
+
+    expect(start, isNonNegative);
+    expect(end, greaterThan(start));
+    expect(
+        handler.contains('_dashboardBodyNavKey.currentState?.pop();'), isTrue);
+    expect(handler.contains('_tabIndex = 0'), isFalse);
+    expect(handler.contains('_webVisitedTabs.add(0)'), isFalse);
+  });
+
+  test('cancelled dashboard tab change restores the prior selection', () {
+    final src = File('lib/screens/user_dashboard.ui.dart').readAsStringSync();
+    final start = src.indexOf('void _onDashboardBottomNavSelected(');
+    final end = src.indexOf('void _applyDashboardBottomNavSelection(', start);
+    final handler = src.substring(start, end);
+
+    expect(start, isNonNegative);
+    expect(handler.contains('final tabBeforeSelection = _tabIndex;'), isTrue);
+    expect(handler.contains('_tabIndex = tabBeforeSelection;'), isTrue);
+    expect(handler.contains('_userChoseDashboardTab = false;'), isTrue);
   });
 
   test('map discovery keeps its route beneath opened property details', () {

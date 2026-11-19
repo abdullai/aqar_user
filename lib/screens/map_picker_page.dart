@@ -621,7 +621,6 @@ class _MapPickerPageState extends State<MapPickerPage> {
           automaticallyImplyLeading: false,
           leading: AppPageCloseButton(
             isArabic: isAr,
-            onPressed: _confirm,
           ),
           title: Text(isAr ? 'تحديد الموقع' : 'Select location'),
           actions: [

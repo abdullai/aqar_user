@@ -35,6 +35,7 @@ import '../core/config/app_config.dart';
 import '../core/input/password_arabic_script_guard.dart';
 import '../core/input/password_field_input_guard.dart';
 import '../core/input/smart_keyboard_formatter.dart';
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/session/app_session.dart';
 import '../core/session/user_appearance_session.dart';
@@ -1534,8 +1535,14 @@ class _LoginScreenState extends State<LoginScreen>
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.manual,
                               physics: const ClampingScrollPhysics(),
-                              padding:
-                                  EdgeInsets.fromLTRB(padH, 0, padH, padV + 16),
+                              padding: EdgeInsets.fromLTRB(
+                                padH,
+                                0,
+                                padH,
+                                padV +
+                                    16 +
+                                    AppKeyboardInset.layoutPadBottomOf(context),
+                              ),
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: ConstrainedBox(
@@ -1904,7 +1911,9 @@ class _LoginScreenState extends State<LoginScreen>
                     ScrollViewKeyboardDismissBehavior.manual,
                 physics: const ClampingScrollPhysics(),
                 clipBehavior: Clip.hardEdge,
-                padding: const EdgeInsets.only(bottom: 20),
+                padding: EdgeInsets.only(
+                  bottom: 20 + AppKeyboardInset.layoutPadBottomOf(context),
+                ),
                 child: content,
               ),
             )

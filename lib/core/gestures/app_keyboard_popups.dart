@@ -16,8 +16,8 @@ class AppKeyboardReveal extends InheritedWidget {
   final double below;
 
   static double extraBelowOf(BuildContext context) {
-    final el = context
-        .getElementForInheritedWidgetOfExactType<AppKeyboardReveal>();
+    final el =
+        context.getElementForInheritedWidgetOfExactType<AppKeyboardReveal>();
     final w = el?.widget;
     return w is AppKeyboardReveal ? w.below : 0;
   }
@@ -40,10 +40,8 @@ class AppKeyboardDialogPad extends StatelessWidget {
     final maxW = math.min(720.0, mq.size.width - 16);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final capH = constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : vis;
-        final maxH = math.max(160.0, math.min(vis, capH));
+        final capH = constraints.hasBoundedHeight ? constraints.maxHeight : vis;
+        final maxH = math.max(0.0, math.min(vis, capH));
         final topSafe = mq.viewPadding.top;
         return Align(
           alignment: Alignment.topCenter,
@@ -60,7 +58,8 @@ class AppKeyboardDialogPad extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxHeight: math.max(160.0, maxH - (topSafe > 8 ? topSafe : 0)),
+                      maxHeight:
+                          math.max(0.0, maxH - (topSafe > 8 ? topSafe : 0)),
                       maxWidth: maxW,
                       minWidth: math.min(maxW, mq.size.width - 16),
                     ),

@@ -59,7 +59,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   bool _plansLoadFailed = false;
   bool _activatingTrial = false;
   List<Map<String, dynamic>> _plans = [];
-  String _period = 'monthly';
+  String _period = SubscriptionUiHelpers.initialPlanPeriod();
   Map<String, dynamic>? _current;
   bool _trialAlreadyUsed = true;
   bool _trialNoticeHiddenForever = false;
@@ -309,13 +309,10 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       }).toList();
     }
 
-    final initialPeriod = SubscriptionUiHelpers.initialPlanPeriod(cur);
-
     setState(() {
       _plans = visible;
       _plansLoadFailed = plansLoadFailed;
       _current = cur;
-      _period = initialPeriod;
       _trialAlreadyUsed = used;
       _trialNoticeHiddenForever = hideTrialNoticeForever;
       _loading = false;

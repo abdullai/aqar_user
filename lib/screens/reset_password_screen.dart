@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aqar_user/main.dart'; // themeModeNotifier + langNotifier + recoveryFlowNotifier
 import 'package:aqar_user/services/auth_service.dart';
 import 'package:aqar_user/widgets/app_logo_loading.dart';
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/branding/branding_logo_image.dart';
 import 'package:aqar_user/widgets/field_group_frame.dart';
 import 'package:aqar_user/l10n/app_localizations.dart';
@@ -282,7 +283,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       final res = await AuthService.sendResetPasswordEmail(
         username: normalized,
         lang: lang,
-        redirectTo: null,
+        redirectTo: AuthService.passwordRecoveryRedirectUrl(),
       );
 
       if (!mounted) return;
@@ -478,7 +479,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     builder: (context, c) {
                       final w = c.maxWidth;
                       final h = c.maxHeight;
-                      final allowScroll = h < 760;
+                      final allowScroll =
+                          h < 760 || AppKeyboardInset.isOpen(context);
                       final maxWidth = (w >= 700) ? 560.0 : 600.0;
 
                       return Center(
@@ -728,6 +730,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       child: allowScroll
           ? SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
+              padding: EdgeInsets.only(
+                bottom: AppKeyboardInset.layoutPadBottomOf(context),
+              ),
               child: content,
             )
           : content,

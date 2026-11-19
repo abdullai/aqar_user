@@ -125,6 +125,8 @@ class _UserDashboardState extends State<UserDashboard>
   @override
   int _tabIndex = 0;
 
+  int _previousDashboardTabIndex = 0;
+
   /// التبويب الذي كان مفتوحاً قبل زر + حتى الإغلاق يعيد المستخدم إليه.
   int? _tabBeforePlusComposer;
 
@@ -3963,6 +3965,7 @@ class _UserDashboardState extends State<UserDashboard>
         _homeShowHiddenOnly = false;
         _activeReservationByPropertyId.clear();
         _tabIndex = 0;
+        _previousDashboardTabIndex = 0;
         _bottomNavTransientIndex = null;
         _inlineSearchCtrl.clear();
         _accountType = 'user';
@@ -4817,12 +4820,22 @@ class _UserDashboardState extends State<UserDashboard>
   bool _handleDashboardBack() {
     if (_popDashboardBodyRoute()) return true;
     if (_tabIndex != 1) return false;
-    _inlineSearchCtrl.text = _searchQuery;
-    _ss(() {
-      _tabIndex = 0;
-      _bottomNavTransientIndex = null;
-    });
+    _returnToPreviousDashboardTab();
     return true;
+  }
+
+  void _returnToPreviousDashboardTab() {
+    final current = _tabIndex;
+    final previous = _previousDashboardTabIndex;
+    final target = previous == current ? 0 : previous;
+    _inlineSearchCtrl.text =
+        target == 1 ? _myPageAdvancedFilters.query : _searchQuery;
+    _ss(() {
+      _previousDashboardTabIndex = current;
+      _tabIndex = target;
+      _bottomNavTransientIndex = null;
+      if (kIsWeb) _webVisitedTabs.add(target);
+    });
   }
 
   /// شورتز بملء الشاشة — خارج فلاتر الكل/طلبات/إعلانات.
@@ -5214,15 +5227,9 @@ class _UserDashboardState extends State<UserDashboard>
                           ] else
                             IconButton(
                               tooltip: _isArabic
-                                  ? 'إغلاق والعودة للرئيسية'
-                                  : 'Close and return home',
-                              onPressed: () {
-                                _inlineSearchCtrl.text = _searchQuery;
-                                _ss(() {
-                                  _tabIndex = 0;
-                                  _bottomNavTransientIndex = null;
-                                });
-                              },
+                                  ? 'العودة إلى التبويب السابق'
+                                  : 'Return to the previous tab',
+                              onPressed: _returnToPreviousDashboardTab,
                               icon: const Icon(Icons.close_rounded),
                               visualDensity: VisualDensity.compact,
                             ),
@@ -6330,6 +6337,8 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _onDashboardBottomNavSelected(List<DashboardBottomSlot> slots, int i) {
     _userChoseDashboardTab = true;
+    final tabBeforeSelection = _tabIndex;
+    final previousTabBeforeSelection = _previousDashboardTabIndex;
     // ويب: لا unfocus متزامن على شجرة ضخمة — كان يزيد تأخير النقرة.
     if (!kIsWeb) {
       FocusScope.of(context).unfocus();
@@ -6359,6 +6368,7 @@ class _UserDashboardState extends State<UserDashboard>
         slot != DashboardBottomSlot.addListing;
     if (!guestBlocked && instantTab != null && _tabIndex != instantTab) {
       setState(() {
+        _previousDashboardTabIndex = _tabIndex;
         _tabIndex = instantTab;
         _bottomNavTransientIndex = null;
         _webVisitedTabs.add(instantTab);
@@ -6371,8 +6381,13 @@ class _UserDashboardState extends State<UserDashboard>
     unawaited(() async {
       final ok = await _popBodyRoutesWithFormGuard();
       if (!ok || !mounted) {
-        if (mounted && _bottomNavTransientIndex != null) {
-          setState(() => _bottomNavTransientIndex = null);
+        if (mounted) {
+          setState(() {
+            _tabIndex = tabBeforeSelection;
+            _previousDashboardTabIndex = previousTabBeforeSelection;
+            _bottomNavTransientIndex = null;
+            _userChoseDashboardTab = false;
+          });
         }
         return;
       }
@@ -6418,6 +6433,7 @@ class _UserDashboardState extends State<UserDashboard>
       WebBootstrapDiag.log('nav.tab', '→ $tab');
       // ويب: حدّث المؤشر فوراً — الجسم IndexedStack لا يهدم الرئيسية.
       setState(() {
+        _previousDashboardTabIndex = _tabIndex;
         _tabIndex = tab;
         _bottomNavTransientIndex = null;
         _webVisitedTabs.add(tab);
@@ -9762,9 +9778,7 @@ class _UserDashboardState extends State<UserDashboard>
     _dashboardBodyNavKey.currentState?.pop();
     if (!mounted) return;
     _ss(() {
-      _tabIndex = 0;
       _bottomNavTransientIndex = null;
-      if (kIsWeb) _webVisitedTabs.add(0);
     });
   }
 

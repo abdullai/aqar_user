@@ -80,14 +80,7 @@ abstract final class SubscriptionUiHelpers {
     return p != 'lifetime_one_time' && p != 'one_time';
   }
 
-  static String initialPlanPeriod(Map<String, dynamic>? row) {
-    final period = '${row?['period'] ?? ''}'.trim().toLowerCase();
-    if (period == 'yearly') return 'yearly';
-    if (period == 'lifetime_one_time' || period == 'one_time') {
-      return 'one_time';
-    }
-    return 'monthly';
-  }
+  static String initialPlanPeriod() => 'monthly';
 
   static bool canModifyAutoPay(Map<String, dynamic>? row) {
     if (row == null || !isRecurringSubscription(row)) return false;

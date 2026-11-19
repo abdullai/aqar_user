@@ -78,8 +78,10 @@ abstract final class WebInAppNav {
 
   /// صفحة اختيار الموقع تُدار بالتاريخ المحجوز ([holdBack]) — إضافة/إزالة قيد
   /// المتصفح لها كانت تُنتج popstate يُغلق صفحة الإعلان ويعيد للرئيسية.
-  static bool _bypassesHistory(Route<dynamic> route) =>
-      route.settings.name == '/map-picker';
+  static bool _bypassesHistory(Route<dynamic> route) {
+    return route.settings.name == '/map-picker' ||
+        route.settings.name == '/national-address-picker';
+  }
 
   static void notePush(Route<dynamic> route, {required bool nested}) {
     if (!kIsWeb || _fromHistory || _sealing) return;

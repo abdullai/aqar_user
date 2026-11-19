@@ -50,7 +50,8 @@ abstract final class AppKeyboardInset {
     final kb = bottomOf(context);
     final view = View.maybeOf(context);
     if (view == null || view.devicePixelRatio <= 0) {
-      return math.max(160.0, mqH - (kb > 8 ? kb : 0));
+      if (kb > 48) return (mqH - kb).clamp(0.0, mqH).toDouble();
+      return math.max(160.0, mqH);
     }
     final dpr = view.devicePixelRatio;
     final physH = view.physicalSize.height / dpr;
@@ -59,13 +60,14 @@ abstract final class AppKeyboardInset {
 
     // MediaQuery سبق أن طابق الـ visual viewport.
     if (mqH + 32 < physH) {
-      return math.max(160.0, mqH);
+      return mqH;
     }
 
     var aboveKb = physH - kbUse;
     if (kIsWeb && kbUse > 48) {
       aboveKb -= 8;
     }
+    if (kbUse > 48) return aboveKb.clamp(0.0, physH).toDouble();
     if (aboveKb > 120) return aboveKb;
     if (mqH > 120) return mqH;
     return math.max(160.0, mqH);
@@ -231,16 +233,28 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
       if (windowH > height + 24) height = windowH;
     }
     final restoreInsets = inset > 8 && AppKeyboardInset.editingInOverlay();
+    final viewportHeight = restoreInsets || inset <= 8
+        ? height
+        : AppKeyboardInset.visibleHeightOf(context)
+            .clamp(0.0, height)
+            .toDouble();
+    final bottomReserve =
+        (height - viewportHeight).clamp(0.0, height).toDouble();
     return AppKeyboardScope(
       inset: inset,
       child: MediaQuery(
         data: mq.copyWith(
-          size: Size(mq.size.width, height),
+          size: Size(mq.size.width, viewportHeight),
           viewInsets:
               restoreInsets ? EdgeInsets.only(bottom: inset) : EdgeInsets.zero,
           padding: mq.viewPadding,
         ),
-        child: widget.child,
+        child: bottomReserve > 0
+            ? Padding(
+                padding: EdgeInsets.only(bottom: bottomReserve),
+                child: widget.child,
+              )
+            : widget.child,
       ),
     );
   }

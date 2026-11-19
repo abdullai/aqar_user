@@ -214,7 +214,7 @@ abstract final class AppSoftKeyboardEnsureVisible {
       } catch (_) {}
     }
 
-    if (kIsWeb || overlap <= 1) return false;
+    if (overlap <= 1) return false;
     try {
       final fieldCenter = fieldTop + fieldH / 2;
       final alignment = fieldH >= (visibleBottom - visibleTop)

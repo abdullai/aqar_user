@@ -1923,13 +1923,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       });
       unawaited(_persistListingDraft(showSnack: false));
       _scrollWizardStepToTop();
-      if (_wizardPaneKind(_wizardStep) == 23) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _useMapCoords && _lat == null && _lng == null) {
-            unawaited(_openMapPicker(kingdomOverview: true));
-          }
-        });
-      }
     }
   }
 

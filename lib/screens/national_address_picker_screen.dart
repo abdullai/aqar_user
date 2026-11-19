@@ -404,7 +404,16 @@ class _NationalAddressPickerScreenState
   }
 
   void _confirmSelection() {
-    final address = _selected ?? const NationalAddressModel();
+    if (!_mapReady || _searching || _locating) return;
+    final address = _selected;
+    if (address == null) {
+      setState(() {
+        _error = _isAr
+            ? 'حرّك الخريطة أولاً لتحديد موقع الإعلان.'
+            : 'Move the map first to select the listing location.';
+      });
+      return;
+    }
     WebInAppNav.runProgrammaticPop(
       () => Navigator.of(context).pop(
         address.copyWith(
@@ -437,7 +446,10 @@ class _NationalAddressPickerScreenState
 
     return Scaffold(
       appBar: AppBar(
-        leading: const AppPageCloseButton(),
+        leading: AppPageCloseButton(
+          tooltip: _isAr ? 'اعتماد الموقع والعودة' : 'Use location and return',
+          onPressed: _confirmSelection,
+        ),
         title: Text(_isAr ? 'العنوان الوطني' : 'National address'),
       ),
       body: Stack(

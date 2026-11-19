@@ -48,6 +48,13 @@ void main() {
 
     await tester.ensureVisible(find.text('متابعة عبر نفاذ'));
     await tester.pumpAndSettle();
+    final button = find.ancestor(
+      of: find.text('متابعة عبر نفاذ'),
+      matching: find.byType(FilledButton),
+    );
+    final buttonRect = tester.getRect(button);
+    final keyboardTop = AppKeyboardInset.keyboardTopOf(tester.element(button));
+    expect(buttonRect.bottom, lessThanOrEqualTo(keyboardTop));
     expect(tester.takeException(), isNull);
   });
 }

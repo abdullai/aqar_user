@@ -111,16 +111,8 @@ void main() {
     expect(visible.map((plan) => plan['id']), ['lifetime', 'monthly']);
   });
 
-  test('subscription plans open on the current billing period', () {
-    expect(
-      SubscriptionUiHelpers.initialPlanPeriod({'period': 'yearly'}),
-      'yearly',
-    );
-    expect(
-      SubscriptionUiHelpers.initialPlanPeriod({'period': 'lifetime_one_time'}),
-      'one_time',
-    );
-    expect(SubscriptionUiHelpers.initialPlanPeriod(null), 'monthly');
+  test('subscription plans always start on monthly billing', () {
+    expect(SubscriptionUiHelpers.initialPlanPeriod(), 'monthly');
   });
 
   test('yearly subscribers can only upgrade to a yearly plan', () {
