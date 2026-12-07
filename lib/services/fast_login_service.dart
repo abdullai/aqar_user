@@ -84,6 +84,12 @@ class FastLoginService {
   static const _kResumeUid = 'fast_resume_uid';
   static const _kResumeDisplayName = 'fast_resume_display_name';
   static const _kResumeUsername = 'fast_resume_username';
+  static const _kResumeAccountType = 'fast_resume_account_type';
+
+  static String? _memResumeUid;
+  static String? _memResumeDisplayName;
+  static String? _memResumeUsername;
+  static String? _memResumeAccountType;
 
   /// المستخدم اختار الدخول بكلمة المرور بدل البصمة/الرمز في هذه الجلسة.
   static const _kPreferPasswordSurface = 'login_prefer_password_surface';
@@ -439,6 +445,9 @@ class FastLoginService {
       await clearPinFailState();
     }
     await p.setBool(_kPinEnabled, enabled);
+    if (enabled) {
+      await _preferFastLoginForNextLock(p);
+    }
     await syncBootstrapRoutePrefs();
   }
 
@@ -453,7 +462,17 @@ class FastLoginService {
     await p.setBool(_kPinEnabled, true);
 
     await markPromptDone();
+    await _preferFastLoginForNextLock(p);
     await syncBootstrapRoutePrefs();
+  }
+
+  static Future<void> _preferFastLoginForNextLock(
+    SharedPreferences prefs,
+  ) async {
+    await prefs.setString(_kLastAuthEntryRoute, '/fastLogin');
+    await prefs.setString(_kLastLoginMethod, 'pin');
+    await prefs.remove(_kPreferPasswordSurface);
+    await prefs.remove(_kForcePasswordLoginOnce);
   }
 
   static Future<bool> verifyPin(String pinRaw) async {
@@ -552,6 +571,7 @@ class FastLoginService {
 
     if (enabled) {
       await markPromptDone();
+      await _preferFastLoginForNextLock(p);
     }
     await syncBootstrapRoutePrefs();
   }
@@ -564,6 +584,7 @@ class FastLoginService {
     if (enabled) {
       await markPromptDone();
       await p.setBool(_kBioEnabled, true);
+      await _preferFastLoginForNextLock(p);
     } else {
       final fp = p.getBool(_kBioFingerprintEnabled) ?? false;
       if (!fp) await p.setBool(_kBioEnabled, false);
@@ -579,6 +600,7 @@ class FastLoginService {
     if (enabled) {
       await markPromptDone();
       await p.setBool(_kBioEnabled, true);
+      await _preferFastLoginForNextLock(p);
     } else {
       final face = p.getBool(_kBioFaceEnabled) ?? false;
       if (!face) await p.setBool(_kBioEnabled, false);
@@ -712,6 +734,59 @@ class FastLoginService {
     if ((resolvedUser ?? '').isNotEmpty) {
       await p.setString(_kResumeUsername, resolvedUser!);
     }
+    _rememberResumeMemory(
+      uid: uid,
+      displayName: resolvedName,
+      username: resolvedUser,
+    );
+  }
+
+  static void _rememberResumeMemory({
+    String? uid,
+    String? displayName,
+    String? username,
+    String? accountType,
+  }) {
+    final u = (uid ?? '').trim();
+    final n = (displayName ?? '').trim();
+    final user = normalizeDigits((username ?? '').trim());
+    final at = (accountType ?? '').trim();
+    if (u.isNotEmpty) _memResumeUid = u;
+    if (n.isNotEmpty) _memResumeDisplayName = n;
+    if (user.isNotEmpty) _memResumeUsername = user;
+    if (at.isNotEmpty) _memResumeAccountType = at;
+  }
+
+  /// قراءة فورية قبل انتظار SharedPreferences — يمنع وميض حقلي الدخول.
+  static ({
+    String? uid,
+    String? displayName,
+    String? username,
+    String? accountType,
+  })? peekResumeAccount() {
+    final n = (_memResumeDisplayName ?? '').trim();
+    final user = normalizeDigits((_memResumeUsername ?? '').trim());
+    if (n.isEmpty && user.length < 10) return null;
+    return (
+      uid: _memResumeUid,
+      displayName: n.isEmpty ? null : n,
+      username: user.length >= 10 ? user : null,
+      accountType: (_memResumeAccountType ?? '').trim().isEmpty
+          ? null
+          : _memResumeAccountType,
+    );
+  }
+
+  static Future<void> primeResumeMemoryFromPrefs() async {
+    final p = await _prefs();
+    _rememberResumeMemory(
+      uid: p.getString(_kResumeUid) ?? p.getString(_kCtxUid),
+      displayName:
+          p.getString(_kResumeDisplayName) ?? p.getString(_kCtxDisplayName),
+      username: p.getString(_kResumeUsername) ??
+          p.getString(_kCtxUsernameNationalId),
+      accountType: p.getString(_kResumeAccountType),
+    );
   }
 
   static Future<String?> getDisplayName() async {
@@ -764,19 +839,25 @@ class FastLoginService {
 
   static Future<({String? uid, String? displayName, String? username})>
       getResumeAccount() async {
+    await primeResumeMemoryFromPrefs();
     final p = await _prefs();
     return (
-      uid: p.getString(_kResumeUid),
-      displayName: p.getString(_kResumeDisplayName),
-      username: p.getString(_kResumeUsername),
+      uid: p.getString(_kResumeUid) ?? _memResumeUid,
+      displayName: p.getString(_kResumeDisplayName) ?? _memResumeDisplayName,
+      username: p.getString(_kResumeUsername) ?? _memResumeUsername,
     );
   }
 
   static Future<void> clearResumeAccount() async {
+    _memResumeUid = null;
+    _memResumeDisplayName = null;
+    _memResumeUsername = null;
+    _memResumeAccountType = null;
     final p = await _prefs();
     await p.remove(_kResumeUid);
     await p.remove(_kResumeDisplayName);
     await p.remove(_kResumeUsername);
+    await p.remove(_kResumeAccountType);
     await p.remove(_kTrustUid);
     await p.remove(_kTrustInstallId);
     await p.remove(_kFirstPasswordDone);
@@ -987,6 +1068,12 @@ class FastLoginService {
     if ((resumeUser ?? '').isNotEmpty) {
       await p.setString(_kResumeUsername, resumeUser!);
     }
+    _rememberResumeMemory(
+      uid: resumeUid,
+      displayName: resumeName,
+      username: resumeUser,
+      accountType: p.getString(_kResumeAccountType),
+    );
   }
 
   // -----------------------------
@@ -1035,6 +1122,7 @@ class FastLoginService {
     await p.remove(_kResumeUid);
     await p.remove(_kResumeDisplayName);
     await p.remove(_kResumeUsername);
+    await p.remove(_kResumeAccountType);
     await p.remove(_kPreferPasswordSurface);
     await p.remove(_kTrustUid);
     await p.remove(_kTrustInstallId);
@@ -1047,6 +1135,15 @@ class FastLoginService {
         (preservedUsername ?? '').trim().isNotEmpty) {
       await p.setString(_kResumeDisplayName, preservedName!.trim());
       await p.setString(_kResumeUsername, preservedUsername!.trim());
+      _rememberResumeMemory(
+        displayName: preservedName.trim(),
+        username: preservedUsername.trim(),
+      );
+    } else if (!preserveResumeAccount) {
+      _memResumeUid = null;
+      _memResumeDisplayName = null;
+      _memResumeUsername = null;
+      _memResumeAccountType = null;
     }
     clearRuntimeUnlock();
   }

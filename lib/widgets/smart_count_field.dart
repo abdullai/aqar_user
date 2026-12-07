@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../core/input/input_normalizers.dart';
 import 'aqar_text_field.dart';
 
-/// عدد ذكي: قائمة منسدلة + إدخال يدوي (أرقام فقط، عربي/هندي → لاتيني فوراً).
+/// عدد صحيح: حقل إدخال فقط (عربي/فارسي → لاتيني فوراً) بلا قائمة منسدلة.
 class SmartCountField extends StatefulWidget {
   const SmartCountField({
     super.key,
@@ -16,6 +16,7 @@ class SmartCountField extends StatefulWidget {
     this.min = 0,
     this.maxPreset = 12,
     this.allowClear = false,
+    this.errorText,
   });
 
   final String label;
@@ -26,6 +27,7 @@ class SmartCountField extends StatefulWidget {
   final int min;
   final int maxPreset;
   final bool allowClear;
+  final String? errorText;
 
   @override
   State<SmartCountField> createState() => _SmartCountFieldState();
@@ -34,7 +36,6 @@ class SmartCountField extends StatefulWidget {
 class _SmartCountFieldState extends State<SmartCountField> {
   late final TextEditingController _ctrl;
   late final FocusNode _focus;
-  final Set<int> _extra = <int>{};
 
   @override
   void initState() {
@@ -66,16 +67,6 @@ class _SmartCountFieldState extends State<SmartCountField> {
     if (!_focus.hasFocus) _commitText(_ctrl.text);
   }
 
-  List<int> get _options {
-    final out = <int>{
-      for (var i = widget.min; i <= widget.maxPreset; i++) i,
-      ..._extra,
-      if (widget.value != null) widget.value!,
-    }.toList()
-      ..sort();
-    return out;
-  }
-
   void _commitText(String raw) {
     final d = digitsOnly(raw);
     if (d.isEmpty) {
@@ -84,7 +75,6 @@ class _SmartCountFieldState extends State<SmartCountField> {
     }
     final n = int.tryParse(d);
     if (n == null || n < widget.min) return;
-    if (n > widget.maxPreset) _extra.add(n);
     widget.onChanged(n);
     final latin = '$n';
     if (_ctrl.text != latin) {
@@ -93,7 +83,6 @@ class _SmartCountFieldState extends State<SmartCountField> {
         selection: TextSelection.collapsed(offset: latin.length),
       );
     }
-    setState(() {});
   }
 
   void _onChanged(String raw) {
@@ -104,74 +93,33 @@ class _SmartCountFieldState extends State<SmartCountField> {
         selection: TextSelection.collapsed(offset: latin.length),
       );
     }
+    if (latin.isEmpty) {
+      if (widget.allowClear) widget.onChanged(null);
+      return;
+    }
+    final n = int.tryParse(latin);
+    if (n != null && n >= widget.min) widget.onChanged(n);
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return InputDecorator(
+    return AqarTextField(
+      controller: _ctrl,
+      focusNode: _focus,
+      enabled: widget.enabled,
+      keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.next,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
+      ],
       decoration: InputDecoration(
         labelText: widget.label,
         border: const OutlineInputBorder(),
         enabled: widget.enabled,
+        errorText: widget.errorText,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: AqarTextField(
-              controller: _ctrl,
-              focusNode: _focus,
-              enabled: widget.enabled,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
-              ],
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-              onChanged: widget.enabled ? _onChanged : null,
-              onSubmitted: widget.enabled ? _commitText : null,
-            ),
-          ),
-          PopupMenuButton<int?>(
-            enabled: widget.enabled,
-            tooltip: widget.isAr ? 'اختر من القائمة' : 'Pick from list',
-            icon: Icon(Icons.arrow_drop_down_rounded, color: cs.onSurfaceVariant),
-            onSelected: (v) {
-              if (v == null) {
-                widget.onChanged(null);
-                _ctrl.clear();
-                return;
-              }
-              if (v > widget.maxPreset) _extra.add(v);
-              widget.onChanged(v);
-              _ctrl.text = '$v';
-              setState(() {});
-            },
-            itemBuilder: (ctx) => [
-              if (widget.allowClear)
-                PopupMenuItem<int?>(
-                  value: null,
-                  child: Text(widget.isAr ? 'غير محدد' : 'Not set'),
-                ),
-              for (final n in _options)
-                PopupMenuItem<int?>(
-                  value: n,
-                  child: Text(
-                    '$n',
-                    style: TextStyle(
-                      fontWeight: widget.value == n
-                          ? FontWeight.w900
-                          : FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+      onChanged: widget.enabled ? _onChanged : null,
+      onSubmitted: widget.enabled ? _commitText : null,
     );
   }
 }

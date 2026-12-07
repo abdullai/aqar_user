@@ -50,6 +50,8 @@ class LoginKnownUserHero extends StatelessWidget {
     this.accent = const Color(0xFF0F766E),
     this.compact = false,
     this.showPasswordPrompt = true,
+    this.welcomeText,
+    this.roleLabel,
   });
 
   final bool isAr;
@@ -57,6 +59,8 @@ class LoginKnownUserHero extends StatelessWidget {
   final Color accent;
   final bool compact;
   final bool showPasswordPrompt;
+  final String? welcomeText;
+  final String? roleLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +70,13 @@ class LoginKnownUserHero extends StatelessWidget {
     return Column(
       children: [
         Text(
-          isAr ? 'أهلاً بك' : 'Welcome',
+          welcomeText ?? (isAr ? 'أهلاً بك' : 'Welcome'),
           textAlign: TextAlign.center,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: compact ? 13.5 : 14.5,
+            fontSize: compact ? 13 : 14,
             fontWeight: FontWeight.w800,
             color: cs.onSurfaceVariant,
             height: 1.1,
@@ -94,6 +101,21 @@ class LoginKnownUserHero extends StatelessWidget {
             ),
           ),
         ),
+        if ((roleLabel ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            roleLabel!.trim(),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 11.5 : 12.5,
+              fontWeight: FontWeight.w700,
+              color: cs.primary,
+              height: 1.1,
+            ),
+          ),
+        ],
         if (showPasswordPrompt) ...[
           const SizedBox(height: 4),
           Text(

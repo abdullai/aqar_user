@@ -138,6 +138,11 @@ void main() {
     final closeHandler = src.substring(popRouteStart, backHandlerStart);
     expect(closeHandler.contains('bodyNav.pop()'), isTrue);
     expect(closeHandler.contains('_tabIndex = 0'), isFalse);
+    final backHandlerEnd =
+        src.indexOf('void _returnToPreviousDashboardTab()', backHandlerStart);
+    final backHandler = src.substring(backHandlerStart, backHandlerEnd);
+    expect(backHandler.contains('_returnToPreviousDashboardTab()'), isFalse);
+    expect(backHandler.contains('_tabIndex = 0'), isFalse);
   });
 
   test('returning from external map keeps the current dashboard tab', () {

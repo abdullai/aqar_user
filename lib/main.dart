@@ -1711,15 +1711,6 @@ class _StartRouterState extends State<StartRouter> {
 
   Future<void> _resolveImpl() async {
     final generation = ++_resolveGeneration;
-    if (_isRecoveryUrlOrCode()) {
-      if (!_isCurrentResolve(generation)) return;
-      setState(() {
-        _target = const ResetPasswordScreen();
-        _loading = false;
-      });
-      return;
-    }
-
     final okNet = await _hasInternet();
     if (!_isCurrentResolve(generation)) return;
 

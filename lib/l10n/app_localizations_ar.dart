@@ -366,7 +366,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get myAdsOwnerTabWaitingMediator => '🤝 بانتظار المسوّقين';
 
   @override
-  String get myAdsOwnerTabAwaitContract => '📝 التعاقد';
+  String get myAdsOwnerTabAwaitContract => '✅ الموافقة والتصريح';
 
   @override
   String get myAdsOwnerTabPublishedHome => '🏡 منشور في الرئيسية';
@@ -375,7 +375,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get myAdsEmptyWaitingMediator => 'لا توجد إعلانات بانتظار مسوّقين';
 
   @override
-  String get myAdsEmptyAwaitContract => 'لا توجد إعلانات في مرحلة التعاقد';
+  String get myAdsEmptyAwaitContract =>
+      'لا توجد طلبات في مرحلة الموافقة والتصريح';
 
   @override
   String get myAdsEmptyPublishedHome => 'لا توجد إعلانات منشورة';
@@ -451,7 +452,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get marketerEmptyOffers => 'لا توجد عروض';
 
   @override
-  String get marketerEmptyContracts => 'لا توجد عقود';
+  String get marketerEmptyContracts =>
+      'لا توجد طلبات في مرحلة الموافقة والتصريح';
 
   @override
   String get marketerEmptyPermits => 'لا توجد تصاريح';
@@ -1031,6 +1033,75 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cartTabCompleted => 'منتهية';
 
   @override
+  String get cartTabExcluded => 'مستبعدة';
+
+  @override
+  String get cartFilterNewest => 'الأحدث';
+
+  @override
+  String get cartFilterOldest => 'الأقدم';
+
+  @override
+  String get cartFilterAll => 'الكل';
+
+  @override
+  String get cartFilterListings => 'إعلانات';
+
+  @override
+  String get cartFilterRequests => 'طلبات';
+
+  @override
+  String cartIncomingTapHint(int count) {
+    return '$count عرض — اضغط سطراً للتفاصيل';
+  }
+
+  @override
+  String get cartDealActionsFrozen =>
+      'تم اختيار عرض آخر. الأزرار متوقفة حتى إتمام الصفقة أو إلغائها.';
+
+  @override
+  String get cartDealSelectToComplete => 'اختيار لإتمام الصفقة';
+
+  @override
+  String get cartDealComplete => 'إتمام الصفقة';
+
+  @override
+  String get cartDealExclude => 'استبعاد';
+
+  @override
+  String get cartDealApplicant => 'مقدّم العرض';
+
+  @override
+  String get cartDealStatus => 'الحالة';
+
+  @override
+  String get cartDealOfferAmount => 'قيمة العرض';
+
+  @override
+  String get cartDealMessage => 'الرسالة';
+
+  @override
+  String get cartPartnersYouSelected => 'من اخترته لإتمام الصفقة';
+
+  @override
+  String get cartAcceptedListingBuyers => 'مشترو الإعلانات المقبولون';
+
+  @override
+  String get cartCompletedEmpty => 'لا توجد صفقات منتهية بعد';
+
+  @override
+  String get cartExcludedEmpty => 'لا توجد استبعادات حالياً';
+
+  @override
+  String get cartCompletedMyRequests => 'طلباتي المنتهية';
+
+  @override
+  String get cartCompletedMarketOffers => 'عروض سوق منتهية';
+
+  @override
+  String get cartCompletedDeals => 'صفقات منتهية';
+
+  @override
   String cartActiveCount(int used, int max) {
     return '$used/$max';
   }
@@ -1082,6 +1153,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get listingPublishMarketingStatusChip => 'بانتظار مسوّق معتمد';
+
+  @override
+  String get listingPublishNewListingAction => 'إعلان جديد';
+
+  @override
+  String get listingPublishDuplicateBlocked =>
+      'هذا الإعلان مرفوع سابقاً بنفس البيانات. راجع صفحتك أو أضف إعلاناً جديداً ببيانات مختلفة.';
 
   @override
   String get supportLabel => 'الدعم الفني';

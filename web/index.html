@@ -41,6 +41,23 @@
       touch-action: manipulation;
       min-height: 100%;
       min-height: 100dvh;
+      overscroll-behavior: none;
+    }
+
+    /* ويب الجوال / سناب شات: ثبّت الإطار حتى لا يحرّك visualViewport الصفحة ويغلق الشيتات. */
+    @media (pointer: coarse) {
+      html, body {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        height: 100dvh;
+        width: 100%;
+        overscroll-behavior: none;
+      }
+      flt-glass-pane, flutter-view {
+        height: 100%;
+        width: 100%;
+      }
     }
 
     @media (prefers-color-scheme: dark) {

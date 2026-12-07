@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 
@@ -32,6 +34,16 @@ void main() {
         batchId: 'batch-4',
       ),
       'user-1/listings/batch-4',
+    );
+  });
+
+  test('owner root fallback is a single folder under the user id', () {
+    expect(
+      ListingStoragePaths.ownerRootFile(
+        ownerId: 'user-1',
+        fileName: 'cover.webp',
+      ),
+      'user-1/cover.webp',
     );
   });
 
@@ -155,6 +167,38 @@ void main() {
     expect(
       ListingMediaUrls.inAppTourFromPayload(payload)?.scenes.length,
       1,
+    );
+  });
+
+  test('double-encoded request payload still yields listing photos', () {
+    final nested = jsonEncode({
+      'request_image_paths': ['owner/listings/req-9/front.webp'],
+      'video_url': 'owner/walkthrough.mp4',
+      'virtual_tour_url': 'https://my.matterport.com/show/?m=req9',
+    });
+    final row = ListingMediaHydration.resolveRow(
+      request: {
+        'id': 'req-9',
+        'title': 'دور للبيع في جحا',
+        'payload_json': jsonEncode(nested),
+      },
+    );
+    expect(row['images'], ['owner/listings/req-9/front.webp']);
+    expect(row['image_url'], 'owner/listings/req-9/front.webp');
+    expect(row['video_url'], 'owner/walkthrough.mp4');
+    expect(
+      row['virtual_tour_url'],
+      'https://my.matterport.com/show/?m=req9',
+    );
+  });
+
+  test('payload image_url and cover path are treated as listing photos', () {
+    expect(
+      ListingMediaUrls.imagePathsFromPayload({
+        'cover_image_storage_path': 'owner/listings/p1/hero.webp',
+        'image_url': 'owner/listings/p1/hero.webp',
+      }),
+      ['owner/listings/p1/hero.webp'],
     );
   });
 

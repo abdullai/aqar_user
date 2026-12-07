@@ -3,76 +3,81 @@
 import 'dart:async' show Timer, unawaited;
 import 'dart:convert';
 
+import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
-import 'package:aqar_user/widgets/aqar_text_field.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/branding/aqar_brand_colors.dart';
-import '../l10n/app_localizations.dart';
 import '../core/branding/branding_logo_image.dart';
-import '../widgets/in_app_tour_viewer.dart';
 import '../core/listing/in_app_tour.dart';
 import '../core/listing/listing_media_urls.dart';
-import '../services/photographer_service.dart';
-import 'photo_shoot_book_page.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/listing/property_type_catalog.dart';
+import '../core/marketing/marketing_workflow_ui_config.dart';
+import '../core/navigation/safe_overlay_pop.dart';
 import '../core/session/app_session.dart';
-import '../core/utils/app_money.dart';
-import '../core/utils/date_helper.dart';
-import '../core/utils/display_ids.dart';
 import '../core/share/app_listing_links.dart';
 import '../core/share/listing_share_helper.dart';
 import '../core/share/property_share_content.dart';
 import '../core/subscription/app_subscription_gate.dart';
 import '../core/subscription/subscription_gate_helper.dart';
-import '../models/property.dart';
-import '../services/marketing_flow_service.dart';
-import '../services/marketing_workflow_hub.dart';
-import '../services/property_view_service.dart';
-import '../services/property_auction_service.dart';
-import '../services/listing_payment_service.dart';
-import '../services/reservations_service.dart';
+import '../core/utils/app_money.dart';
+import '../core/utils/geo_helper.dart';
+import '../core/utils/users_profiles_safe_select.dart';
+import '../core/utils/date_helper.dart';
+import '../core/utils/display_ids.dart';
 import '../core/workflow/listing_edit_permissions.dart';
 import '../core/workflow/listing_permissions_helper.dart';
+import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_stage.dart';
 import '../core/workflow/workflow_display_texts.dart';
+import '../l10n/app_localizations.dart';
+import '../models/property.dart';
+import '../navigation/chat_navigation.dart';
+import '../services/guest_session_bridge.dart';
+import '../services/guest_unlock_service.dart';
+import '../services/listing_payment_service.dart';
+import '../services/marketing_flow_service.dart';
+import '../services/marketing_workflow_hub.dart';
+import '../services/photographer_service.dart';
+import '../services/property_auction_service.dart';
+import '../services/property_view_service.dart';
+import '../services/reservations_service.dart';
 import '../services/user_listing_preferences_service.dart';
+import '../widgets/app_logo_loading.dart';
+import '../widgets/app_page_close_button.dart';
+import '../widgets/crystal_listing_media.dart';
+import '../widgets/government_in_app_web_page.dart';
+import '../widgets/guest_participation_gate.dart';
+import '../widgets/in_app_tour_viewer.dart';
+import '../widgets/inline_property_video.dart';
+import '../widgets/listing_marketing_tracking_sheet.dart';
+import '../widgets/listing_media_gallery.dart';
 import '../widgets/listing_pricing_breakdown.dart';
 import '../widgets/listing_public_actions_menu.dart';
 import '../widgets/listing_report_sheet.dart';
-import '../widgets/rega_official_bench_card.dart';
-import '../widgets/property_viewing_panel.dart';
-import '../widgets/app_logo_loading.dart';
-import '../widgets/app_page_close_button.dart';
-import '../core/navigation/safe_overlay_pop.dart';
-import '../widgets/marketing_offer_submit_sheet.dart';
-import '../widgets/saudi_riyal_symbol_icon.dart';
-import '../widgets/marketer_policy_notice_card.dart';
-import '../widgets/inline_property_video.dart';
 import '../widgets/listing_watermark_overlay.dart';
-import '../widgets/listing_media_gallery.dart';
-import '../widgets/crystal_listing_media.dart';
+import '../widgets/marketer_policy_notice_card.dart';
+import '../widgets/marketing_offer_submit_sheet.dart';
 import '../widgets/property_video_sheet.dart';
+import '../widgets/property_viewing_panel.dart';
+import '../widgets/rega_official_bench_card.dart';
+import '../widgets/saudi_riyal_symbol_icon.dart';
 import '../widgets/shorts_tour_pane.dart';
-import '../widgets/listing_marketing_tracking_sheet.dart';
-import '../widgets/guest_participation_gate.dart';
-import '../services/guest_session_bridge.dart';
-import '../services/guest_unlock_service.dart';
-import '../widgets/government_in_app_web_page.dart';
-import '../navigation/chat_navigation.dart';
-import 'listing_request_status_page.dart';
 import 'listing_contract_chat_page.dart';
-import 'subscriptions/subscriptions_root_screen.dart';
+import 'listing_request_status_page.dart';
+import 'submit_permits_page.dart';
 import 'owner_offers_page.dart';
+import 'photo_shoot_book_page.dart';
 import 'property_map_discovery_page.dart';
+import 'subscriptions/subscriptions_root_screen.dart';
 
 class PropertyDetailsPage extends StatefulWidget {
   final Property property;
@@ -86,8 +91,14 @@ class PropertyDetailsPage extends StatefulWidget {
   final String? marketingInviteId;
   final bool allowMarketingOffer;
 
-  /// من لوحة المسوق: `invite` | `offer` | `contract` لإظهار اختصارات الطلب.
+  /// من لوحة المسوق: `invite` | `offer` | `contract` | `permit` لإظهار اختصارات الطلب.
   final String? marketerHubPhase;
+
+  /// من تبويب «التصريح 72 ساعة»: نشر الإعلان بنفس مسار البطاقة.
+  final Future<void> Function()? onPublishMarketingListing;
+
+  /// من تبويب «التصريح 72 ساعة»: بلاغ عدم مطابقة فال/REGA بنفس مسار البطاقة.
+  final Future<void> Function()? onReportLicenseMismatch;
 
   /// قبل النشر: للمسوّق فقط — إظهار الاسم الرباعي للمعلن تحت «هذا الإعلان بواسطة».
   /// بعد النشر يُخفى تلقائياً من الرابط العام؛ يُفضّل تمرير false عندما تكون `published`.
@@ -106,6 +117,7 @@ class PropertyDetailsPage extends StatefulWidget {
 
   /// بعد إخفاء/إظهار/بلاغ/سحب بلاغ من جهة الزائر — لتحديث شريط المخفية في الرئيسية.
   final VoidCallback? onVisitorListingPreferenceChanged;
+  final VoidCallback? onClose;
 
   /// عند `true`: لا يُعرض سهم الرجوع الداخلي — الشريط العلوي للوحة الداشبورد
   /// يعرض سهم الرجوع الموحَّد. يُمرَّر `true` من `_pushBody` في الداشبورد.
@@ -121,12 +133,15 @@ class PropertyDetailsPage extends StatefulWidget {
     required this.currentUserId,
     required this.isFavorite,
     required this.onToggleFavorite,
+    this.onClose,
     this.ownerUsername,
     this.canManageProperty = false,
     this.marketingRequestId,
     this.marketingInviteId,
     this.allowMarketingOffer = false,
     this.marketerHubPhase,
+    this.onPublishMarketingListing,
+    this.onReportLicenseMismatch,
     this.showOwnerLegalNameToViewer = false,
     this.openedFromCatalog = false,
     this.onEditProperty,
@@ -187,6 +202,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   Timer? _auctionSessionTick;
 
   bool _platformStaff = false;
+  String? _partyDistanceLine;
   List<Map<String, dynamic>> _paymentEvents = const [];
   bool _loadingPaymentEvents = false;
   bool _recordingPaymentEvent = false;
@@ -256,12 +272,35 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     }
   }
 
+  bool get _hubOpenedFromMarketTab {
+    final p = _effectiveMarketerHubPhase;
+    if (p == 'invite') return true;
+    if (p.isEmpty &&
+        widget.allowMarketingOffer &&
+        !_offerSentThisRound &&
+        !_isPartyMarketerOnListing) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get _hubOpenedFromOffersTab {
+    final p = _effectiveMarketerHubPhase;
+    return p == 'offer' || p == 'offer_pending';
+  }
+
+  bool get _hubOpenedFromPermitTab {
+    final p = _effectiveMarketerHubPhase;
+    return p == 'permit' || p == 'signed';
+  }
+
   bool get _showMarketerSubmitOfferButton =>
       _canUseMarketingOfferAction &&
       !_isPublishedLikeListing &&
       !_marketerWorkflowBlocksNewOffer &&
       !_offerSentThisRound &&
-      !_checkingMarketingOffer;
+      !_checkingMarketingOffer &&
+      _hubOpenedFromMarketTab;
 
   String get _effectiveMarketerHubPhase {
     final raw = (widget.marketerHubPhase ?? '').trim();
@@ -300,6 +339,34 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         phase == 'permit';
   }
 
+  bool get _selectedPartiesMaySeeContact {
+    // التواصل الخاص متاح فقط قبل النشر؛ بعده يُستخدم مسار الإعلان العام.
+    if (_isGuest || _isPublishedLikeListing) return false;
+    if (!_isListingOwner && !_isSelectedMarketerForListing) return false;
+    if (_isListingOwner &&
+        (_property.selectedMarketerId ?? '').trim().isEmpty) {
+      return false;
+    }
+    final startedAt = _resolvedContractStartedAt;
+    if (startedAt != null &&
+        !DateTime.now().toUtc().isBefore(
+              startedAt
+                  .toUtc()
+                  .add(const Duration(hours: 72)),
+            )) {
+      return false;
+    }
+    return const {
+      ListingWorkflowStage.marketerSelected,
+      ListingWorkflowStage.contractPending,
+      ListingWorkflowStage.contractSent,
+      ListingWorkflowStage.contractReturned,
+      ListingWorkflowStage.contractSigned,
+      ListingWorkflowStage.permitPending,
+      ListingWorkflowStage.permitIssued,
+    }.contains(_property.effectiveWorkflowStage);
+  }
+
   bool get _showMarketerHubShortcuts =>
       !_isGuest &&
       _effectiveMarketingRequestId.isNotEmpty &&
@@ -308,12 +375,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   /// إخفاء بطاقة «التسويق والتعاقد» عندما يكون عرض المسوّق قيد المراجعة فقط — يكفي «مسار التسويق» أعلاه والفوترة.
   bool get _showMarketerMarketingHubCard {
     if (_isPublishedLikeListing) return false;
-    if (!_canUseMarketingOfferAction && !_showMarketerHubShortcuts) {
-      return false;
+    if (_isListingOwner) return false;
+    if (_hubOpenedFromOffersTab) return false;
+    if (_hubOpenedFromMarketTab) {
+      return _showMarketerSubmitOfferButton;
     }
-    if (!_isListingOwner &&
-        _offerSentThisRound &&
-        _effectiveMarketerHubPhase == 'offer_pending') {
+    if (_hubOpenedFromPermitTab) return true;
+    if (!_canUseMarketingOfferAction && !_showMarketerHubShortcuts) {
       return false;
     }
     return true;
@@ -325,17 +393,19 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       !_isPublishedLikeListing &&
       _effectiveOwnerListingRequestId.isNotEmpty;
 
-  /// زر/بطاقة «تتبع التسويق» — للمالك أو المسوّق المرتبط بالإعلان عند وجود طلب.
-  bool get _showMarketingTrackingEntry =>
-      !widget.openedFromCatalog &&
-      !_isPublishedLikeListing &&
-      !_isGuest &&
-      widget.currentUserId.trim().isNotEmpty &&
-      _effectiveMarketingRequestId.isNotEmpty &&
-      (_isListingOwner ||
-          _isPublishingMarketer ||
-          _isSelectedMarketerForListing ||
-          _showMarketerHubShortcuts);
+  /// زر/بطاقة «تتبع التسويق» — للمالك، أو المسوّق من تبويب عروضي فقط.
+  bool get _showMarketingTrackingEntry {
+    if (widget.openedFromCatalog ||
+        _isPublishedLikeListing ||
+        _isGuest ||
+        widget.currentUserId.trim().isEmpty ||
+        _effectiveMarketingRequestId.isEmpty) {
+      return false;
+    }
+    if (_hubOpenedFromMarketTab || _hubOpenedFromPermitTab) return false;
+    if (_isListingOwner) return true;
+    return _hubOpenedFromOffersTab;
+  }
 
   bool get _ownerShowsOffersEntry =>
       _ownerMarketingDeskEligible &&
@@ -344,6 +414,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ListingWorkflowStage.waitingMarketers);
 
   bool get _ownerShowsContractDeskEntry =>
+      MarketingWorkflowUiConfig.contractsSigningEnabled &&
       _ownerMarketingDeskEligible &&
       (_resolvedListingContractId ?? '').trim().isNotEmpty &&
       <ListingWorkflowStage>{
@@ -380,14 +451,21 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       !_isGuest &&
       widget.currentUserId == (_property.selectedMarketerId ?? '').trim();
 
-  /// عدّاد ٧٢ ساعة لإنشاء العقد بعد قبول المالك لعرضك.
-  bool get _showMarketerContract72Countdown =>
+  /// عدّاد ٧٢ ساعة للتصريح والنشر بعد قبول المالك لعرض المسوّق.
+  bool get _showMarketerPublish72Countdown =>
       !_isGuest &&
       !_isListingOwner &&
       _isSelectedMarketerForListing &&
-      (_resolvedListingContractId ?? '').trim().isEmpty &&
       _resolvedContractStartedAt != null &&
-      _property.effectiveWorkflowStage == ListingWorkflowStage.marketerSelected;
+      const {
+        ListingWorkflowStage.marketerSelected,
+        ListingWorkflowStage.contractPending,
+        ListingWorkflowStage.contractSent,
+        ListingWorkflowStage.contractReturned,
+        ListingWorkflowStage.contractSigned,
+        ListingWorkflowStage.permitPending,
+        ListingWorkflowStage.permitIssued,
+      }.contains(_property.effectiveWorkflowStage);
 
   /// مشتري محتمل فقط — ليس مالكاً ولا مسوّقاً مرتبطاً بالإعلان (منشّر/مختار).
   bool get _canRecordBuyerGoodFaith =>
@@ -435,6 +513,15 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (_isGuest) return false;
     if (widget.currentUserId.trim() == _property.ownerId) return false;
     if (!_isSelectedMarketerForListing && !_isPublishingMarketer) {
+      return false;
+    }
+    final startedAt = _resolvedContractStartedAt;
+    if (startedAt != null &&
+        !DateTime.now().toUtc().isBefore(
+              startedAt
+                  .toUtc()
+                  .add(const Duration(hours: 72)),
+            )) {
       return false;
     }
     if (_includeOwnerInChat) return true;
@@ -499,7 +586,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         !_platformStaff) {
       return false;
     }
-    if (_isListingOwner) return _ownerOffersCount > 0;
+    if (_isListingOwner) {
+      return _ownerOffersCount > 0 && _selectedPartiesMaySeeContact;
+    }
     final marketViewer = !_isPublishingMarketer &&
         !_isSelectedMarketerForListing &&
         !_isPartyMarketerOnListing &&
@@ -669,6 +758,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     _loadCoordinates();
     _loadDeleteMeta();
     _loadMarketingOfferAvailability();
+    unawaited(_loadPartyDistanceLine());
     unawaited(_loadWorkflowSidecars());
     _loadAuctionBidsIfNeeded();
     _ensureAuctionRealtimeChannel();
@@ -850,12 +940,117 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (rid.isEmpty) return;
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
+        fullscreenDialog: true,
         builder: (_) => ListingRequestStatusPage(
           requestId: rid,
           lang: _marketingLang,
         ),
       ),
     );
+  }
+
+  static const _regaBrokerEntry =
+      'https://eservicesredp.rega.gov.sa/auth/queries/Brokerage';
+
+  Future<void> _openRegaBrokerFromDetails() async {
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => GovernmentInAppWebViewPage(
+          uri: Uri.parse(_regaBrokerEntry),
+          title: widget.isAr
+              ? 'الهيئة العامة للعقار — استعلامات الوساطة'
+              : 'REGA — brokerage inquiries',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSubmitPermitsFromDetails() async {
+    if (!await _ensureMarketingSubscriptionForPropertyDetails()) return;
+    if (!mounted) return;
+    final rid = _effectiveMarketingRequestId.trim();
+    if (rid.isEmpty) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => SubmitPermitsPage(
+          requestId: rid,
+          lang: _marketingLang,
+        ),
+      ),
+    );
+  }
+
+  double? _asCoord(dynamic v) {
+    if (v is num) return v.toDouble();
+    return double.tryParse((v ?? '').toString().trim());
+  }
+
+  String _formatPartyDistanceKm(double km) {
+    if (!km.isFinite) {
+      return widget.isAr ? 'المسافة غير متوفرة بعد' : 'Distance not available yet';
+    }
+    final shown = km < 1
+        ? (widget.isAr ? 'أقل من 1 كم' : 'Under 1 km')
+        : (widget.isAr
+            ? '${km.toStringAsFixed(1)} كم'
+            : '${km.toStringAsFixed(1)} km');
+    return widget.isAr
+        ? 'المسافة بين المالك والمسوّق: $shown'
+        : 'Owner–marketer distance: $shown';
+  }
+
+  Future<void> _loadPartyDistanceLine() async {
+    if (_isGuest || widget.currentUserId.trim().isEmpty) return;
+    final propLat = lat ?? _property.latitude;
+    final propLng = lng ?? _property.longitude;
+    final uid = widget.currentUserId.trim();
+    final peerId = _isListingOwner
+        ? (_property.selectedMarketerId ?? '').trim()
+        : _property.ownerId.trim();
+    final ids = <String>{
+      if (uid.isNotEmpty) uid,
+      if (peerId.isNotEmpty && peerId != uid) peerId,
+    };
+    if (ids.isEmpty) return;
+    try {
+      final profs = await UsersProfilesSafeSelect.fetchProfilesByIds(
+        _sb,
+        ids,
+        columnAttempts: UsersProfilesSafeSelect.structuredLegalNameColumns,
+      );
+      final viewer = profs[uid];
+      final peer = peerId.isNotEmpty ? profs[peerId] : null;
+      final vLat = _asCoord(viewer?['lat'] ?? viewer?['latitude']);
+      final vLng = _asCoord(viewer?['lng'] ?? viewer?['longitude']);
+      final pLat = _asCoord(peer?['lat'] ?? peer?['latitude']) ?? propLat;
+      final pLng = _asCoord(peer?['lng'] ?? peer?['longitude']) ?? propLng;
+      String? line;
+      if (vLat != null && vLng != null && pLat != null && pLng != null) {
+        line = _formatPartyDistanceKm(
+          GeoHelper.distanceKm(
+            lat1: vLat,
+            lon1: vLng,
+            lat2: pLat,
+            lon2: pLng,
+          ),
+        );
+      } else {
+        final city = (peer?['city'] ??
+                peer?['city_ar'] ??
+                peer?['city_en'] ??
+                '')
+            .toString()
+            .trim();
+        if (city.isNotEmpty) {
+          line = widget.isAr ? 'موقع الجهة: $city' : 'Party location: $city';
+        }
+      }
+      if (!mounted || line == null || line == _partyDistanceLine) return;
+      setState(() => _partyDistanceLine = line);
+    } catch (_) {}
   }
 
   Future<void> _openMarketingTrackingSheet() async {
@@ -1861,6 +2056,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         lng = _property.longitude;
         _loadingCoords = false;
       });
+      unawaited(_loadPartyDistanceLine());
       return;
     }
 
@@ -1888,6 +2084,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (mounted) {
       setState(() => _loadingCoords = false);
     }
+    unawaited(_loadPartyDistanceLine());
   }
 
   void _snack(String msg, {bool isError = false}) {
@@ -2882,9 +3079,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         decoration: InputDecoration(
-                          labelText: widget.isAr
-                              ? 'المبلغ'
-                              : 'Amount',
+                          labelText: widget.isAr ? 'المبلغ' : 'Amount',
                           suffixIcon: AqarCurrencyMark(
                             isAr: widget.isAr,
                             size: 16,
@@ -4895,10 +5090,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   ),
                 ),
               ),
-              IconButton(
+              AppPageCloseButton(
                 tooltip: widget.isAr ? 'إغلاق' : 'Close',
                 onPressed: () => Navigator.of(ctx).maybePop(),
-                icon: const Icon(Icons.close_rounded),
               ),
             ],
           ),
@@ -5384,7 +5578,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ? null
               : AppPageCloseButton(
                   isArabic: widget.isAr,
-                  onPressed: () => SafeOverlayPop.pop(context),
+                  onPressed:
+                      widget.onClose ?? () => SafeOverlayPop.pop(context),
                 ),
           title: Text(
             widget.isAr ? 'تفاصيل العقار' : 'Property details',
@@ -6113,8 +6308,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             children: [
                               Text(
                                 widget.isAr
-                                    ? 'التسويق والتعاقد'
-                                    : 'Marketing & contracting',
+                                    ? 'متابعة التسويق والتصريح'
+                                    : 'Marketing & permit tracking',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -6129,8 +6324,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                     icon: const Icon(Icons.edit_note_outlined),
                                     label: Text(
                                       widget.isAr
-                                          ? 'تقديم عرض'
-                                          : 'Submit offer',
+                                          ? 'إرسال طلب تسويق'
+                                          : 'Send marketing request',
                                     ),
                                   ),
                                 if (_offerSentThisRound &&
@@ -6146,7 +6341,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   ),
                                 ],
                                 if (_effectiveMarketerHubPhase == 'accepted' ||
-                                    _effectiveMarketerHubPhase == 'contract')
+                                    (_effectiveMarketerHubPhase == 'contract' &&
+                                        MarketingWorkflowUiConfig
+                                            .contractsSigningEnabled))
                                   Padding(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: MarketerPolicyNoticeCard(
@@ -6170,8 +6367,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                       (_offerSentThisRound &&
                                           !_marketerWorkflowBlocksNewOffer))
                                     const SizedBox(height: 8),
-                                  if (_showMarketerContract72Countdown) ...[
-                                    _MarketerContract72Countdown(
+                                  if (_showMarketerPublish72Countdown) ...[
+                                    _MarketerPublish72Countdown(
                                       startAt: _resolvedContractStartedAt!,
                                       isAr: widget.isAr,
                                       supabase: _sb,
@@ -6181,17 +6378,27 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   FilledButton.icon(
                                     onPressed: () => unawaited(
                                         _openMarketingListingStatusPage()),
-                                    icon:
-                                        const Icon(Icons.description_outlined),
+                                    icon: const Icon(
+                                      MarketingWorkflowUiConfig
+                                              .contractsSigningEnabled
+                                          ? Icons.description_outlined
+                                          : Icons.verified_user_outlined,
+                                    ),
                                     label: Text(
-                                      widget.isAr
-                                          ? 'إنشاء العقد'
-                                          : 'Create contract',
+                                      MarketingWorkflowUiConfig
+                                              .contractsSigningEnabled
+                                          ? (widget.isAr
+                                              ? 'إنشاء العقد'
+                                              : 'Create contract')
+                                          : (widget.isAr
+                                              ? 'متابعة التصريح والنشر'
+                                              : 'Continue permit and publishing'),
                                     ),
                                   ),
                                 ],
-                                if (_effectiveMarketerHubPhase ==
-                                    'contract') ...[
+                                if (_effectiveMarketerHubPhase == 'contract' &&
+                                    MarketingWorkflowUiConfig
+                                        .contractsSigningEnabled) ...[
                                   const SizedBox(height: 8),
                                   OutlinedButton.icon(
                                     onPressed: () => unawaited(
@@ -6204,31 +6411,62 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                     ),
                                   ),
                                 ],
-                                if (_effectiveMarketerHubPhase == 'signed') ...[
+                                if (_hubOpenedFromPermitTab) ...[
                                   const SizedBox(height: 8),
                                   FilledButton.icon(
-                                    onPressed: () => unawaited(
-                                        _openMarketingListingStatusPage()),
-                                    icon: const Icon(Icons.verified_outlined),
+                                    onPressed: () =>
+                                        unawaited(_openRegaBrokerFromDetails()),
+                                    icon: const Icon(
+                                        Icons.open_in_browser_outlined),
                                     label: Text(
                                       widget.isAr
-                                          ? 'إصدار التصاريح'
-                                          : 'Issue permits',
+                                          ? 'إصدار إعلان عقاري'
+                                          : 'Issue REGA listing',
                                     ),
                                   ),
-                                ],
-                                if (_effectiveMarketingRequestId
-                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  FilledButton.icon(
+                                    onPressed: widget.onPublishMarketingListing ==
+                                            null
+                                        ? null
+                                        : () => unawaited(
+                                              widget
+                                                  .onPublishMarketingListing!(),
+                                            ),
+                                    icon: const Icon(Icons.public_outlined),
+                                    label: Text(
+                                      widget.isAr
+                                          ? 'نشر الإعلان العقاري'
+                                          : 'Publish real-estate ad',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton.icon(
+                                    onPressed: widget
+                                                .onReportLicenseMismatch ==
+                                            null
+                                        ? null
+                                        : () => unawaited(
+                                              widget
+                                                  .onReportLicenseMismatch!(),
+                                            ),
+                                    icon: const Icon(
+                                        Icons.report_gmailerrorred_outlined),
+                                    label: Text(
+                                      widget.isAr
+                                          ? 'بلاغ عدم مطابقة (فال/REGA)'
+                                          : 'Report license mismatch',
+                                    ),
+                                  ),
                                   const SizedBox(height: 8),
                                   OutlinedButton.icon(
                                     onPressed: () => unawaited(
-                                        _openMarketingListingStatusPage()),
-                                    icon: const Icon(
-                                        Icons.dashboard_customize_outlined),
+                                        _openSubmitPermitsFromDetails()),
+                                    icon: const Icon(Icons.edit_outlined),
                                     label: Text(
-                                      widget.isAr
-                                          ? 'لوحة الطلب والتعاقد'
-                                          : 'Request & contract hub',
+                                      ListingWorkflowCopy.btnEnterPermitDetails(
+                                        widget.isAr,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -6277,6 +6515,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                       ? '${_property.area.toStringAsFixed(0)} م²'
                                       : '${_property.area.toStringAsFixed(0)} m²',
                                 ),
+                                if ((_partyDistanceLine ?? '').trim().isNotEmpty)
+                                  _Chip(
+                                    icon: Icons.social_distance_outlined,
+                                    label: _partyDistanceLine!.trim(),
+                                  ),
                                 _Chip(
                                   icon: Icons.remove_red_eye_outlined,
                                   label: '${_property.views}',
@@ -6458,7 +6701,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         const SizedBox(height: 12),
                       ],
                       if (_licensedMarketerPhone.isNotEmpty &&
-                          _marketerCanSeeOwnerContact) ...[
+                          _selectedPartiesMaySeeContact) ...[
                         _Card(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6560,6 +6803,46 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                     ),
                                     icon: const Icon(Icons.copy_outlined),
                                     label: Text(widget.isAr ? 'نسخ' : 'Copy'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      var digits = _licensedMarketerPhone
+                                          .replaceAll(RegExp(r'\D'), '');
+                                      if (digits.startsWith('00')) {
+                                        digits = digits.substring(2);
+                                      } else if (digits.startsWith('05') &&
+                                          digits.length == 10) {
+                                        digits = '966${digits.substring(1)}';
+                                      } else if (digits.startsWith('5') &&
+                                          digits.length == 9) {
+                                        digits = '966$digits';
+                                      }
+                                      final uri =
+                                          Uri.parse('https://wa.me/$digits');
+                                      final ok = await launchUrl(
+                                        uri,
+                                        mode: LaunchMode.externalApplication,
+                                      );
+                                      if (!ok && mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              widget.isAr
+                                                  ? 'تعذّر فتح واتساب.'
+                                                  : 'Could not open WhatsApp.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.chat_rounded,
+                                      color: Color(0xFF25D366),
+                                    ),
+                                    label: Text(
+                                      widget.isAr ? 'واتساب' : 'WhatsApp',
+                                    ),
                                   ),
                                 ],
                               ),
@@ -7019,8 +7302,8 @@ class _Pill extends StatelessWidget {
   }
 }
 
-class _MarketerContract72Countdown extends StatefulWidget {
-  const _MarketerContract72Countdown({
+class _MarketerPublish72Countdown extends StatefulWidget {
+  const _MarketerPublish72Countdown({
     required this.startAt,
     required this.isAr,
     required this.supabase,
@@ -7031,12 +7314,12 @@ class _MarketerContract72Countdown extends StatefulWidget {
   final SupabaseClient supabase;
 
   @override
-  State<_MarketerContract72Countdown> createState() =>
-      _MarketerContract72CountdownState();
+  State<_MarketerPublish72Countdown> createState() =>
+      _MarketerPublish72CountdownState();
 }
 
-class _MarketerContract72CountdownState
-    extends State<_MarketerContract72Countdown> {
+class _MarketerPublish72CountdownState
+    extends State<_MarketerPublish72Countdown> {
   late DateTime _deadline;
   Timer? _t;
   bool _syncedAfterExpiry = false;
@@ -7099,11 +7382,11 @@ class _MarketerContract72CountdownState
               child: Text(
                 expired
                     ? (widget.isAr
-                        ? 'انتهت مهلة ٧٢ ساعة لإنشاء العقد. حدّث الصفحة أو ارجع إلى «إدارتي» — قد يُعاد طرح الطلب تلقائياً.'
-                        : 'The 72-hour window to create the contract has ended. Refresh or check «My hub» — the request may reopen for offers.')
+                        ? 'انتهت مهلة ٧٢ ساعة للتصريح والنشر. يُغلق التواصل مع المسوّق المختار، ويمكن للمعلن إعادة الطلب للسوق أو منح فرصة جديدة.'
+                        : 'The 72-hour permit and publication window has ended. Contact with the selected marketer closes, and the owner can relist or grant another chance.')
                     : (widget.isAr
-                        ? 'المتبقي لإنشاء العقد: ${_fmtRemaining(left)} (مهلة ٧٢ ساعة من قبول المالك).'
-                        : 'Time left to create the contract: ${_fmtRemaining(left)} (72h from owner acceptance).'),
+                        ? 'المتبقي للتصريح والنشر: ${_fmtRemaining(left)} (مهلة ٧٢ ساعة من موافقة المعلن).'
+                        : 'Time left for permit and publication: ${_fmtRemaining(left)} (72h from owner approval).'),
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 12.5,

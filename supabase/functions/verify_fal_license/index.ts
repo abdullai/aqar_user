@@ -32,74 +32,11 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function mockKnown(licenseNo: string): FalPayload | null {
-  if (licenseNo === "1100269385") {
-    return {
-      valid: true,
-      status: "active",
-      broker_name: "عبداللطيف بن سلطان بن لافي المطيري",
-      email: "am77707777@gmail.com",
-      mobile: "0555317770",
-      city: "امارة منطقة مكة المكرمة - الطائف",
-      district: "المليساء",
-      region: "منطقة مكة المكرمة",
-      license_type: "رخصة فال للوساطة والتسويق",
-      license_no: licenseNo,
-      license_status_text: "سارية حتى تاريخ 2026/09/09",
-      end_date: "2026-09-09",
-      source: "mock_registry",
-    };
-  }
-  // بيئة sandbox تجريبية للأرقام التي تبدأ بـ "9999" — تُستخدم في مرحلة التطوير
-  // فقط (التحقق الفعلي يعتمد على بوابة REGA الرسمية).
-  if (licenseNo.startsWith("9999")) {
-    const isMarketer = licenseNo[4] === "1";
-    return {
-      valid: true,
-      status: "active",
-      broker_name: isMarketer
-        ? "محمد بن عبدالله المسوّق"
-        : "مؤسسة الفلاني العقارية للوساطة",
-      email: "sandbox.fal@example.com",
-      mobile: "0500000000",
-      city: "الرياض",
-      district: "العليا",
-      region: "منطقة الرياض",
-      license_type: isMarketer
-        ? "رخصة فال — مسوّق عقاري فردي"
-        : "رخصة فال — منشأة (وساطة وتسويق)",
-      license_no: licenseNo,
-      license_status_text: "سارية (sandbox)",
-      end_date: "2027-12-31",
-      source: "sandbox",
-    };
-  }
-  return null;
-}
-
-function parseEndDateIso(html: string): string | null {
-  const slash = [...html.matchAll(/(20\d{2})\/(\d{2})\/(\d{2})/g)].map((m) =>
-    `${m[1]}-${m[2]}-${m[3]}`
+function parseEndDateIso(text: string): string | null {
+  const match = text.match(
+    /(?:تاريخ الانتهاء|انتهاء الرخصة|تاريخ نهاية الرخصة|valid until|expiry date|expires)[^\d]{0,80}(20\d{2})[/-](\d{2})[/-](\d{2})/i,
   );
-  const dash = [...html.matchAll(/(20\d{2})-(\d{2})-(\d{2})/g)].map((m) =>
-    `${m[1]}-${m[2]}-${m[3]}`
-  );
-  const all = [...slash, ...dash];
-  if (all.length === 0) return null;
-  all.sort();
-  return all[all.length - 1] ?? null;
-}
-
-function extractEmail(html: string): string | null {
-  const m = html.match(
-    /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
-  );
-  return m ? m[0] : null;
-}
-
-function extractSaudiMobile(html: string): string | null {
-  const m = html.match(/05\d{8}/);
-  return m ? m[0] : null;
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
 function isEndDateActive(iso: string): boolean {
@@ -108,21 +45,26 @@ function isEndDateActive(iso: string): boolean {
 }
 
 function heuristicFromHtml(html: string, licenseNo: string): FalPayload {
-  const end = parseEndDateIso(html);
-  const email = extractEmail(html);
-  const mobile = extractSaudiMobile(html);
-  const expired = end != null && !isEndDateActive(end);
-  const hasEnd = end != null;
+  const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const end = parseEndDateIso(text);
+  const statusText = text.match(
+    /(?:حالة الرخصة|حالة الترخيص|الحالة|status)\s*[:：]?\s*(سارية|ساري|نشط|منتهية|منتهي|ملغاة|ملغي|موقوفة|موقوف|active|expired|inactive)/i,
+  )?.[1] ?? (/سارية\s+حتى/i.test(text) ? "سارية" : null);
+  const inactive = statusText != null &&
+    /منتهية|منتهي|ملغاة|ملغي|موقوفة|موقوف|expired|inactive/i.test(statusText);
+  const licenseFound = text.includes(licenseNo);
+  const expired = inactive || (end != null && !isEndDateActive(end));
+  const verified = licenseFound && end != null && statusText != null;
   return {
-    valid: !expired && hasEnd,
+    valid: verified && !expired,
     status: expired
       ? "expired"
-      : hasEnd
+      : verified
       ? "active"
       : "parse_incomplete",
     broker_name: null,
-    email,
-    mobile,
+    email: null,
+    mobile: null,
     city: null,
     district: null,
     region: null,
@@ -131,6 +73,7 @@ function heuristicFromHtml(html: string, licenseNo: string): FalPayload {
     license_status_text: end ? `سارية حتى تاريخ ${end.replaceAll("-", "/")}` : null,
     end_date: end,
     source: "rega_html_heuristic",
+    error: verified ? undefined : "verification_incomplete",
   };
 }
 
@@ -189,32 +132,9 @@ serve(async (req) => {
       } satisfies FalPayload);
     }
 
-    const known = mockKnown(licenseNo);
-    if (known) {
-      const expired = known.end_date != null &&
-        !isEndDateActive(known.end_date);
-      if (expired) {
-        return json({
-          ...known,
-          valid: false,
-          status: "expired",
-        } satisfies FalPayload);
-      }
-      return json(known);
-    }
-
     const html = await tryFetchRega(licenseNo);
     if (html && html.length > 200) {
       let out = heuristicFromHtml(html, licenseNo);
-      if (out.status === "parse_incomplete") {
-        const m = mockKnown(licenseNo);
-        if (m) {
-          const ex = m.end_date != null && !isEndDateActive(m.end_date);
-          return json(
-            ex ? { ...m, valid: false, status: "expired" } : m,
-          );
-        }
-      }
       if (out.end_date && !isEndDateActive(out.end_date)) {
         out = { ...out, valid: false, status: "expired" };
       }
@@ -238,11 +158,11 @@ serve(async (req) => {
       error:
         "تعذر الاتصال ببوابة REGA أو الرفض من الخادم. تحقق من الرقم أو حاول لاحقاً.",
     } satisfies FalPayload);
-  } catch (e) {
+  } catch {
     return json(
       {
         valid: false,
-        error: String(e),
+        error: "تعذر التحقق من رخصة فال حالياً.",
         status: "server_error",
         broker_name: null,
         email: null,

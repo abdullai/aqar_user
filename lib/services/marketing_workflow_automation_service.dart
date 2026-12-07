@@ -58,6 +58,30 @@ class MarketingWorkflowAutomationService {
   /// [allowSameMarketer] = `true` يَسمح للمسوّق السابق بتقديم عرض جديد،
   /// `false` (الافتراضي) يُسجِّل الاستثناء في
   /// `listing_request_marketer_exclusions`.
+  /// إتاحة فرصة حصرية للمسوّق المختار (SQL اختياري). إن غاب الـRPC تُستخدم إعادة السوق مع السماح لنفس المسوّق.
+  Future<Map<String, dynamic>> grantExclusiveChance({
+    required String requestId,
+    required bool legalAcknowledged,
+  }) async {
+    try {
+      final res = await _sb.rpc(
+        'owner_grant_exclusive_chance',
+        params: {
+          'p_request_id': requestId,
+          'p_legal_acknowledged': legalAcknowledged,
+        },
+      );
+      if (res is Map) return Map<String, dynamic>.from(res);
+      return {'ok': true, 'request_id': requestId};
+    } catch (_) {
+      return returnRequestToMarket(
+        requestId: requestId,
+        allowSameMarketer: true,
+        legalAcknowledged: legalAcknowledged,
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> returnRequestToMarket({
     required String requestId,
     bool allowSameMarketer = false,

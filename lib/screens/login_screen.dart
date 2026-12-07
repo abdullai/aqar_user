@@ -113,6 +113,8 @@ class _LoginScreenState extends State<LoginScreen>
   );
 
   bool _routeAwareSubscribed = false;
+  int _preferencesLoadGeneration = 0;
+  bool _autoFastLoginNavigationScheduled = false;
 
   bool obscurePassword = true;
   bool isBusy = false;
@@ -404,9 +406,65 @@ class _LoginScreenState extends State<LoginScreen>
     return sb.auth.currentSession;
   }
 
+  void _applyKnownUserIdentity({
+    String? username,
+    String? displayName,
+    String? accountType,
+  }) {
+    final u = FastLoginService.normalizeDigits((username ?? '').trim());
+    final n = CompoundDisplayName.normalize((displayName ?? '').trim());
+    if (u.length < 10 || n.isEmpty) return;
+    _storedUsername = u;
+    _rememberDisplayName = n;
+    _showRememberedIdentityChip = true;
+    _maskedPrefillActive = true;
+    _usernameEdited = false;
+    _methodSnapshot = _methodSnapshot.copyWith(hasKnownUser: true);
+    if ((accountType ?? '').trim().isNotEmpty) {
+      _resumeAccountType = accountType!.trim();
+    }
+    _syncAutofillUsernameMirror();
+  }
+
+  String? _resumeAccountType;
+
+  String? get _knownUserRoleLabel {
+    final type = (_resumeAccountType ?? '').trim().toLowerCase();
+    if (type.isEmpty) return null;
+    switch (type) {
+      case 'marketer':
+      case 'marketer_pro':
+        return _isAr ? 'مسوّق عقاري' : 'Marketer';
+      case 'office':
+        return _isAr ? 'مكتب عقاري' : 'Real estate office';
+      case 'institution':
+        return _isAr ? 'مؤسسة عقارية' : 'Real estate institution';
+      case 'company':
+        return _isAr ? 'شركة عقارية' : 'Real estate company';
+      case 'agency':
+        return _isAr ? 'وكالة عقارية' : 'Real estate agency';
+      case 'owner':
+      case 'individual_seller':
+      case 'owner_individual':
+        return _isAr ? 'مالك عقار' : 'Property owner';
+      case 'photographer':
+        return _isAr ? 'مصور عقاري' : 'Photographer';
+      default:
+        return _isAr ? 'مستخدم عقاري' : 'Real estate user';
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    final peek = FastLoginService.peekResumeAccount();
+    if (peek != null) {
+      _applyKnownUserIdentity(
+        username: peek.username,
+        displayName: peek.displayName,
+        accountType: peek.accountType,
+      );
+    }
 
     _shakeCtrl = AnimationController(
       vsync: this,
@@ -692,7 +750,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _loadPreferences() async {
+    final generation = ++_preferencesLoadGeneration;
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted || generation != _preferencesLoadGeneration) return;
 
     rememberMe = prefs.getBool('rememberMe') ?? false;
     fastLogin = prefs.getBool('fastLogin') ?? false;
@@ -709,11 +769,22 @@ class _LoginScreenState extends State<LoginScreen>
       if (resumeUser.length < 10) resumeUser = null;
       if (resumeName.isEmpty) resumeName = null;
     } catch (_) {}
+    if (!mounted || generation != _preferencesLoadGeneration) return;
+
+    if ((_storedUsername ?? '').isEmpty ||
+        (_rememberDisplayName ?? '').trim().isEmpty) {
+      _applyKnownUserIdentity(
+        username: resumeUser,
+        displayName: resumeName,
+      );
+    }
+    if (mounted) setState(() {});
 
     await UserAppearanceSession.applyNotifiersToMatchStoredSession(
       langNotifier: langNotifier,
       themeModeNotifier: themeModeNotifier,
     );
+    if (!mounted || generation != _preferencesLoadGeneration) return;
 
     final attemptsJson = prefs.getString('failedAttempts') ?? '{}';
     final lockoutJson = prefs.getString('lockoutUntil') ?? '{}';
@@ -740,9 +811,10 @@ class _LoginScreenState extends State<LoginScreen>
     } else {
       await prefs.remove('username');
       await prefs.remove('rememberDisplayName');
-      _storedUsername = resumeUser;
-      _rememberDisplayName =
-          resumeName == null ? null : CompoundDisplayName.normalize(resumeName);
+      if ((resumeUser ?? '').isNotEmpty) _storedUsername = resumeUser;
+      if ((resumeName ?? '').isNotEmpty) {
+        _rememberDisplayName = CompoundDisplayName.normalize(resumeName!);
+      }
     }
 
     final hasIdentity = (_storedUsername ?? '').isNotEmpty &&
@@ -752,6 +824,7 @@ class _LoginScreenState extends State<LoginScreen>
       _methodSnapshot =
           await LoginMethodPolicy.resolve(hasKnownUser: hasIdentity);
     } catch (_) {}
+    if (!mounted || generation != _preferencesLoadGeneration) return;
 
     var forcePasswordLogin = false;
     try {
@@ -762,29 +835,35 @@ class _LoginScreenState extends State<LoginScreen>
     if (!forcePasswordLogin &&
         _methodSnapshot.autoOpenFastLogin &&
         !FastLoginService.hasUnlockedThisRuntimeSession) {
-      if (!mounted) return;
+      if (_autoFastLoginNavigationScheduled) return;
+      _autoFastLoginNavigationScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted) {
+          _autoFastLoginNavigationScheduled = false;
+          return;
+        }
+        final route = ModalRoute.of(context);
+        if (route == null ||
+            !route.isCurrent ||
+            !_methodSnapshot.autoOpenFastLogin ||
+            FastLoginService.hasUnlockedThisRuntimeSession) {
+          _autoFastLoginNavigationScheduled = false;
+          return;
+        }
         Navigator.of(context).pushReplacementNamed('/fastLogin');
       });
       return;
     }
 
-    // جهاز غير معتمد أو أول دخول: حقول تقليدية كاملة (اسم مستخدم + كلمة مرور).
-    if (!_methodSnapshot.nameOnlyPassword) {
-      _showRememberedIdentityChip = false;
-      _maskedPrefillActive = false;
-      _storedUsername = null;
-      _rememberDisplayName = null;
-      _syncAutofillUsernameMirror();
-      if (_usernameController.text.trim().isNotEmpty && !_usernameEdited) {
-        _usernameController.clear();
-      }
-    } else {
+    final knownNow = (_rememberDisplayName ?? '').trim().isNotEmpty &&
+        (_storedUsername ?? '').isNotEmpty;
+    if (knownNow) {
       _showRememberedIdentityChip = true;
       _syncAutofillUsernameMirror();
       _maskedPrefillActive = true;
       _usernameEdited = false;
+      _usernameController.clear();
+    } else if (_usernameController.text.trim().isNotEmpty && !_usernameEdited) {
       _usernameController.clear();
     }
 
@@ -1362,8 +1441,8 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Future<void> _switchToAnotherUser() async {
-    if (_busy) return;
+  Future<bool> _switchToAnotherUser() async {
+    if (_busy) return false;
     try {
       await FastLoginService.clearAll();
       try {
@@ -1375,7 +1454,16 @@ class _LoginScreenState extends State<LoginScreen>
       await prefs.remove('username');
       await prefs.remove('rememberDisplayName');
       await prefs.setBool('rememberMe', false);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        _showLoginError(
+          _isAr
+              ? 'تعذر حذف إعدادات الدخول المحفوظة. حاول مرة أخرى.'
+              : 'Could not clear saved sign-in settings. Please try again.',
+        );
+      }
+      return false;
+    }
     LoginMethodSnapshot snap;
     try {
       snap = await LoginMethodPolicy.resolve(hasKnownUser: false);
@@ -1390,7 +1478,7 @@ class _LoginScreenState extends State<LoginScreen>
         fingerprintEnabled: false,
       );
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       rememberMe = false;
       _storedUsername = null;
@@ -1408,11 +1496,14 @@ class _LoginScreenState extends State<LoginScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _usernameFocus.requestFocus();
     });
+    return true;
   }
 
   Future<void> _onLoginMethodSelected(LoginMethodKind kind) async {
     switch (kind) {
       case LoginMethodKind.password:
+        if (!await _switchToAnotherUser()) return;
+        if (!mounted) return;
         await FastLoginService.setPreferPasswordSurface(true);
         break;
       case LoginMethodKind.nafath:
@@ -1611,6 +1702,7 @@ class _LoginScreenState extends State<LoginScreen>
               displayName: _rememberDisplayName!,
               accent: _bankColor,
               compact: _isSmallUi(context),
+              roleLabel: _knownUserRoleLabel,
             ),
             const SizedBox(height: 14),
           ] else ...[
@@ -1759,6 +1851,37 @@ class _LoginScreenState extends State<LoginScreen>
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _startNafathLogin,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _bankColor,
+                backgroundColor: _fieldFill,
+                side: BorderSide(color: _bankColor, width: 1.8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: Image.asset(
+                'assets/nafath_mark.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.verified_user_outlined, size: 24),
+              ),
+              label: Text(
+                _isAr ? 'الدخول عبر نفاذ' : 'Sign in with Nafath',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
                 ),
               ),
             ),

@@ -4,39 +4,49 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 
+import 'package:app_settings/app_settings.dart';
+import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/widgets/aqar_text_field.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
-import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:app_settings/app_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../core/gestures/app_keyboard_inset.dart';
-import '../core/navigation/safe_overlay_pop.dart';
-import '../core/navigation/support_overlay_route.dart';
-import '../widgets/app_page_close_button.dart';
 
-import '../core/utils/date_helper.dart';
-import '../core/utils/search_normalize.dart';
-import '../core/utils/compound_display_name.dart';
+import '../core/auth/auth_challenge_service.dart';
+import '../core/auth/in_app_otp_handoff.dart';
+import '../core/compliance/platform_compliance_config.dart';
 import '../core/config/app_config.dart';
-import '../core/input/saudi_input_formatters.dart';
 import '../core/gestures/app_gesture_preferences.dart';
+import '../core/gestures/app_keyboard_inset.dart';
+import '../core/haptics/app_haptics.dart';
+import '../core/input/input_normalizers.dart';
+import '../core/input/saudi_input_formatters.dart';
 import '../core/motion/app_motion_policy.dart';
 import '../core/motion/app_motion_prefs.dart';
+import '../core/navigation/safe_overlay_pop.dart';
+import '../core/navigation/support_overlay_route.dart';
+import '../core/notifications/chat_message_sound.dart';
+import '../core/notifications/in_app_notification_sound.dart';
+import '../core/onboarding/device_first_run_prefs.dart';
+import '../core/permissions/runtime_permission_helper.dart';
+import '../core/presence/presence_display_prefs.dart';
+import '../core/profile/publisher_identity_prefs.dart';
+import '../core/security/device_display_labels.dart';
+import '../core/theme/app_accent.dart';
+import '../core/utils/compound_display_name.dart';
+import '../core/utils/date_helper.dart';
 import '../core/utils/listing_date_display.dart';
 import '../core/utils/profile_greeting_from_row.dart';
+import '../core/utils/search_normalize.dart';
 import '../core/utils/users_profiles_safe_select.dart';
-import '../core/presence/presence_display_prefs.dart';
-import '../core/permissions/runtime_permission_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart'
     show
@@ -51,44 +61,33 @@ import '../main.dart'
         setAppBackgroundLockGraceMinutes,
         textScaleNotifier,
         setAppTextScaleFactor;
-import '../core/haptics/app_haptics.dart';
-import '../core/auth/auth_challenge_service.dart';
-import '../core/auth/in_app_otp_handoff.dart';
-import '../core/notifications/in_app_notification_sound.dart';
-import '../core/notifications/chat_message_sound.dart';
-import '../core/theme/app_accent.dart';
-import '../core/compliance/platform_compliance_config.dart';
-import '../routes.dart';
-import '../core/onboarding/device_first_run_prefs.dart';
-import 'session_history_screen.dart';
-import 'switch_account_screen.dart';
-import 'browse_organizations_screen.dart';
-import '../services/fast_login_service.dart';
-import '../services/auth_service.dart';
-import '../services/org_team_service.dart';
-import '../widgets/app_logo_loading.dart';
-import '../widgets/app_confirm_dialog.dart';
-import '../widgets/six_digit_pin_fields.dart';
 import '../models/saudi_location.dart';
-import '../services/saudi_locations_service.dart';
-import 'map_picker_page.dart';
-import '../widgets/field_group_frame.dart';
-import '../core/input/input_normalizers.dart';
-import '../services/account_completion_service.dart';
-import '../services/profile_compliance_service.dart';
-import '../services/chat_notification_prefs.dart';
-import '../core/profile/publisher_identity_prefs.dart';
-import '../widgets/publisher_identity_options_card.dart';
-import '../services/user_listing_preferences_service.dart';
-import '../services/user_install_session_service.dart';
-import '../core/security/device_display_labels.dart';
+import '../routes.dart';
 import '../screens/device_management_page.dart';
-
+import '../services/account_completion_service.dart';
+import '../services/auth_service.dart';
+import '../services/chat_notification_prefs.dart';
+import '../services/fast_login_service.dart';
+import '../services/org_team_service.dart';
+import '../services/profile_compliance_service.dart';
+import '../services/saudi_locations_service.dart';
+import '../services/user_install_session_service.dart';
+import '../services/user_listing_preferences_service.dart';
+import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_logo_loading.dart';
+import '../widgets/app_page_close_button.dart';
+import '../widgets/field_group_frame.dart';
+import '../widgets/publisher_identity_options_card.dart';
+import '../widgets/six_digit_pin_fields.dart';
+import '../widgets/support_hub_tabs.dart';
+import 'browse_organizations_screen.dart';
 import 'consent_preferences_screen.dart';
+import 'map_picker_page.dart';
 import 'platform_policies_screen.dart';
 import 'profile_enrollment_gate_screen.dart';
 import 'regulatory_operator_checklist_screen.dart';
-import '../widgets/support_hub_tabs.dart';
+import 'session_history_screen.dart';
+import 'switch_account_screen.dart';
 
 /// أقسام الإعدادات — ويب: تبويب لكل قسم، جوال: صف يفتح الشاشة الفرعية.
 enum _SettingsSection {
@@ -2200,21 +2199,28 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final contextUid = await FastLoginService.getCtxUid();
     if (contextUid == user.id) {
-      final saved = validUsername(await FastLoginService.getUsernameNationalId());
-      if (saved != null) return AuthService.securityUsernameForDeviceFlow(saved);
+      final saved =
+          validUsername(await FastLoginService.getUsernameNationalId());
+      if (saved != null) {
+        return AuthService.securityUsernameForDeviceFlow(saved);
+      }
     }
 
     final resume = await FastLoginService.getResumeAccount();
     if (resume.uid == user.id) {
       final saved = validUsername(resume.username);
-      if (saved != null) return AuthService.securityUsernameForDeviceFlow(saved);
+      if (saved != null) {
+        return AuthService.securityUsernameForDeviceFlow(saved);
+      }
     }
 
     final metadata = user.userMetadata;
     if (metadata != null) {
       for (final key in const ['username', 'national_id', 'license_no']) {
         final value = validUsername(metadata[key]?.toString());
-        if (value != null) return AuthService.securityUsernameForDeviceFlow(value);
+        if (value != null) {
+          return AuthService.securityUsernameForDeviceFlow(value);
+        }
       }
     }
 
@@ -2453,7 +2459,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             actions: [
               TextButton(
-                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed:
+                    busy ? null : () => Navigator.of(dialogContext).pop(),
                 child: Text(_isAr ? 'إلغاء' : 'Cancel'),
               ),
               FilledButton(
@@ -3337,7 +3344,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? null
                 : (v) async {
                     await FastLoginService.setFaceLoginEnabled(v);
-                    await _loadFastLogin();
+                    if (!mounted) return;
+                    setState(() => _faceOn = v);
+                    unawaited(_loadFastLogin());
                   },
           ),
           SwitchListTile(
@@ -3357,7 +3366,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? null
                 : (v) async {
                     await FastLoginService.setFingerprintLoginEnabled(v);
-                    await _loadFastLogin();
+                    if (!mounted) return;
+                    setState(() => _fpOn = v);
+                    unawaited(_loadFastLogin());
                   },
           ),
           SwitchListTile(
@@ -5203,6 +5214,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
   int _attemptsLeft = 5;
   bool _sending = false;
   bool _submitting = false;
+  OverlayEntry? _codeBannerEntry;
 
   String get _actionName {
     switch (widget.action) {
@@ -5226,9 +5238,93 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
   @override
   void dispose() {
     _timer?.cancel();
+    _removeCodeBanner();
     if (_challengeId.isNotEmpty) unawaited(_clearPendingChallengeIfOwned());
     _otpController.dispose();
     super.dispose();
+  }
+
+  void _removeCodeBanner() {
+    _codeBannerEntry?.remove();
+    _codeBannerEntry = null;
+  }
+
+  void _showCodeBanner(String code) {
+    if (!mounted || code.length != _otpLength) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _removeCodeBanner();
+    final entry = OverlayEntry(
+      builder: (context) {
+        final cs = Theme.of(context).colorScheme;
+        return Positioned(
+          top: 10,
+          left: 12,
+          right: 12,
+          child: SafeArea(
+            bottom: false,
+            child: Material(
+              elevation: 18,
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Directionality(
+                  textDirection:
+                      widget.isAr ? TextDirection.rtl : TextDirection.ltr,
+                  child: Row(
+                    children: [
+                      Icon(Icons.verified_user_outlined, color: cs.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.isAr
+                                  ? 'رمز التحقق المؤقت'
+                                  : 'Temporary verification code',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              code,
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 20,
+                                letterSpacing: 3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _removeCodeBanner();
+                          unawaited(_pasteCode());
+                        },
+                        child: Text(widget.isAr ? 'لصق' : 'Paste'),
+                      ),
+                      IconButton(
+                        tooltip: widget.isAr ? 'إغلاق' : 'Close',
+                        onPressed: _removeCodeBanner,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    _codeBannerEntry = entry;
+    overlay.insert(entry);
   }
 
   Future<void> _clearPendingChallengeIfOwned() async {
@@ -5250,6 +5346,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
     final remaining = _expiresAt!.difference(DateTime.now().toUtc()).inSeconds;
     if (remaining <= 0) {
       _timer?.cancel();
+      _removeCodeBanner();
       setState(() => _secondsLeft = 0);
       return;
     }
@@ -5282,6 +5379,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
 
   Future<void> _requestCode() async {
     if (_sending) return;
+    _removeCodeBanner();
     setState(() {
       _sending = true;
       _error = null;
@@ -5293,7 +5391,8 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
 
     final requestedAt = DateTime.now().toUtc();
     try {
-      final challenge = await AuthChallengeService.startFastPinSettingsChallenge(
+      final challenge =
+          await AuthChallengeService.startFastPinSettingsChallenge(
         username: widget.username,
         action: widget.action,
       ).timeout(const Duration(seconds: 22));
@@ -5322,6 +5421,9 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
       if (!mounted) return;
       if (code != null && code.length >= _otpLength) {
         setState(() => _expectedCode = code!.substring(0, _otpLength));
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showCodeBanner(_expectedCode);
+        });
       }
     } on TimeoutException {
       if (mounted) {
@@ -5397,6 +5499,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
     setState(() => _submitting = false);
     if (result.ok) {
       _timer?.cancel();
+      _removeCodeBanner();
       Navigator.of(context).pop(true);
       return;
     }
@@ -5458,117 +5561,84 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              Text(_actionName, style: const TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(
-                isAr ? 'الحساب: $accountLabel' : 'Account: $accountLabel',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                isAr
-                    ? 'أدخل رمز التحقق المرتبط بهذه العملية. لا نرسل الرمز عبر SMS في بيئة التطوير.'
-                    : 'Enter the code for this action. Development codes are delivered in-app, not by SMS.',
-              ),
-              const SizedBox(height: 14),
-              if (_expectedCode.length == _otpLength)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primaryContainer
-                        .withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isAr
-                              ? 'رمز التطوير المؤقت: $_expectedCode'
-                              : 'Temporary development code: $_expectedCode',
-                          textDirection: TextDirection.ltr,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _sending || _submitting ? null : _pasteCode,
-                        icon: const Icon(Icons.content_paste_rounded),
-                        label: Text(isAr ? 'لصق' : 'Paste'),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_expectedCode.length == _otpLength)
-                const SizedBox(height: 14),
-              SixDigitPinFields(
-                controller: _otpController,
-                label: isAr ? 'رمز التحقق' : 'Verification code',
-                enabled: !_sending && !_submitting && _secondsLeft > 0,
-                autofocus: !_sending && _secondsLeft > 0,
-                onChanged: (value) {
-                  if (value.length == _otpLength &&
-                      !_sending &&
-                      !_submitting) {
-                    unawaited(_verifyCode());
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.timer_outlined, size: 18),
-                  const SizedBox(width: 6),
-                  Text(
-                    _secondsLeft > 0
-                        ? (isAr
-                            ? 'المتبقي: $_secondsLeft ثانية'
-                            : 'Remaining: $_secondsLeft seconds')
-                        : (isAr ? 'انتهى الوقت' : 'Time expired'),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  TextButton.icon(
-                    onPressed: canResend ? _requestCode : null,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded),
-                    label: Text(isAr ? 'إعادة إرسال' : 'Resend'),
-                  ),
-                ],
-              ),
-              Text(
-                isAr
-                    ? 'المحاولات المتبقية: $_attemptsLeft'
-                    : 'Attempts remaining: $_attemptsLeft',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _attemptsLeft == 0
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
+                Text(_actionName,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
                 Text(
-                  _error!,
+                  isAr ? 'الحساب: $accountLabel' : 'Account: $accountLabel',
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isAr
+                      ? 'أدخل رمز التحقق المرتبط بهذه العملية. لا نرسل الرمز عبر SMS في بيئة التطوير.'
+                      : 'Enter the code for this action. Development codes are delivered in-app, not by SMS.',
+                ),
+                const SizedBox(height: 14),
+                SixDigitPinFields(
+                  controller: _otpController,
+                  label: isAr ? 'رمز التحقق' : 'Verification code',
+                  enabled: !_sending && !_submitting && _secondsLeft > 0,
+                  autofocus: !_sending && _secondsLeft > 0,
+                  onChanged: (value) {
+                    if (value.length == _otpLength &&
+                        !_sending &&
+                        !_submitting) {
+                      unawaited(_verifyCode());
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.timer_outlined, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      _secondsLeft > 0
+                          ? (isAr
+                              ? 'المتبقي: $_secondsLeft ثانية'
+                              : 'Remaining: $_secondsLeft seconds')
+                          : (isAr ? 'انتهى الوقت' : 'Time expired'),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    TextButton.icon(
+                      onPressed: canResend ? _requestCode : null,
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                      label: Text(isAr ? 'إعادة إرسال' : 'Resend'),
+                    ),
+                  ],
+                ),
+                Text(
+                  isAr
+                      ? 'المحاولات المتبقية: $_attemptsLeft'
+                      : 'Attempts remaining: $_attemptsLeft',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _attemptsLeft == 0
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -5576,7 +5646,8 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          onPressed:
+              _submitting ? null : () => Navigator.of(context).pop(false),
           child: Text(isAr ? 'إلغاء' : 'Cancel'),
         ),
         FilledButton(

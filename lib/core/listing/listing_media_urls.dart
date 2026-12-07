@@ -378,6 +378,8 @@ abstract final class ListingMediaUrls {
     }
     const singleImageKeys = [
       'cover_image',
+      'cover_image_storage_path',
+      'image_url',
       'main_image',
       'image',
       'thumbnail',
@@ -467,8 +469,16 @@ abstract final class ListingMediaUrls {
 
   static bool payloadPrefersVideoCover(Map<String, dynamic>? payload) {
     if (payload == null) return false;
+    Map<String, dynamic>? guidance;
     final raw = payload['listing_guidance'];
-    final guidance = raw is Map ? Map<String, dynamic>.from(raw) : null;
+    if (raw is Map) {
+      guidance = Map<String, dynamic>.from(raw);
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) guidance = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
     return (guidance?['cover_primary'] ?? payload['cover_primary'] ?? '')
             .toString()
             .trim()

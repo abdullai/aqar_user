@@ -34,7 +34,8 @@ class UsersProfilesSafeSelect {
   static const List<String> structuredLegalNameColumns = [
     'user_id,username,first_name_ar,second_name_ar,third_name_ar,fourth_name_ar,'
         'first_name_en,second_name_en,third_name_en,fourth_name_en,'
-        'full_name_ar,full_name_en,full_name,office_name,avatar_url,account_type,phone,license_no',
+        'full_name_ar,full_name_en,full_name,office_name,avatar_url,account_type,phone,license_no,'
+        'city,lat,lng,latitude,longitude',
     'user_id,username,full_name,full_name_ar,full_name_en,office_name,avatar_url,account_type,phone,license_no',
     'user_id,username',
     'user_id',

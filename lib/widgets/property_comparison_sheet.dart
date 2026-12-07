@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/utils/app_money.dart';
 import '../models/property.dart';
+import 'app_page_close_button.dart';
 
 class PropertyComparisonSheet extends StatefulWidget {
   const PropertyComparisonSheet({
@@ -245,10 +246,9 @@ class _PropertyComparisonSheetState extends State<PropertyComparisonSheet> {
                         ),
                       ),
                     ),
-                    IconButton(
+                    AppPageCloseButton(
                       tooltip: _isArabic ? 'إغلاق' : 'Close',
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
                     ),
                   ],
                 ),

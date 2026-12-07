@@ -8,14 +8,28 @@ import 'listing_media_urls.dart';
 /// حتى لو فشل تضمين PostgREST لجدول `property_images`.
 abstract final class ListingMediaHydration {
   static Map<String, dynamic>? guidanceMap(dynamic raw) {
-    if (raw is Map) return Map<String, dynamic>.from(raw);
-    if (raw is String && raw.trim().isNotEmpty) {
-      try {
-        final d = jsonDecode(raw);
-        if (d is Map) return Map<String, dynamic>.from(d);
-      } catch (_) {}
+    var current = raw;
+    for (var i = 0; i < 4; i++) {
+      if (current is Map) return Map<String, dynamic>.from(current);
+      if (current is String && current.trim().isNotEmpty) {
+        try {
+          current = jsonDecode(current);
+          continue;
+        } catch (_) {
+          return null;
+        }
+      }
+      return null;
     }
     return null;
+  }
+
+  static bool _isBlankMediaValue(dynamic value) {
+    if (value == null) return true;
+    if (value is String) return value.trim().isEmpty || value.trim() == '{}';
+    if (value is List) return value.isEmpty;
+    if (value is Map) return value.isEmpty;
+    return false;
   }
 
   static Map<String, dynamic> resolveRow({
@@ -25,11 +39,18 @@ abstract final class ListingMediaHydration {
     final row = <String, dynamic>{...?property};
     if (request != null) {
       row['payload_json'] = request['payload_json'] ?? request['payload'];
+      final requestPayload = <String, dynamic>{
+        ...?guidanceMap(request['payload']),
+        ...?guidanceMap(request['payload_json']),
+      };
       for (final key in const [
         'request_image_paths',
         'image_paths',
         'image_urls',
         'preview_image_urls',
+        'cover_image',
+        'cover_image_storage_path',
+        'image_url',
         'request_video_path',
         'video_url',
         'preview_video_url',
@@ -47,9 +68,14 @@ abstract final class ListingMediaHydration {
         'preview_listing_guidance',
         'in_app_tour',
       ]) {
-        final current = (row[key] ?? '').toString().trim();
-        final fallback = (request[key] ?? '').toString().trim();
-        if (current.isEmpty && fallback.isNotEmpty) row[key] = request[key];
+        final fallback = request[key] ?? requestPayload[key];
+        if (_isBlankMediaValue(row[key]) && !_isBlankMediaValue(fallback)) {
+          row[key] = fallback;
+        }
+      }
+      if ((row['preview_property_id'] ?? '').toString().trim().isEmpty) {
+        final preview = (request['preview_property_id'] ?? '').toString().trim();
+        if (preview.isNotEmpty) row['preview_property_id'] = preview;
       }
     }
     stampRow(row);
@@ -107,9 +133,8 @@ abstract final class ListingMediaHydration {
 
     if (merged.isNotEmpty) {
       row['images'] = merged;
-      if ((row['image_url'] ?? '').toString().trim().isEmpty) {
-        row['image_url'] = merged.first;
-      }
+      row['image_url'] = merged.first;
+      row['default_cover_used'] = false;
       row['property_images'] = [
         for (var i = 0; i < merged.length; i++)
           <String, dynamic>{
@@ -189,12 +214,14 @@ abstract final class ListingMediaHydration {
 
     final need = <String>[];
     for (final r in rows) {
-      final id = (r['id'] ?? '').toString().trim();
-      if (id.isEmpty) continue;
       final paths = ListingMediaUrls.imagePathsFromPropertyImages(
         r['property_images'],
       );
-      if (paths.isEmpty) need.add(id);
+      if (paths.isNotEmpty) continue;
+      for (final key in const ['id', 'preview_property_id', 'property_id']) {
+        final id = (r[key] ?? '').toString().trim();
+        if (id.isNotEmpty && !need.contains(id)) need.add(id);
+      }
     }
 
     if (need.isNotEmpty) {
@@ -212,8 +239,9 @@ abstract final class ListingMediaHydration {
           byPid.putIfAbsent(pid, () => []).add(m);
         }
         for (final r in rows) {
-          final id = (r['id'] ?? '').toString().trim();
-          final imgs = byPid[id];
+          final imgs = byPid[(r['id'] ?? '').toString().trim()] ??
+              byPid[(r['preview_property_id'] ?? '').toString().trim()] ??
+              byPid[(r['property_id'] ?? '').toString().trim()];
           if (imgs == null || imgs.isEmpty) continue;
           r['property_images'] = imgs;
         }

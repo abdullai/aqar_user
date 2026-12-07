@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../main.dart' show suspendAutoLock;
 import '../services/marketing_flow_service.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_page_close_button.dart';
 import '../widgets/field_group_frame.dart';
 import '../widgets/government_in_app_web_page.dart';
 
@@ -226,6 +227,10 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: AppPageCloseButton(
+            isArabic: _isAr,
+          ),
           title: Text(_t('إصدار التصاريح / ترخيص الإعلان', 'Permits & ad license')),
         ),
         body: _saving

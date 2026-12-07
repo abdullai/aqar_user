@@ -13,6 +13,7 @@ import '../core/marketing/listing_request_marketing_price.dart';
 import '../core/listing/offer_identity_tag.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/utils/app_money.dart';
+import '../core/utils/geo_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/chat_display_initials.dart';
 import '../core/marketing/marketing_offer_fee.dart';
@@ -24,7 +25,9 @@ import '../core/notifications/hub_workflow_sound.dart';
 import '../core/listing/listing_media_hydration.dart';
 import '../services/chat_peer_service.dart';
 import '../services/marketing_flow_service.dart';
+import '../services/marketing_workflow_automation_service.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_refresh_blocking_overlay.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/listing/request_summary_table.dart';
 import '../widgets/listing_media_preview.dart';
@@ -88,67 +91,83 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
         _error = null;
       });
     }
-    try {
-      final req = await _svc.ownerListingRequestSnapshot(widget.requestId);
-      final list = await _svc.ownerOffersEnriched(
-        widget.requestId,
-        preferArabicNames: _isAr,
-      );
-      final orderedOffers = [...list]..sort((a, b) {
-          final aAt = DateTime.tryParse('${a['created_at'] ?? ''}');
-          final bAt = DateTime.tryParse('${b['created_at'] ?? ''}');
-          if (aAt == null) return bAt == null ? 0 : 1;
-          if (bAt == null) return -1;
-          return aAt.compareTo(bAt);
-        });
-      final prop = await _svc.linkedPropertyForListingRequest(widget.requestId);
 
-      final mids = orderedOffers
-          .map((e) => (e['marketer_id'] ?? '').toString().trim())
-          .where((e) => e.isNotEmpty)
-          .toSet()
-          .toList();
-      final ratings = mids.isEmpty
-          ? const <String, ({double avg, int count})>{}
-          : await ChatPeerService.fetchRatingSummariesForUserIds(
-              Supabase.instance.client,
-              mids,
-            );
-
-      final uid = Supabase.instance.client.auth.currentUser?.id;
-      if (uid != null && req != null) {
-        final ownerId = (req['owner_id'] ?? '').toString().trim();
-        if (ownerId.isNotEmpty && ownerId == uid) {
-          unawaited(_svc.recordOwnerViewedListingOffers(widget.requestId));
-        }
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _request = req;
-        _linkedProperty = prop;
-        _offers = orderedOffers;
-        _ratingByMarketerId = ratings;
-        _loading = false;
-        _refreshing = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      final hadData = _offers.isNotEmpty || _request != null;
-      setState(() {
-        _loading = false;
-        _refreshing = false;
-        if (!hadData) {
-          _error = e.toString();
-        }
-      });
-      if (hadData && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e))),
+    Future<void> work() async {
+      try {
+        final req = await _svc.ownerListingRequestSnapshot(widget.requestId);
+        final list = await _svc.ownerOffersEnriched(
+          widget.requestId,
+          preferArabicNames: _isAr,
         );
+        final orderedOffers = [...list]..sort((a, b) {
+            final aAt = DateTime.tryParse('${a['created_at'] ?? ''}');
+            final bAt = DateTime.tryParse('${b['created_at'] ?? ''}');
+            if (aAt == null) return bAt == null ? 0 : 1;
+            if (bAt == null) return -1;
+            return aAt.compareTo(bAt);
+          });
+        final prop =
+            await _svc.linkedPropertyForListingRequest(widget.requestId);
+
+        final mids = orderedOffers
+            .map((e) => (e['marketer_id'] ?? '').toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toSet()
+            .toList();
+        final ratings = mids.isEmpty
+            ? const <String, ({double avg, int count})>{}
+            : await ChatPeerService.fetchRatingSummariesForUserIds(
+                Supabase.instance.client,
+                mids,
+              );
+
+        final uid = Supabase.instance.client.auth.currentUser?.id;
+        if (uid != null && req != null) {
+          final ownerId = (req['owner_id'] ?? '').toString().trim();
+          if (ownerId.isNotEmpty && ownerId == uid) {
+            unawaited(_svc.recordOwnerViewedListingOffers(widget.requestId));
+          }
+        }
+
+        if (!mounted) return;
+        setState(() {
+          _request = req;
+          _linkedProperty = prop;
+          _offers = orderedOffers;
+          _ratingByMarketerId = ratings;
+          _loading = false;
+          _refreshing = false;
+          _error = null;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        final hadData = _offers.isNotEmpty || _request != null;
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+          if (!hadData) {
+            _error = e.toString();
+          }
+        });
+        if (hadData && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content:
+                  Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e)),
+            ),
+          );
+        }
       }
+    }
+
+    if (!initial && mounted) {
+      await AppRefreshBlockingOverlay.run(
+        context,
+        isAr: _isAr,
+        task: work,
+      );
+    } else {
+      await work();
     }
   }
 
@@ -185,8 +204,187 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     if (_acceptInFlight) return false;
     final id = (o['id'] ?? '').toString();
     if (!_canOwnerDecide(o)) return false;
-    if (_anotherOfferWasSelected(id)) return false;
+    if (_anotherOfferWasSelected(id)) return _mayActAfterDeadline;
     return true;
+  }
+
+  double? _asCoord(dynamic raw) {
+    if (raw is num) return raw.toDouble();
+    return double.tryParse('$raw');
+  }
+
+  DateTime? get _selectionDeadline {
+    final r = _request;
+    if (r == null) return null;
+    for (final k in const [
+      'permit_deadline_at',
+      'permits_due_at',
+    ]) {
+      final d = DateTime.tryParse('${r[k] ?? ''}');
+      if (d != null) return d.toLocal();
+    }
+    final signed = DateTime.tryParse('${r['contract_signed_at'] ?? ''}');
+    if (signed != null) {
+      return signed.toLocal().add(const Duration(hours: 72));
+    }
+    return null;
+  }
+
+  bool get _requestPublished {
+    final st = (_request?['workflow_stage'] ?? _request?['status'] ?? '')
+        .toString()
+        .toLowerCase();
+    return st == 'published';
+  }
+
+  bool get _deadlinePassed {
+    final d = _selectionDeadline;
+    if (d == null) return false;
+    return DateTime.now().isAfter(d);
+  }
+
+  bool get _mayActAfterDeadline =>
+      _selectedOfferId.isNotEmpty && _deadlinePassed && !_requestPublished;
+
+  String _distanceLine(Map<String, dynamic> o) {
+    final oLat = _asCoord(_request?['lat']);
+    final oLng = _asCoord(_request?['lng']);
+    final mLat = _asCoord(o['_marketer_lat']);
+    final mLng = _asCoord(o['_marketer_lng']);
+    if (oLat != null && oLng != null && mLat != null && mLng != null) {
+      final km = GeoHelper.distanceKm(
+        lat1: oLat,
+        lon1: oLng,
+        lat2: mLat,
+        lon2: mLng,
+      );
+      if (km.isFinite) {
+        final shown = km < 1
+            ? (_isAr ? 'أقل من 1 كم' : 'Under 1 km')
+            : (_isAr
+                ? '${km.toStringAsFixed(1)} كم'
+                : '${km.toStringAsFixed(1)} km');
+        return _isAr
+            ? 'المسافة عن موقعك: $shown'
+            : 'Distance from you: $shown';
+      }
+    }
+    final city = (o['_marketer_city'] ?? '').toString().trim();
+    if (city.isNotEmpty) {
+      return _isAr ? 'موقع الجهة: $city' : 'Party location: $city';
+    }
+    return _isAr ? 'المسافة غير متوفرة بعد' : 'Distance not available yet';
+  }
+
+  Future<void> _grantExclusiveChance(Map<String, dynamic> o) async {
+    final reqId = widget.requestId.trim();
+    if (reqId.isEmpty) return;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'إتاحة فرصة' : 'Grant another chance'),
+        content: Text(
+          _isAr
+              ? 'يُعاد الطلب إلى السوق العقاري لهذا المسوّق فقط، وتُمسح خطوات التتبع السابقة مع وسم «معادة».'
+              : 'The request returns to the market for this marketer only. Prior tracking steps are cleared and marked Returned.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(_isAr ? 'إتاحة الفرصة' : 'Grant chance'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final res = await MarketingWorkflowAutomationService(
+      Supabase.instance.client,
+    ).grantExclusiveChance(
+      requestId: reqId,
+      legalAcknowledged: true,
+    );
+    if (!mounted) return;
+    if (res['ok'] == true || res['ok'] == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'أُعيد الطلب للسوق — معادة لهذا المسوّق فقط.'
+                : 'Returned to market — exclusive to this marketer.',
+          ),
+        ),
+      );
+      widget.onOfferAccepted?.call();
+      if (widget.embeddedInSheet) Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ListingWorkflowCopy.rpcFailedFriendly(_isAr, res['error']),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _excludeSelectedMarketer(Map<String, dynamic> o) async {
+    final reqId = widget.requestId.trim();
+    if (reqId.isEmpty) return;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'استبعاد المسوّق' : 'Exclude marketer'),
+        content: Text(
+          _isAr
+              ? 'يختفي الطلب من تبويبات هذا المسوّق ما لم يكن منشوراً. يمكنك اختيار مسوّق معلّق آخر أو إعادة الطلب للسوق.'
+              : 'This request leaves that marketer’s tabs unless it is already published. You can pick another pending marketer or return it to the market.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(_isAr ? 'استبعاد' : 'Exclude'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final res = await MarketingWorkflowAutomationService(
+      Supabase.instance.client,
+    ).returnRequestToMarket(
+      requestId: reqId,
+      allowSameMarketer: false,
+      legalAcknowledged: true,
+    );
+    if (!mounted) return;
+    if (res['ok'] == true || res['ok'] == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'تم الاستبعاد. الطلب لم يعد يظهر لهذا المسوّق.'
+                : 'Excluded. The request no longer appears for this marketer.',
+          ),
+        ),
+      );
+      widget.onOfferAccepted?.call();
+      if (widget.embeddedInSheet) Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ListingWorkflowCopy.rpcFailedFriendly(_isAr, res['error']),
+          ),
+        ),
+      );
+    }
   }
 
   int get _distinctMarketerDeclines {
@@ -922,8 +1120,11 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                                     const EdgeInsets.fromLTRB(16, 0, 16, 28),
                                 sliver: SliverList(
                                   delegate: SliverChildBuilderDelegate(
-                                    (context, i) =>
-                                        _buildOfferCard(_offers[i], cs),
+                                    (context, i) => _buildOfferCard(
+                                      _offers[i],
+                                      cs,
+                                      order: i + 1,
+                                    ),
                                     childCount: _offers.length,
                                   ),
                                 ),
@@ -944,7 +1145,11 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     );
   }
 
-  Widget _buildOfferCard(Map<String, dynamic> o, ColorScheme cs) {
+  Widget _buildOfferCard(
+    Map<String, dynamic> o,
+    ColorScheme cs, {
+    required int order,
+  }) {
     final id = (o['id'] ?? '').toString();
     final photography = o['_photography_component'] is Map
         ? Map<String, dynamic>.from(o['_photography_component'] as Map)
@@ -1014,13 +1219,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name.isNotEmpty
-                        ? name
-                        : ListingWorkflowCopy.t(
-                            _isAr,
-                            'مسوّق عقاري',
-                            'Marketer',
-                          ),
+                    '${_isAr ? 'عرض $order' : 'Offer $order'} · ${name.isNotEmpty ? name : ListingWorkflowCopy.t(_isAr, 'مسوّق عقاري', 'Marketer')}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -1028,6 +1227,20 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                       fontSize: 15,
                     ),
                   ),
+                  if ((o['_marketer_entity_label'] ?? '')
+                      .toString()
+                      .trim()
+                      .isNotEmpty)
+                    Text(
+                      (o['_marketer_entity_label'] ?? '').toString().trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: cs.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   const SizedBox(height: 3),
                   Text(
                     '${_amountLine(o)} • ${_fmtDateOnly(o['created_at']) ?? '—'}',
@@ -1071,6 +1284,32 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_mayActAfterDeadline) ...[
+              Text(
+                _isAr
+                    ? 'انتهت مهلة 72 ساعة دون إصدار التصريح والنشر. يمكنك إتاحة فرصة، أو الاستبعاد، أو اختيار مسوّق معلّق آخر.'
+                    : 'The 72-hour window ended without a permit and publish. You can grant another chance, exclude this marketer, or pick another pending offer.',
+                style: TextStyle(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  height: 1.35,
+                  fontSize: 12.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () => unawaited(_grantExclusiveChance(o)),
+                icon: const Icon(Icons.replay_circle_filled_outlined),
+                label: Text(_isAr ? 'إتاحة فرصة' : 'Grant another chance'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => unawaited(_excludeSelectedMarketer(o)),
+                icon: const Icon(Icons.person_off_outlined),
+                label: Text(_isAr ? 'استبعاد' : 'Exclude'),
+              ),
+              const SizedBox(height: 12),
+            ],
           ],
           RequestSummaryTable(
             title: _isAr ? 'بيانات الشريك والعرض' : 'Partner & offer details',
@@ -1088,7 +1327,16 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               ),
               RequestSummaryRow(
                 label: _isAr ? 'نوع الجهة' : 'Entity type',
-                value: _accountTypeHuman(o),
+                value: (o['_marketer_entity_label'] ?? '')
+                        .toString()
+                        .trim()
+                        .isNotEmpty
+                    ? (o['_marketer_entity_label'] ?? '').toString().trim()
+                    : _accountTypeHuman(o),
+              ),
+              RequestSummaryRow(
+                label: _isAr ? 'المسافة عن المالك' : 'Distance from owner',
+                value: _distanceLine(o),
               ),
               RequestSummaryRow(
                 label: _isAr ? 'الاسم المعتمد' : 'Approved display name',
@@ -1226,13 +1474,14 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           ],
           if (!canAccept &&
               _canOwnerDecide(o) &&
-              _anotherOfferWasSelected(id)) ...[
+              _anotherOfferWasSelected(id) &&
+              !_mayActAfterDeadline) ...[
             const SizedBox(height: 10),
             Text(
               ListingWorkflowCopy.t(
                 _isAr,
-                'تم تثبيت عرض آخر — لا يمكن قبول هذا العرض.',
-                'Another offer was selected — this offer cannot be accepted.',
+                'معلّق. الأزرار تظهر بعد مهلة 72 ساعة إن لم يُصدَر التصريح ويُنشر الإعلان.',
+                'Pending. Buttons return after the 72-hour window if the permit is not issued and published.',
               ),
               style: TextStyle(
                 color: cs.onSurfaceVariant,

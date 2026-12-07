@@ -92,6 +92,35 @@ abstract final class DeedNumberIntegrity {
     assert(futureOpsDeskHook.isNotEmpty);
     return;
   }
+
+  /// بحث روتيني داخل المنصة (تاريخ الصك والجهة). ربط ناجز لاحقاً.
+  static Future<DeedLocalFacts?> lookupLocalDeedFacts({
+    required SupabaseClient client,
+    required String deedNumber,
+  }) async {
+    final deed = normalize(deedNumber);
+    if (deed.isEmpty) return null;
+    try {
+      final res = await client
+          .from('properties')
+          .select('deed_number,deed_date,deed_issuer')
+          .eq('deed_number', deed)
+          .limit(20);
+      DateTime? date;
+      var issuer = '';
+      for (final raw in (res as List)) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        date ??= DateTime.tryParse((row['deed_date'] ?? '').toString());
+        final iss = (row['deed_issuer'] ?? '').toString().trim();
+        if (issuer.isEmpty && iss.isNotEmpty) issuer = iss;
+        if (date != null && issuer.isNotEmpty) break;
+      }
+      if (date == null && issuer.isEmpty) return null;
+      return DeedLocalFacts(deedNumber: deed, date: date, issuer: issuer);
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class DeedDuplicateMatch {
@@ -99,6 +128,18 @@ class DeedDuplicateMatch {
 
   final String id;
   final String title;
+}
+
+class DeedLocalFacts {
+  const DeedLocalFacts({
+    required this.deedNumber,
+    this.date,
+    this.issuer = '',
+  });
+
+  final String deedNumber;
+  final DateTime? date;
+  final String issuer;
 }
 
 class DeedAuthorityVerdict {

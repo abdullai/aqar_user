@@ -11,6 +11,7 @@ import '../core/auth/auth_challenge_service.dart';
 import '../core/auth/in_app_otp_handoff.dart';
 import '../core/auth/login_success_banner.dart';
 import '../core/branding/app_branding.dart';
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/government/nafath_models.dart';
 import '../core/input/saudi_input_formatters.dart';
@@ -29,23 +30,31 @@ class NafathLoginSheet extends StatefulWidget {
     super.key,
     required this.isAr,
     this.rememberMe = false,
+    this.flow = 'login',
+    this.initialNationalId,
   });
 
   final bool isAr;
   final bool rememberMe;
+  final String flow;
+  final String? initialNationalId;
 
-  static Future<void> show(
+  static Future<NafathSessionResult?> show(
     BuildContext context, {
     required bool isAr,
     bool rememberMe = false,
+    String flow = 'login',
+    String? initialNationalId,
   }) {
-    return showAppModalBottomSheet<void>(
+    return showAppModalBottomSheet<NafathSessionResult?>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (sheetCtx) => NafathLoginSheet(
         isAr: isAr,
         rememberMe: rememberMe,
+        flow: flow,
+        initialNationalId: initialNationalId,
       ),
     );
   }
@@ -68,11 +77,17 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
   int _pollTicks = 0;
 
   bool get _isAr => widget.isAr;
+  bool get _isLoginFlow => widget.flow == 'login';
+  String get _flowTitle => switch (widget.flow) {
+        'register' => _isAr ? 'إنشاء حساب عبر نفاذ' : 'Register with Nafath',
+        'verify' => _isAr ? 'التحقق من الهوية عبر نفاذ' : 'Verify identity with Nafath',
+        _ => _isAr ? 'الدخول عبر نفاذ' : 'Sign in with Nafath',
+      };
 
   @override
   void initState() {
     super.initState();
-    _idCtrl = TextEditingController();
+    _idCtrl = TextEditingController(text: widget.initialNationalId ?? '');
   }
 
   @override
@@ -102,8 +117,9 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
       _error = null;
     });
     final svc = NafathAuthService(Supabase.instance.client);
-    final r = await svc.startLogin(
+    final r = await svc.startSession(
       locale: _isAr ? 'ar' : 'en',
+      flow: widget.flow,
       nationalId: id,
     );
     if (!mounted) return;
@@ -137,6 +153,10 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
     }
 
     if (r.mode == NafathSessionMode.redirect) {
+      if (!_isLoginFlow) {
+        Navigator.of(context).pop(r);
+        return;
+      }
       setState(() => _busy = false);
       final url = (r.authorizationUrl ?? '').trim();
       if (url.isNotEmpty) {
@@ -205,6 +225,10 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
 
     if (r.mode == NafathSessionMode.redirect) {
       _pollTimer?.cancel();
+      if (!_isLoginFlow) {
+        Navigator.of(context).pop(r);
+        return;
+      }
       final uri = Uri.tryParse((r.authorizationUrl ?? '').trim());
       var opened = false;
       try {
@@ -341,142 +365,179 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
     );
   }
 
+  String get _submitLabel {
+    if (_polling) return _isAr ? 'بانتظار التأكيد…' : 'Waiting…';
+    if (_isLoginFlow) {
+      return _isAr ? 'متابعة عبر نفاذ' : 'Continue with Nafath';
+    }
+    return _isAr ? 'تحقق عبر نفاذ' : 'Verify with Nafath';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final canSubmit = !_busy && !_polling;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: SizedBox.expand(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                _isAr ? 'الدخول عبر نفاذ' : 'Sign in with Nafath',
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _isAr
-                    ? 'أدخل رقم الهوية ثم أكّد الطلب من تطبيق نفاذ.'
-                    : 'Enter your ID then confirm in the Nafath app.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: cs.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _signInBrandTile(
-                      label: _isAr ? 'نفاذ' : 'Nafath',
-                      child: Image.asset(
-                        'assets/nafath_mark.png',
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.contain,
-                        semanticLabel: _isAr ? 'شعار نفاذ' : 'Nafath logo',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _signInBrandTile(
-                      label: AppBranding.displayNameForContext(
-                        context,
-                        isAr: _isAr,
-                      ),
-                      child: const BrandingLogoImage(
-                        size: 48,
-                        semanticLabel: 'Aqar',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              AqarTextField(
-                controller: _idCtrl,
-                keyboardType: TextInputType.number,
-                enabled: !_busy && !_polling,
-                inputFormatters: [
-                  const ArabicDigitsToLatinFormatter(),
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                decoration: InputDecoration(
-                  labelText:
-                      _isAr ? 'رقم الهوية / الإقامة' : 'National / Iqama ID',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              if (_random.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  decoration: BoxDecoration(
-                    color: _bank.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        _isAr ? 'الرقم في تطبيق نفاذ' : 'Number in Nafath app',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _random,
-                        style: const TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 6,
-                          color: _bank,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    return SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.manual,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: c.maxHeight),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _flowTitle,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _isAr
+                                      ? (_isLoginFlow
+                                          ? 'أدخل رقم الهوية ثم أكّد الطلب من تطبيق نفاذ.'
+                                          : 'أدخل رقم الهوية ثم أكّدها في نفاذ لإكمال البيانات بأمان.')
+                                      : (_isLoginFlow
+                                          ? 'Enter your ID then confirm in the Nafath app.'
+                                          : 'Enter your ID and confirm in Nafath to verify your identity securely.'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _signInBrandTile(
+                                        label: _isAr ? 'نفاذ' : 'Nafath',
+                                        child: Image.asset(
+                                          'assets/nafath_mark.png',
+                                          width: 48,
+                                          height: 48,
+                                          fit: BoxFit.contain,
+                                          semanticLabel: _isAr
+                                              ? 'شعار نفاذ'
+                                              : 'Nafath logo',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _signInBrandTile(
+                                        label:
+                                            AppBranding.displayNameForContext(
+                                          context,
+                                          isAr: _isAr,
+                                        ),
+                                        child: const BrandingLogoImage(
+                                          size: 48,
+                                          semanticLabel: 'Aqar',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                AqarTextField(
+                                  controller: _idCtrl,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.done,
+                                  enabled: canSubmit,
+                                  onSubmitted: (_) {
+                                    if (canSubmit) unawaited(_start());
+                                  },
+                                  inputFormatters: [
+                                    const ArabicDigitsToLatinFormatter(),
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
+                                  decoration: InputDecoration(
+                                    labelText: _isAr
+                                        ? 'رقم الهوية / الإقامة'
+                                        : 'National / Iqama ID',
+                                    errorText: _error,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                                if (_random.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 18),
+                                    decoration: BoxDecoration(
+                                      color: _bank.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          _isAr
+                                              ? 'الرقم في تطبيق نفاذ'
+                                              : 'Number in Nafath app',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w800),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          _random,
+                                          style: const TextStyle(
+                                            fontSize: 36,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 6,
+                                            color: _bank,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: cs.error,
-                    fontWeight: FontWeight.w800,
+              ),
+              AppKeyboardPad(
+                extra: 10,
+                child: SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: canSubmit ? _start : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _bank,
+                      alignment: Alignment.center,
+                    ),
+                    child: (_busy || _polling)
+                        ? const AppLogoLoading(size: 28)
+                        : Text(
+                            _submitLabel,
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                            textAlign: TextAlign.center,
+                          ),
                   ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 52,
-                child: FilledButton(
-                  onPressed: (_busy || _polling) ? null : _start,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _bank,
-                    alignment: Alignment.center,
-                  ),
-                  child: (_busy || _polling)
-                      ? const AppLogoLoading(size: 28)
-                      : Text(
-                          _polling
-                              ? (_isAr ? 'بانتظار التأكيد…' : 'Waiting…')
-                              : (_isAr
-                                  ? 'متابعة عبر نفاذ'
-                                  : 'Continue with Nafath'),
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                          textAlign: TextAlign.center,
-                        ),
                 ),
               ),
             ],

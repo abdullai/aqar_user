@@ -11,13 +11,17 @@ import 'package:aqar_user/main.dart'; // themeModeNotifier + langNotifier + reco
 import 'package:aqar_user/services/auth_service.dart';
 import 'package:aqar_user/widgets/app_logo_loading.dart';
 import '../core/gestures/app_keyboard_inset.dart';
+import '../core/gestures/app_keyboard_stable.dart';
 import '../core/branding/branding_logo_image.dart';
 import 'package:aqar_user/widgets/field_group_frame.dart';
 import 'package:aqar_user/l10n/app_localizations.dart';
+import 'package:aqar_user/services/fast_login_service.dart';
 
 import '../core/input/password_arabic_script_guard.dart';
 import '../core/input/saudi_input_formatters.dart';
+import '../core/auth/web_auth_exit_history.dart';
 import '../widgets/caps_aware_password_field.dart';
+import '../widgets/auth_top_chrome.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key});
@@ -196,6 +200,36 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       await sp.remove(_kRecoveryUsernameKey);
     } catch (_) {}
     _recoveryUsername = null;
+  }
+
+  Future<void> _clearRememberedLoginAfterPasswordReset() async {
+    await FastLoginService.clearAll();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('username');
+    await prefs.remove('rememberDisplayName');
+    await prefs.setBool('rememberMe', false);
+  }
+
+  void _returnToLogin() {
+    WebAuthExitHistory.replaceLoginUrl(clearRecoveryQuery: true);
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
+  }
+
+  String _passwordUpdateError(AuthException error) {
+    final message = error.message.toLowerCase();
+    if (message.contains('different') && message.contains('password')) {
+      return _isAr
+          ? 'يجب أن تختلف كلمة المرور الجديدة عن كلمة المرور الحالية.'
+          : 'The new password must be different from your current password.';
+    }
+    if (message.contains('weak') || message.contains('password should')) {
+      return _isAr
+          ? 'كلمة المرور غير قوية بما يكفي. اختر كلمة مرور أقوى.'
+          : 'The password is not strong enough. Choose a stronger password.';
+    }
+    return _isAr
+        ? 'تعذر تحديث كلمة المرور. حاول مرة أخرى.'
+        : 'Could not update the password. Please try again.';
   }
 
   Future<void> _logSecurity({
@@ -380,13 +414,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       });
 
       await Future.delayed(const Duration(milliseconds: 500));
+      await _clearRememberedLoginAfterPasswordReset();
       await sb.auth.signOut();
 
       recoveryFlowNotifier.value = false;
       await _clearRecoveryUsername();
 
       if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, '/', (r) => false);
+      _returnToLogin();
     } on AuthException catch (e) {
       await _logSecurity(
         action: 'password_change_failed_via_recovery',
@@ -395,9 +430,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       );
       setState(() {
         _busy = false;
-        _err = _isAr
-            ? 'خطأ في المصادقة: ${e.message}'
-            : 'Authentication error: ${e.message}';
+        _err = _passwordUpdateError(e);
       });
     } catch (e) {
       await _logSecurity(
@@ -407,8 +440,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       );
       setState(() {
         _busy = false;
-        _err =
-            _isAr ? 'حدث خطأ غير متوقع: $e' : 'Unexpected error occurred: $e';
+        _err = _isAr
+            ? 'حدث خطأ غير متوقع أثناء تحديث كلمة المرور.'
+            : 'An unexpected error occurred while updating the password.';
       });
     }
   }
@@ -470,32 +504,46 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       child: ValueListenableBuilder<ThemeMode>(
         valueListenable: themeModeNotifier,
         builder: (context, _, __) {
-          return Scaffold(
-            backgroundColor: _pageBg,
-            body: SafeArea(
-              child: Stack(
-                children: [
-                  LayoutBuilder(
-                    builder: (context, c) {
-                      final w = c.maxWidth;
-                      final h = c.maxHeight;
-                      final allowScroll =
-                          h < 760 || AppKeyboardInset.isOpen(context);
-                      final maxWidth = (w >= 700) ? 560.0 : 600.0;
-
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: _card(
-                            context,
-                            maxWidth: maxWidth,
-                            allowScroll: allowScroll,
-                          ),
+          return AppKeyboardStableScope(
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              backgroundColor: _pageBg,
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 620),
+                          child: const AuthTopChrome(appearanceOnly: true),
                         ),
-                      );
-                    },
-                  ),
-                ],
+                      ),
+                    ),
+                    Expanded(
+                      child: LayoutBuilder(
+                      builder: (context, c) {
+                        final w = c.maxWidth;
+                        final h = c.maxHeight;
+                        final allowScroll =
+                            h < 760 || AppKeyboardInset.isOpen(context);
+                        final maxWidth = (w >= 700) ? 560.0 : 600.0;
+
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: _card(
+                              context,
+                              maxWidth: maxWidth,
+                              allowScroll: allowScroll,
+                            ),
+                          ),
+                        );
+                      },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -680,11 +728,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       recoveryFlowNotifier.value = false;
                       await _clearRecoveryUsername();
                       if (!mounted) return;
-                      Navigator.pushNamedAndRemoveUntil(
-                        context,
-                        '/',
-                        (r) => false,
-                      );
+                      _returnToLogin();
                     },
               child: Text(
                 _isAr ? 'العودة لتسجيل الدخول' : 'Back to sign in',

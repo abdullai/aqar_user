@@ -12,6 +12,7 @@ class SixDigitPinFields extends StatefulWidget {
     this.enabled = true,
     this.autofocus = false,
     this.onChanged,
+    this.labelTextAlign = TextAlign.start,
   }) : assert(length > 0);
 
   final TextEditingController controller;
@@ -20,6 +21,7 @@ class SixDigitPinFields extends StatefulWidget {
   final bool enabled;
   final bool autofocus;
   final ValueChanged<String>? onChanged;
+  final TextAlign labelTextAlign;
 
   @override
   State<SixDigitPinFields> createState() => _SixDigitPinFieldsState();
@@ -165,6 +167,7 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
       children: [
         Text(
           widget.label,
+          textAlign: widget.labelTextAlign,
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),

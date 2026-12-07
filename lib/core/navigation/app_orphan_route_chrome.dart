@@ -57,7 +57,7 @@ class AppOrphanRouteChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ScrollDrivenBarVisibility(
-      enabled: false,
+      enabled: true,
       bar: _bottomStrip(context),
       child: child,
     );

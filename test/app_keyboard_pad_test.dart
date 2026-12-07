@@ -37,7 +37,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keyboard host gives normal pages the visible viewport',
+  testWidgets('keyboard host keeps full layout height over the keyboard',
       (tester) async {
     tester.view.physicalSize = const Size(390, 800);
     tester.view.devicePixelRatio = 1;
@@ -46,6 +46,7 @@ void main() {
 
     late double mediaHeight;
     late double availableHeight;
+    late double viewInset;
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(
@@ -57,6 +58,7 @@ void main() {
             builder: (context, constraints) {
               mediaHeight = MediaQuery.sizeOf(context).height;
               availableHeight = constraints.maxHeight;
+              viewInset = MediaQuery.viewInsetsOf(context).bottom;
               return const SizedBox.expand();
             },
           ),
@@ -64,8 +66,13 @@ void main() {
       ),
     );
 
-    expect(mediaHeight, 500);
-    expect(availableHeight, 500);
+    expect(mediaHeight, 800);
+    expect(availableHeight, 800);
+    expect(viewInset, 0);
+    expect(
+      AppKeyboardInset.bottomOf(tester.element(find.byType(LayoutBuilder))),
+      greaterThanOrEqualTo(300),
+    );
   });
 
   testWidgets('keyboard inset change keeps the focused field alive',

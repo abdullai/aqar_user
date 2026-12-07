@@ -94,7 +94,7 @@ class PublisherIdentityOptionsCard extends StatelessWidget {
             Text(
               isAr
                   ? (marketContactLocked
-                      ? 'في السوق العقاري لا يظهر رقم الجوال ولا الدردشة ولا المراسلة لأي زائر. الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة أو الاسم المستعار اختياري. بعد موافقتك على عرض مسوّق يُكشف الاسم النظامي أو المستعار الذي اختاره عند تقديم العرض، ثم الجوال والدردشة في تبويب التعاقد وتبويب التصريح فقط.'
+                      ? 'في السوق العقاري لا يظهر رقم الجوال ولا الدردشة ولا المراسلة لأي زائر. الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة أو الاسم المستعار اختياري. بعد موافقتك على عرض مسوّق يُكشف الاسم النظامي أو المستعار الذي اختاره عند تقديم العرض، ثم الجوال وواتساب والدردشة للمسوّق المختار فقط خلال مهلة 72 ساعة.'
                       : 'المعاملات الرسمية تستخدم الاسم/الصفة المعتمدة. يمكنك اختيار المستعار للبطاقات.')
                   : (marketContactLocked
                       ? 'Phone, chat, and messaging stay hidden on the public market. Official name (quad / office / institution / company) or an alias is optional. After you accept a marketer’s offer, their chosen identity is shown; phone and chat unlock only in contracting and permit tabs.'
@@ -182,7 +182,7 @@ class PublisherIdentityOptionsCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           isAr
-                              ? 'رقم الجوال والدردشة والمراسلة لا تُعرض في السوق. تُكشف للمسوّق المختار بعد موافقة المالك، في تبويب التعاقد وتبويب التصريح.'
+                              ? 'رقم الجوال والدردشة والمراسلة لا تُعرض في السوق. تُكشف للمسوّق المختار بعد موافقة المالك فقط، حتى النشر أو انتهاء مهلة 72 ساعة.'
                               : 'Phone, chat, and messaging stay off the market. They unlock for the selected marketer after the owner accepts, in contracting and permit tabs.',
                           style: TextStyle(
                             fontSize: 12,

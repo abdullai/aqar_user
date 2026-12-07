@@ -14,6 +14,7 @@ import 'package:aqar_user/main.dart';
 import 'package:aqar_user/widgets/app_logo_loading.dart';
 import 'package:aqar_user/widgets/auth_top_chrome.dart';
 import '../core/gestures/app_keyboard_stable.dart';
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/permissions/runtime_permission_helper.dart';
 import '../core/input/email_domain_catalog.dart';
 import '../l10n/app_localizations.dart';
@@ -23,6 +24,7 @@ import '../widgets/aqar_primary_scroll_scope.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../core/utils/signature_blue_ink.dart';
 import '../core/config/app_config.dart';
+import '../core/platform/viewport_scroll_policy.dart';
 import '../core/utils/date_helper.dart';
 import '../services/commercial_reg_service.dart';
 import '../services/name_translation_service.dart';
@@ -31,6 +33,8 @@ import '../services/profile_compliance_service.dart';
 import 'fal_license_web_verify_page.dart';
 import '../services/fal_license_service.dart';
 import '../models/fal_license_verify_result.dart';
+import '../core/government/nafath_models.dart';
+import '../widgets/nafath_login_sheet.dart';
 
 class PasswordSetupScreen extends StatefulWidget {
   const PasswordSetupScreen({super.key});
@@ -85,6 +89,8 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
   bool _busy = false;
   bool _verifyingFal = false;
   bool _commercialBusy = false;
+  String? _nafathVerifiedNationalId;
+  String? _nafathRequestId;
 
   String? _err;
   String? _ok;
@@ -253,6 +259,11 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         _nidCtrl.text = normalized;
         _nidCtrl.selection = TextSelection.collapsed(offset: normalized.length);
       }
+      if (_nafathVerifiedNationalId != null &&
+          normalized != _nafathVerifiedNationalId) {
+        _nafathVerifiedNationalId = null;
+        _nafathRequestId = null;
+      }
     });
 
     _unifiedNatCtrl.addListener(() {
@@ -392,6 +403,21 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     _name4Ctrl.clear();
   }
 
+  void _focusAndReveal(FocusNode focusNode) {
+    if (!mounted) return;
+    focusNode.requestFocus();
+    final target = focusNode.context;
+    if (target == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _clearAllFields() {
     _nidCtrl.clear();
     _emailCtrl.clear();
@@ -412,6 +438,8 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     _falStatus = null;
     _commercialVerified = false;
     _commercialSnapshot = null;
+    _nafathVerifiedNationalId = null;
+    _nafathRequestId = null;
 
     _err = null;
     _ok = null;
@@ -422,6 +450,69 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     _signupSigErr = null;
     _signupSigPadArmed = false;
     _signupSigCtrl.disabled = true;
+  }
+
+  Future<void> _startNafathRegistrationVerification({
+    required bool fromIdentityButton,
+  }) async {
+    if (_busy) return;
+    final initialId = _normalizeDigits(_nidCtrl.text).trim();
+    if (fromIdentityButton && initialId.length != 10) {
+      setState(() {
+        _err = _isAr
+            ? 'أدخل رقم الهوية/الإقامة الصحيح أولاً.'
+            : 'Enter the 10-digit national / Iqama ID first.';
+      });
+      _focusAndReveal(_nidFocus);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+      _ok = null;
+    });
+    try {
+      final result = await NafathLoginSheet.show(
+        context,
+        isAr: _isAr,
+        flow: 'register',
+        initialNationalId: initialId,
+      );
+      if (!mounted || result == null) return;
+      if (result.mode != NafathSessionMode.redirect ||
+          result.status != 'COMPLETED') {
+        setState(() {
+          _err = _isAr
+              ? 'لم يكتمل التحقق من نفاذ.'
+              : 'Nafath verification did not complete.';
+        });
+        return;
+      }
+      final verifiedId =
+          _normalizeDigits(result.userData?.nationalId ?? initialId).trim();
+      final requestId = (result.requestId ?? '').trim();
+      if (verifiedId.length != 10 || requestId.isEmpty) {
+        setState(() {
+          _err = _isAr
+              ? 'اكتمل نفاذ لكن إثبات التحقق غير متاح. أعد المحاولة.'
+              : 'Nafath completed without a verification proof. Try again.';
+        });
+        return;
+      }
+      _nidCtrl.value = TextEditingValue(
+        text: verifiedId,
+        selection: TextSelection.collapsed(offset: verifiedId.length),
+      );
+      setState(() {
+        _nafathVerifiedNationalId = verifiedId;
+        _nafathRequestId = requestId;
+        _ok = _isAr
+            ? 'تم التحقق من هويتك بنجاح عبر نفاذ. أكمل بقية البيانات.'
+            : 'Your identity was verified with Nafath. Complete the remaining details.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _prefillFromAuth() async {
@@ -850,6 +941,10 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     return s == 'true' || s == 't';
   }
 
+  String get _existingAccountMessage => _isAr
+      ? 'هذه البيانات مرتبطة بحساب سابق. سجّل الدخول أو استخدم استعادة كلمة المرور.'
+      : 'These details may belong to an existing account. Sign in or reset your password.';
+
   /// يتجاوز RLS عبر دوال SECURITY DEFINER على الخادم — انظر supabase/sql/20260416_signup_rls_safe_checks.sql
   /// يعيد `null` عند فشل الشبكة (مثلاً Safari / حظر طلبات) حتى لا نعرض خطأ تقني خام.
   Future<bool?> _usernameExists(String username) async {
@@ -911,7 +1006,11 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         _falStartDate = startDate;
         _falEndDate = endDate;
         _falStatus = status.isEmpty ? null : status;
-        if (errDetail != null && errDetail.isNotEmpty) {
+        if (errDetail == 'verification_incomplete') {
+          _err = _isAr
+              ? 'لم يُرجع المصدر الرسمي بيانات كافية للتحقق من الرخصة. حاول لاحقاً.'
+              : 'The official source did not return enough data to verify this license. Try again later.';
+        } else if (errDetail != null && errDetail.isNotEmpty) {
           _err =
               _isAr ? 'رخصة فال: $errDetail' : 'FAL verification: $errDetail';
         } else {
@@ -946,30 +1045,6 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       if ((_falOwnerName ?? '').trim().isNotEmpty) {
         _applyFullNameStringToFields(_falOwnerName!);
       }
-      final be = (map['broker_email'] ?? '').toString().trim();
-      final bm = (map['broker_mobile'] ?? '').toString().trim();
-      if (be.isNotEmpty &&
-          _emailCtrl.text.trim().isEmpty &&
-          _isValidEmail(be)) {
-        final em = be.toLowerCase();
-        _emailCtrl.text = em;
-        _emailFromRegulatorSnapshot = em;
-      }
-      if (bm.isNotEmpty && _phoneCtrl.text.trim().isEmpty) {
-        final local = _toLocal05(bm) ?? _normalizeSaudiPhoneForInput(bm);
-        if (local.isNotEmpty && _isValidPhoneLocal05(local)) {
-          _phoneCtrl.text = local;
-        }
-      }
-      final bnid = (map['broker_national_id'] ?? '')
-          .toString()
-          .replaceAll(RegExp(r'\D'), '')
-          .trim();
-      if (bnid.length == 10 &&
-          _isValidNationalId(bnid) &&
-          _nidCtrl.text.trim().isEmpty) {
-        _nidCtrl.text = bnid;
-      }
       _ok = _isAr
           ? 'تم التحقق من رخصة فال بنجاح. أكمل بقية البيانات.'
           : 'FAL license verified successfully. Complete the remaining fields.';
@@ -978,9 +1053,9 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_needsUnifiedCommercialReg) {
-        _unifiedCrFocus.requestFocus();
+        _focusAndReveal(_unifiedCrFocus);
       } else {
-        _nidFocus.requestFocus();
+        _focusAndReveal(_nidFocus);
       }
     });
   }
@@ -1014,10 +1089,17 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         setState(() {
           _commercialVerified = false;
           _commercialSnapshot = null;
-          _err = res.error ??
-              (_isAr
-                  ? 'تعذر استعلام السجل التجاري.'
-                  : 'Commercial registry lookup failed.');
+          _err = switch (res.error) {
+            'verification_incomplete' => _isAr
+                ? 'لم يُرجع المصدر الرسمي حالة السجل بشكل موثوق. حاول لاحقاً.'
+                : 'The official source did not provide a verifiable registry status. Try again later.',
+            'mc_unreachable' || 'network_error' => _isAr
+                ? 'تعذر الاتصال بمصدر السجل التجاري. حاول لاحقاً.'
+                : 'Could not reach the commercial registry source. Try again later.',
+            _ => _isAr
+                ? 'تعذر استعلام السجل التجاري.'
+                : 'Commercial registry lookup failed.',
+          };
         });
         return;
       }
@@ -1055,7 +1137,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       });
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _nidFocus.requestFocus();
+        _focusAndReveal(_nidFocus);
       });
     } catch (e) {
       if (!mounted) return;
@@ -1143,7 +1225,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       }
 
       _applyFalVerificationMap(map);
-    } catch (e) {
+    } catch (_) {
       setState(() {
         _falVerified = false;
         _falOwnerName = null;
@@ -1151,8 +1233,8 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         _falEndDate = null;
         _falStatus = null;
         _err = _isAr
-            ? 'فشل التحقق من رخصة فال: $e'
-            : 'Failed to verify FAL license: $e';
+            ? 'تعذر التحقق من رخصة فال حالياً. حاول لاحقاً.'
+            : 'Could not verify the FAL license right now. Try again later.';
       });
     } finally {
       if (mounted) {
@@ -1527,9 +1609,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       if (usernameTaken) {
         setState(() {
           _busy = false;
-          _err = _isAr
-              ? 'هذه الهوية/الإقامة مسجلة مسبقًا.'
-              : 'This ID/Iqama is already registered.';
+          _err = _existingAccountMessage;
         });
         return;
       }
@@ -1549,9 +1629,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         if (unifiedTaken) {
           setState(() {
             _busy = false;
-            _err = _isAr
-                ? 'الرقم الوطني الموحّد مسجّل مسبقًا.'
-                : 'This unified national number is already registered.';
+            _err = _existingAccountMessage;
           });
           _unifiedNatFocus.requestFocus();
           return;
@@ -1571,9 +1649,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       if (phoneTaken) {
         setState(() {
           _busy = false;
-          _err = _isAr
-              ? 'رقم الجوال مسجل مسبقًا.'
-              : 'This phone number is already registered.';
+          _err = _existingAccountMessage;
         });
         return;
       }
@@ -1612,7 +1688,8 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         'account_type': _isTeamMemberSignup
             ? (_teamInvitePreview?['org_account_type']?.toString() ?? 'office')
             : _accountType,
-        'verification_status': 'none',
+        'verification_status':
+            _nafathVerifiedNationalId == nid ? 'verified' : 'none',
         'fal_license': _profKycRequired ? falLicense : null,
         'fal_start_date': _profKycRequired
             ? _falStartDate?.toIso8601String().split('T').first
@@ -1678,6 +1755,9 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               : _accountType,
           'locale': locale,
           'full_name': parts['fullRaw'] ?? assembledName,
+          if (_nafathVerifiedNationalId == username &&
+              (_nafathRequestId ?? '').isNotEmpty)
+            'nafath_request_id': _nafathRequestId,
           'fal_license': _profKycRequired ? falLicense : null,
           'fal_start_date': _profKycRequired
               ? _falStartDate?.toIso8601String().split('T').first
@@ -1824,23 +1904,28 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         _busy = false;
         final raw = e.message.toString();
         final low = raw.toLowerCase();
+        final alreadyExists = e.code == 'user_already_exists' ||
+            low.contains('already registered') ||
+            low.contains('already exists');
         final isDbNewUser = low.contains('database error saving new user') ||
             low.contains('unexpected_failure');
-        _err = _isAr
-            ? (isDbNewUser
-                ? 'تعذّر إنشاء الحساب على الخادم (خطأ قاعدة البيانات عند حفظ المستخدم). '
-                    'جرّب لاحقاً، أو تأكّد أنّ رقم الجوال/الهوية غير مسجّلين مسبقاً. '
-                    'إن استمر الخطأ: طبّق على Supabase الهجرة '
-                    'supabase/migrations/20260505130000_signup_profile_trigger_and_phone_lookup_fix.sql'
-                    ' ثم أعد المحاولة.\n($raw)'
-                : 'خطأ في إنشاء الحساب: $raw')
-            : (isDbNewUser
-                ? 'Could not create the account (database error while saving the user). '
-                    'Try again later, or confirm your phone and national ID are not already registered. '
-                    'If this persists, apply migration '
-                    'supabase/migrations/20260505130000_signup_profile_trigger_and_phone_lookup_fix.sql '
-                    'on Supabase, then retry.\n($raw)'
-                : 'Sign up error: $raw');
+        _err = alreadyExists
+            ? _existingAccountMessage
+            : _isAr
+                ? (isDbNewUser
+                    ? 'تعذّر إنشاء الحساب على الخادم (خطأ قاعدة البيانات عند حفظ المستخدم). '
+                        'جرّب لاحقاً، أو تأكّد أنّ رقم الجوال/الهوية غير مسجّلين مسبقاً. '
+                        'إن استمر الخطأ: طبّق على Supabase الهجرة '
+                        'supabase/migrations/20260505130000_signup_profile_trigger_and_phone_lookup_fix.sql'
+                        ' ثم أعد المحاولة.\n($raw)'
+                    : 'خطأ في إنشاء الحساب: $raw')
+                : (isDbNewUser
+                    ? 'Could not create the account (database error while saving the user). '
+                        'Try again later, or confirm your phone and national ID are not already registered. '
+                        'If this persists, apply migration '
+                        'supabase/migrations/20260505130000_signup_profile_trigger_and_phone_lookup_fix.sql '
+                        'on Supabase, then retry.\n($raw)'
+                    : 'Sign up error: $raw');
       });
     } on PostgrestException catch (e) {
       setState(() {
@@ -2092,9 +2177,9 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
                 if (_isProfessionalAccount) {
-                  _falLicenseFocus.requestFocus();
+                  _focusAndReveal(_falLicenseFocus);
                 } else {
-                  _nidFocus.requestFocus();
+                  _focusAndReveal(_nidFocus);
                 }
               });
             },
@@ -2124,33 +2209,10 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ),
           onFieldSubmitted: (_) => _verifyFalLicense(),
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _bankColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: (_busy || _verifyingFal) ? null : _verifyFalLicense,
-            icon: _verifyingFal
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: AppLogoLoading(compact: true, size: 20),
-                  )
-                : const Icon(Icons.travel_explore_rounded),
-            label: Text(
-              _verifyingFal
-                  ? (_isAr ? 'جاري التحقق...' : 'Verifying...')
-                  : (_isAr ? 'تحقق من رخصة فال' : 'Verify FAL license'),
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-          ),
-        ),
+        if (!ViewportScrollPolicy.isCompactTouchLike(context)) ...[
+          const SizedBox(height: 10),
+          _falVerificationButton(),
+        ],
         if (_falOwnerName != null ||
             _falStatus != null ||
             _falStartDate != null ||
@@ -2251,37 +2313,10 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ),
           onFieldSubmitted: (_) => _runCommercialLookup(),
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _bankColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: (_busy || _commercialBusy || !_falVerified)
-                ? null
-                : _runCommercialLookup,
-            icon: _commercialBusy
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: AppLogoLoading(compact: true, size: 20),
-                  )
-                : const Icon(Icons.business_outlined),
-            label: Text(
-              _commercialBusy
-                  ? (_isAr ? 'جاري الاستعلام...' : 'Looking up…')
-                  : (_isAr
-                      ? 'استعلام السجل التجاري (وزارة التجارة)'
-                      : 'Lookup commercial registry (MoC)'),
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-          ),
-        ),
+        if (!ViewportScrollPolicy.isCompactTouchLike(context)) ...[
+          const SizedBox(height: 10),
+          _commercialLookupButton(),
+        ],
         if (_commercialSnapshot != null &&
             (_commercialSnapshot!['registry_status_ar'] ?? '')
                 .toString()
@@ -2343,29 +2378,248 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     );
   }
 
-  Widget _fieldNationalId() {
-    return AqarTextFormField(
-      controller: _nidCtrl,
-      focusNode: _nidFocus,
-      enabled: !_busy,
-      keyboardType: TextInputType.number,
-      textInputAction: TextInputAction.next,
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
-        LengthLimitingTextInputFormatter(10),
-      ],
-      decoration: _dec(
-        context,
-        hint: _isAr ? 'رقم الهوية / الإقامة' : 'National ID / Iqama',
-        icon: Icons.credit_card_outlined,
+  Widget _falVerificationButton() {
+    return SizedBox(
+      height: 50,
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _bankColor,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: (_busy || _verifyingFal) ? null : _verifyFalLicense,
+        icon: _verifyingFal
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: AppLogoLoading(compact: true, size: 20),
+              )
+            : const Icon(Icons.travel_explore_rounded),
+        label: Text(
+          _verifyingFal
+              ? (_isAr ? 'جاري التحقق...' : 'Verifying...')
+              : (_isAr ? 'تحقق من رخصة فال' : 'Verify FAL license'),
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
       ),
-      onFieldSubmitted: (_) {
-        if (_isProfessionalAccount) {
-          _unifiedNatFocus.requestFocus();
-        } else {
-          _phoneFocus.requestFocus();
-        }
-      },
+    );
+  }
+
+  Widget _commercialLookupButton() {
+    return SizedBox(
+      height: 50,
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _bankColor,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: (_busy || _commercialBusy || !_falVerified)
+            ? null
+            : _runCommercialLookup,
+        icon: _commercialBusy
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: AppLogoLoading(compact: true, size: 20),
+              )
+            : const Icon(Icons.business_outlined),
+        label: Text(
+          _commercialBusy
+              ? (_isAr ? 'جاري الاستعلام...' : 'Looking up…')
+              : (_isAr
+                  ? 'استعلام السجل التجاري (وزارة التجارة)'
+                  : 'Lookup commercial registry (MoC)'),
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
+  }
+
+  Widget _keyboardVerificationBar(BuildContext context) {
+    if (!ViewportScrollPolicy.isCompactTouchLike(context) ||
+        !_profKycRequired) {
+      return const SizedBox.shrink();
+    }
+
+    final Widget? action = !_falVerified
+        ? _falVerificationButton()
+        : (_needsUnifiedCommercialReg && !_commercialVerified)
+            ? _commercialLookupButton()
+            : null;
+    if (action == null) return const SizedBox.shrink();
+
+    final keyboardInset = AppKeyboardInset.bottomOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        8,
+        18,
+        keyboardInset > 48 ? keyboardInset : 8,
+      ),
+      child: SafeArea(
+        top: false,
+        bottom: keyboardInset <= 48,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: action,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldNationalId() {
+    final verified = _nafathVerifiedNationalId != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AqarTextFormField(
+          controller: _nidCtrl,
+          focusNode: _nidFocus,
+          enabled: !_busy,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.next,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
+            LengthLimitingTextInputFormatter(10),
+          ],
+          decoration: _dec(
+            context,
+            hint: _isAr ? 'رقم الهوية / الإقامة' : 'National ID / Iqama',
+            icon: Icons.credit_card_outlined,
+            suffix: verified
+                ? Tooltip(
+                    message: _isAr
+                        ? 'هوية موثقة عبر نفاذ'
+                        : 'Identity verified with Nafath',
+                    child: const Icon(
+                      Icons.verified_rounded,
+                      color: _bankColor,
+                    ),
+                  )
+                : null,
+          ),
+          onFieldSubmitted: (_) {
+            if (_isProfessionalAccount) {
+              _unifiedNatFocus.requestFocus();
+            } else {
+              _phoneFocus.requestFocus();
+            }
+          },
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy
+              ? null
+              : () => _startNafathRegistrationVerification(
+                    fromIdentityButton: true,
+                  ),
+          icon: Image.asset(
+            'assets/nafath_mark.png',
+            width: 22,
+            height: 22,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.verified_user_outlined, size: 21),
+          ),
+          label: Text(
+            verified
+                ? (_isAr ? 'إعادة التحقق من الهوية عبر نفاذ' : 'Verify again with Nafath')
+                : (_isAr ? 'التحقق من الهوية عبر نفاذ' : 'Verify identity with Nafath'),
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _bankColor,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _nafathRegistrationEntry() {
+    final verified = _nafathVerifiedNationalId != null;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _bankColor.withValues(alpha: _isLight ? 0.06 : 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _bankColor.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Image.asset(
+                'assets/nafath_mark.png',
+                width: 42,
+                height: 42,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.verified_user_outlined,
+                  color: _bankColor,
+                  size: 34,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      verified
+                          ? (_isAr ? 'الهوية موثقة' : 'Identity verified')
+                          : (_isAr ? 'تسجيل موثّق وآمن' : 'Secure verified signup'),
+                      style: TextStyle(
+                        color: _textPrimary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      _isAr
+                          ? 'ابدأ عبر نفاذ لتثبيت رقم الهوية وتسريع إنشاء الحساب.'
+                          : 'Start with Nafath to verify your ID and speed up registration.',
+                      style: TextStyle(
+                        color: _textSecondary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (verified)
+                const Icon(Icons.check_circle_rounded, color: Color(0xFF059669)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _startNafathRegistrationVerification(
+                        fromIdentityButton: false,
+                      ),
+              style: FilledButton.styleFrom(backgroundColor: _bankColor),
+              icon: const Icon(Icons.verified_user_outlined),
+              label: Text(
+                verified
+                    ? (_isAr ? 'التحقق من هوية أخرى' : 'Verify another identity')
+                    : (_isAr ? 'إنشاء الحساب عبر نفاذ' : 'Register with Nafath'),
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -3350,6 +3604,8 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ),
         ),
         const SizedBox(height: 18),
+        _nafathRegistrationEntry(),
+        const SizedBox(height: 14),
         if (_isJoinExistingOrg && _joinOrgPreview != null) ...[
           _joinOrgPreviewBanner(),
           const SizedBox(height: 14),
@@ -3543,6 +3799,10 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         primary: true,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
         physics: const ClampingScrollPhysics(),
+        padding: AppKeyboardInset.scrollViewPadding(
+          context,
+          base: EdgeInsets.zero,
+        ),
         child: content,
       ),
     );
@@ -3572,6 +3832,9 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               return Scaffold(
                 resizeToAvoidBottomInset: false,
                 backgroundColor: _pageBg,
+                bottomNavigationBar: Builder(
+                  builder: _keyboardVerificationBar,
+                ),
                 body: AppKeyboardStableScope(
                   child: AqarPrimaryScrollScope(
                     child: SafeArea(
@@ -3589,18 +3852,20 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                             ),
                           ),
                           Expanded(
-                            child: LayoutBuilder(
-                              builder: (context, c) {
-                                final w = c.maxWidth;
-                                final maxWidth = (w >= 780) ? 620.0 : 640.0;
+                            child: AppKeyboardPad(
+                              child: LayoutBuilder(
+                                builder: (context, c) {
+                                  final w = c.maxWidth;
+                                  final maxWidth = (w >= 780) ? 620.0 : 640.0;
 
-                                return Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(18),
-                                    child: _card(maxWidth: maxWidth),
-                                  ),
-                                );
-                              },
+                                  return Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(18),
+                                      child: _card(maxWidth: maxWidth),
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ],

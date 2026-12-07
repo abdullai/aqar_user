@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/gestures/app_keyboard_popups.dart';
 import '../services/saved_search_service.dart';
 
 /// قائمة عمليات البحث المحفوظة: تطبيق، تشغيل/إيقاف التنبيه، حذف.
@@ -8,9 +9,8 @@ Future<void> showSavedSearchesSheet(
   required bool arabic,
   required void Function(String query) onApply,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => _SavedSearchesBody(
         arabic: arabic,

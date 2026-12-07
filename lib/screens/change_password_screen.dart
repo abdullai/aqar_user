@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/gestures/app_keyboard_inset.dart';
+import '../core/gestures/app_keyboard_stable.dart';
 import '../core/input/password_arabic_script_guard.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show langNotifier, themeModeNotifier, suspendAutoLock;
@@ -150,7 +152,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       );
       if (widget.mandatoryTeamReset) {
         try {
-          await Supabase.instance.client.rpc('clear_must_change_password_after_auth');
+          await Supabase.instance.client
+              .rpc('clear_must_change_password_after_auth');
         } catch (_) {}
       }
       if (!mounted) return;
@@ -204,14 +207,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         valueListenable: themeModeNotifier,
         builder: (context, _, __) {
           final scaffold = Scaffold(
+            resizeToAvoidBottomInset: false,
             backgroundColor: _pageBg,
             appBar: AppBar(
               automaticallyImplyLeading: !widget.mandatoryTeamReset,
               title: Text(t.changePasswordTitle),
             ),
             body: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.all(20),
+              child: AppKeyboardPad(
+                child: ListView(
+                padding: AppKeyboardInset.scrollViewPadding(
+                  context,
+                  base: const EdgeInsets.all(20),
+                ),
                 children: [
                   FieldGroupFrame(
                     title: t.changePasswordTitle,
@@ -288,8 +296,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
-                                    child: AppLogoLoading(
-                                        compact: true, size: 20),
+                                    child:
+                                        AppLogoLoading(compact: true, size: 20),
                                   )
                                 : Text(
                                     t.savePassword,
@@ -305,15 +313,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   ),
                 ],
               ),
+              ),
             ),
           );
+          final stableScaffold = AppKeyboardStableScope(child: scaffold);
           if (widget.mandatoryTeamReset) {
             return PopScope(
               canPop: false,
-              child: scaffold,
+              child: stableScaffold,
             );
           }
-          return scaffold;
+          return stableScaffold;
         },
       ),
     );

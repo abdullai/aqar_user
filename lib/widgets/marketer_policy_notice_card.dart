@@ -1,10 +1,10 @@
 // lib/widgets/marketer_policy_notice_card.dart
 //
-// «بطاقة تنبيه السياسة للمسوّق»: تُعرض بعد تقديم العرض (أو حتّى توقيع العقد)
+// «بطاقة تنبيه السياسة للمسوّق»: تُعرض بعد تقديم العرض
 // بدلاً من زر/حقل «تقديم عرض»، لتُذكِّر المسوّق بالمسار الكامل من العرض إلى
 // نشر الإعلان:
 //   1) منع التواصل مع المالك حتى الموافقة.
-//   2) إنشاء العقد ثم 72 ساعة لاستخراج التصاريح.
+//   2) بعد موافقة المعلن تبدأ مهلة 72 ساعة لاستخراج التصاريح والنشر.
 //   3) ظهور رقم جوّال المالك للمسوّق فقط داخل تبويب «تصاريح 72 ساعة».
 //   4) إدخال رقم الترخيص الإعلاني للتحقق وإلحاق الإعلان بالسوق.
 //
@@ -38,7 +38,7 @@ enum MarketerPolicyStage {
   /// بعد تقديم العرض مباشرة، قبل موافقة المالك.
   afterOffer,
 
-  /// بعد قبول العرض وقبل توقيع العقد.
+  /// بعد قبول العرض وقبل إصدار التصريح.
   contractPending,
 
   /// أثناء فترة 72 ساعة لاستخراج التصاريح.
@@ -62,8 +62,8 @@ class _MarketerPolicyNoticeCardState extends State<MarketerPolicyNoticeCard>
           ? 'تم تسجيل عرضك. التواصل المباشر مع المالك مغلق حتى يقبل العرض.'
           : 'Your offer has been recorded. Direct contact with the owner is locked until acceptance.',
       MarketerPolicyStage.contractPending => ar
-          ? 'تم قبول عرضك. أكمل خطوات العقد لفتح بيانات التواصل مع المالك.'
-          : 'Offer accepted. Complete the contract to unlock owner contact.',
+          ? 'تم قبول عرضك. بيانات التواصل متاحة الآن خلال مهلة التصريح والنشر.'
+          : 'Offer accepted. Contact details are now available during the permit and publication window.',
       MarketerPolicyStage.permitWindow => ar
           ? 'لديك 72 ساعة لاستخراج التصاريح ونشر الإعلان من «صفحتي → تصاريح 72 ساعة».'
           : 'You have 72 hours to extract permits and publish from «My Page → Permit 72h».',
@@ -81,15 +81,15 @@ class _MarketerPolicyNoticeCardState extends State<MarketerPolicyNoticeCard>
         index: 2,
         icon: Icons.assignment_turned_in_outlined,
         text: ar
-            ? 'بعد موافقة المالك سيُنشأ عقد بين الطرفين للالتزام بوقت وتاريخ استخراج التصاريح النظامية من الهيئة العامة للعقار.'
-            : 'After approval, a contract is created committing both parties to the time and date for issuing the official permits via the General Real Estate Authority (REGA).',
+            ? 'بعد موافقة المالك تبدأ مهلة 72 ساعة لاستخراج التصاريح النظامية من الهيئة العامة للعقار ونشر الإعلان.'
+            : 'After owner approval, a 72-hour window starts to issue the official REGA permits and publish the listing.',
       ),
       _PolicyStep(
         index: 3,
         icon: Icons.phone_in_talk_outlined,
         text: ar
-            ? 'بعد التعاقد تستطيع مشاهدة رقم جوّال المالك والتواصل معه داخل التطبيق أو خارجه لإصدار التصاريح الإعلانية من الجهات ذات العلاقة خلال 72 ساعة.'
-            : 'Once the contract is signed you can see the owner\'s mobile number and contact them inside or outside the app to issue the listing permits within 72 hours.',
+            ? 'بعد قبول العرض فقط يستطيع المسوّق المختار مشاهدة رقم جوّال المعلن والتواصل معه داخل التطبيق أو عبر واتساب خلال مهلة 72 ساعة.'
+            : 'Only the selected marketer can see the owner\'s mobile and contact them in-app or via WhatsApp during the 72-hour window.',
       ),
       _PolicyStep(
         index: 4,
@@ -102,8 +102,8 @@ class _MarketerPolicyNoticeCardState extends State<MarketerPolicyNoticeCard>
         index: 5,
         icon: Icons.timer_outlined,
         text: ar
-            ? 'في حال مضى أكثر من 72 ساعة دون استخراج تصريح ونشر الإعلان، تنتقل البطاقة تلقائياً إلى تبويب «بدون إجراء» في صفحة المالك.'
-            : 'If more than 72 hours elapse without issuing a permit and publishing, the card automatically moves to the owner\'s «No action» tab.',
+            ? 'عند انتهاء 72 ساعة دون نشر، تُغلق بيانات التواصل مؤقتاً وتنتقل البطاقة إلى «لم يتخذ إجراء 72 ساعة»، ويمكن للمعلن إعادة الطلب للسوق أو إتاحة فرصة جديدة.'
+            : 'After 72 hours without publication, contact closes and the card moves to «No action 72h»; the owner can relist or grant another chance.',
       ),
     ];
 

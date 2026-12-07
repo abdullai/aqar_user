@@ -330,9 +330,14 @@ class MarketingFlowService {
         '_marketer_display_name':
             _marketerDisplayName(prof, preferArabic: preferArabicNames),
         '_marketer_account_type': (prof?['account_type'] ?? '').toString(),
+        '_marketer_entity_label':
+            _contractEntityTypeLabel(prof, preferArabicNames),
         '_marketer_phone': (prof?['phone'] ?? '').toString().trim(),
         '_marketer_avatar_url': (prof?['avatar_url'] ?? '').toString().trim(),
         '_marketer_license_no': (prof?['license_no'] ?? '').toString().trim(),
+        '_marketer_city': (prof?['city'] ?? '').toString().trim(),
+        '_marketer_lat': prof?['lat'] ?? prof?['latitude'],
+        '_marketer_lng': prof?['lng'] ?? prof?['longitude'],
       };
     }).toList();
   }
@@ -1498,8 +1503,17 @@ class MarketingFlowService {
     }
   }
 
-  /// طلبات وُقِفَ فيها المسوّق عن إنشاء العقد بعد ٧٢ ساعة من قبول العرض — يُنفَّذ في الخادم.
+  /// يحدّث انتهاء مهلة ٧٢ ساعة بعد موافقة المعلن حتى النشر.
   Future<int> syncExpiredContractCreationWindows() async {
+    try {
+      final raw = await sb.rpc('cron_expire_marketer_permit_72h');
+      if (raw is Map) {
+        final count = raw['expired_count'];
+        if (count is num) return count.toInt();
+      }
+    } catch (_) {}
+
+    // توافق مع البيئات التي لم تُركّب فيها دورة التصريح الجديدة بعد.
     try {
       final raw = await sb.rpc('sync_expired_accepted_offer_contract_windows');
       if (raw is int) return raw;

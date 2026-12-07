@@ -1134,7 +1134,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
             Text(
               ListingWorkflowCopy.t(
                 widget.isAr,
-                'الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة، أو الاسم المستعار. رقم الجوال والدردشة لا يظهران إلا بعد موافقة المالك في تبويب التعاقد وتبويب التصريح.',
+                'الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة، أو الاسم المستعار. رقم الجوال وواتساب والدردشة لا يظهران إلا بعد موافقة المالك للمسوّق المختار فقط، وحتى النشر أو انتهاء مهلة 72 ساعة.',
                 'Official quad / office / institution / company name, or an alias. Phone and chat stay hidden until the owner accepts — then in contracting and permit tabs.',
               ),
               style: TextStyle(

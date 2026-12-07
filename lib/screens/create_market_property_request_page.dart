@@ -2238,6 +2238,7 @@ class _CreateMarketPropertyRequestPageState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
+    final keyboardOpen = AppKeyboardInset.isOpen(context);
     final h = _hierarchy;
     final regions = h?.regionOptions ?? const <String>[];
     final govList = _governorateOptions;
@@ -3058,13 +3059,14 @@ class _CreateMarketPropertyRequestPageState
                         ),
                         if (_pickingCover)
                           const LinearProgressIndicator(minHeight: 2),
-                        SafeArea(
-                          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: maxBody),
-                              child: Row(
+                        if (!keyboardOpen)
+                          SafeArea(
+                            minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: maxBody),
+                                child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   if (_step > 0)
@@ -3114,10 +3116,10 @@ class _CreateMarketPropertyRequestPageState
                                             ),
                                     ),
                                 ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     );
                   },

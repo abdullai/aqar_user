@@ -286,7 +286,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
         if (!_isVideoSlide(_index) && !_isTourSlide(_index))
           PositionedDirectional(
             top: 8,
-            end: 8,
+            end: 52,
             child: Material(
               color: Colors.black45,
               borderRadius: BorderRadius.circular(999),

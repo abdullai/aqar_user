@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// إظهار/إخفاء شريط سفلي (أو علوي) عند التمرير — سريع وذكي مع إظهار عند التوقف.
@@ -9,9 +10,9 @@ class ScrollDrivenBarVisibility extends StatefulWidget {
     required this.child,
     required this.bar,
     this.enabled = true,
-    this.hideDeltaThreshold = 6,
-    this.showDelayOnStop = const Duration(milliseconds: 60),
-    this.slideDuration = const Duration(milliseconds: 130),
+    this.hideDeltaThreshold = 8,
+    this.showDelayOnStop = const Duration(milliseconds: 230),
+    this.slideDuration = const Duration(milliseconds: 180),
   });
 
   final Widget child;
@@ -28,6 +29,7 @@ class ScrollDrivenBarVisibility extends StatefulWidget {
 
 class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
   bool _visible = true;
+  bool _touchScrollActive = false;
   Timer? _revealTimer;
 
   @override
@@ -51,7 +53,25 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
   bool _onScroll(ScrollNotification n) {
     if (!widget.enabled || !mounted) return false;
 
+    if (n.metrics.axis != Axis.vertical) return false;
+
+    if (n is ScrollStartNotification) {
+      final kind = n.dragDetails?.kind;
+      _touchScrollActive = kind == PointerDeviceKind.touch ||
+          kind == PointerDeviceKind.stylus ||
+          kind == PointerDeviceKind.invertedStylus;
+      return false;
+    }
+
     if (n is ScrollUpdateNotification) {
+      final kind = n.dragDetails?.kind;
+      if (kind != null) {
+        _touchScrollActive = kind == PointerDeviceKind.touch ||
+            kind == PointerDeviceKind.stylus ||
+            kind == PointerDeviceKind.invertedStylus;
+      }
+      if (!_touchScrollActive) return false;
+
       final d = n.scrollDelta;
       if (d == null) return false;
       if (d > widget.hideDeltaThreshold) {
@@ -61,7 +81,8 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
         _revealTimer?.cancel();
         _setVisible(true);
       }
-    } else if (n is ScrollEndNotification) {
+    } else if (n is ScrollEndNotification && _touchScrollActive) {
+      _touchScrollActive = false;
       _scheduleReveal();
     }
     return false;
@@ -78,11 +99,11 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
           ),
         ),
         ClipRect(
-          child: AnimatedSlide(
+          child: AnimatedSize(
             duration: widget.slideDuration,
             curve: Curves.easeOutCubic,
-            offset: _visible ? Offset.zero : const Offset(0, 1.12),
-            child: widget.bar,
+            alignment: Alignment.bottomCenter,
+            child: _visible ? widget.bar : const SizedBox.shrink(),
           ),
         ),
       ],

@@ -11,9 +11,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
   /// ويب وجوال: نفس [Navigator] الداخلي — لا rootNavigator (كان يخفي التبويبات).
   Future<T?> _pushBody<T extends Object?>(Route<T> route) async {
     return _keepCurrentTab(() async {
-      if (mounted && !_bottomNavSlideVisible) {
-        _ss(() => _bottomNavSlideVisible = true);
-      }
+      if (mounted) _showDashboardChromeImmediately();
       final nestedTitle = _nestedTitleForRouteSettings(route.settings);
       _nestedTitleStack.add(nestedTitle);
       if (mounted) {
@@ -208,6 +206,38 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
   }
 
+  Future<bool?> _confirmLogoutMode() {
+    return showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          widget.isAr
+              ? 'كيف تريد إنهاء الاستخدام؟'
+              : 'How would you like to exit?',
+        ),
+        content: Text(
+          widget.isAr
+              ? 'قفل الجلسة يُبقيها نشطة ويطلب الدخول السريع في المرة القادمة. تسجيل الخروج الكامل يُنهي الجلسة ويحذف إعداد الدخول السريع.'
+              : 'Locking keeps the session active and requires quick login next time. Full sign-out ends the session and removes quick-login settings.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(widget.isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(widget.isAr ? 'تسجيل خروج كامل' : 'Full sign-out'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(widget.isAr ? 'قفل الجلسة' : 'Lock session'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _logout() async {
     if (_loggingOut) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -221,6 +251,19 @@ extension _UserDashboardStateActions on _UserDashboardState {
         if (!mounted) return;
         await AppExitNavigation.leaveGuestToEntryChoice(context);
         return;
+      }
+
+      if (await FastLoginService.hasAnyLockEnabled()) {
+        if (!mounted) return;
+        final fullSignOut = await _confirmLogoutMode();
+        if (!mounted || fullSignOut == null) return;
+        if (!fullSignOut) {
+          SafeSignOutService.lockAndNavigateToFastLogin(
+            context,
+            uidForCleanup: uidForCleanup,
+          );
+          return;
+        }
       }
 
       InAppNotificationHub.setSessionUsername(null);
@@ -800,10 +843,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
                                 ),
                           ),
                         ),
-                        IconButton(
+                        AppPageCloseButton(
                           tooltip: widget.isAr ? 'إغلاق' : 'Close',
                           onPressed: () => Navigator.pop(ctx),
-                          icon: const Icon(Icons.close_rounded),
                         ),
                       ],
                     ),
@@ -924,21 +966,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   Future<void> _runAddPropertyListingFlow() async {
     _rememberPlusOriginTab();
-    if (_needsRegaGateBeforeAddProperty()) {
-      final res = await _pushPlusForm<Object?>(
-        (_) => MarketingListingEntryPage(
-          userId: _uid,
-          lang: widget.lang,
-          accountType: _accountType,
-          embedAppBar: true,
-        ),
-      );
-
-      if (!mounted) return;
-      await _afterPlusComposerClosed(res);
-      return;
-    }
-
     final res = await _pushPlusForm<Object?>(
       (_) => addp.AddPropertyPage(
         userId: _uid,
@@ -1075,6 +1102,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     String? marketingInviteId,
     bool allowMarketingOffer = false,
     String? marketerHubPhase,
+    Future<void> Function()? onPublishMarketingListing,
+    Future<void> Function()? onReportLicenseMismatch,
   }) async {
     if (!_isGuest) {
       unawaited(
@@ -1093,7 +1122,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       ownerForDetails = vis.isNotEmpty ? vis : null;
     }
 
-    await _pushRootOverlay<void>(
+    await _pushBody<void>(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         settings: const RouteSettings(name: '/listing/details'),
@@ -1107,6 +1136,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
           embedAppBar: false,
           allowMarketingOffer: allowMarketingOffer,
           marketerHubPhase: marketerHubPhase,
+          onPublishMarketingListing: onPublishMarketingListing,
+          onReportLicenseMismatch: onReportLicenseMismatch,
           isFavorite: !_isGuest && _isFav(p.id),
           // اسم المعلن للمُسوّق فقط بعد اختياره (موافقة المالك) وقبل النشر.
           showOwnerLegalNameToViewer: _isMarketerRole &&
@@ -1148,7 +1179,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
               propertyId: property.id,
             );
             if (active && mounted) {
-              Navigator.of(context, rootNavigator: true).pop();
+              SafeOverlayPop.pop(context);
             }
           },
           onEditProperty: (prop) => _editProperty(prop),
@@ -2192,7 +2223,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadMyMarketRequestOfferTracking(),
       ]);
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 0);
+      _ss(() => _cartPaneIndex = 1);
     } catch (e) {
       if (!mounted) return;
       _showNotification(
@@ -2252,6 +2283,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadMarketHomeRequests(force: true),
       ]);
       if (!mounted) return;
+      _ss(() => _cartPaneIndex = 3);
       _showNotification(
         widget.isAr ? 'تم الاستبعاد' : 'Applicant excluded',
         widget.isAr
@@ -2308,6 +2340,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadCart(force: true),
         _loadMineAndOffers(force: true),
       ]);
+      if (!mounted) return;
+      _ss(() => _cartPaneIndex = 1);
     } catch (e) {
       if (!mounted) return;
       _showNotification(
@@ -2360,6 +2394,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       await Future.wait(
           [_loadCart(force: true), _loadMineAndOffers(force: true)]);
       if (mounted) {
+        _ss(() => _cartPaneIndex = 3);
         _showNotification(
           widget.isAr ? 'تم الاستبعاد' : 'Applicant excluded',
           widget.isAr
@@ -2680,29 +2715,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
             : 'Use the + menu to add a listing as a marketer.',
         isError: true,
       );
-      return;
-    }
-
-    if (_needsRegaGateBeforeAddProperty()) {
-      final rega = await showRegaAdLicenseGate(
-        context: context,
-        isAr: widget.isAr,
-        sb: _sb,
-      );
-      if (!mounted) return;
-      if (rega == null || rega.isEmpty) return;
-
-      _rememberPlusOriginTab();
-      final res = await _pushPlusForm<Object?>(
-        (_) => addp.AddPropertyPage(
-          userId: _uid,
-          lang: widget.lang,
-          initialRegaPayload: rega,
-          embedAppBar: true,
-        ),
-      );
-      if (!mounted) return;
-      await _afterPlusComposerClosed(res);
       return;
     }
 

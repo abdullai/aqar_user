@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../platform/viewport_scroll_policy.dart';
 import 'app_keyboard_inset.dart';
 import 'app_keyboard_stable.dart';
 
@@ -94,20 +95,34 @@ Future<T?> showAppModalBottomSheet<T>({
   bool useSafeArea = false,
   RouteSettings? routeSettings,
 }) {
+  final allowSheetDrag =
+      enableDrag && !ViewportScrollPolicy.isMobileWebUserAgent();
   return showModalBottomSheet<T>(
     context: context,
-    builder: (ctx) => AppKeyboardSheetPad(child: builder(ctx)),
+    builder: (ctx) {
+      final kbOpen = AppKeyboardInset.isOpen(ctx);
+      return PopScope(
+        canPop: isDismissible && !kbOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (AppKeyboardInset.isOpen(ctx)) {
+            FocusManager.instance.primaryFocus?.unfocus();
+          }
+        },
+        child: AppKeyboardSheetPad(child: builder(ctx)),
+      );
+    },
     backgroundColor: backgroundColor,
     barrierLabel: barrierLabel,
     elevation: elevation,
     shape: shape,
     clipBehavior: clipBehavior,
     constraints: constraints,
-    barrierColor: barrierColor,
+    barrierColor: barrierColor ?? Colors.black54,
     isScrollControlled: true,
     useRootNavigator: useRootNavigator,
     isDismissible: isDismissible,
-    enableDrag: enableDrag,
+    enableDrag: allowSheetDrag,
     showDragHandle: showDragHandle,
     useSafeArea: false,
     routeSettings: routeSettings,
@@ -127,16 +142,28 @@ Future<T?> showAppDialog<T>({
   Offset? anchorPoint,
   TraversalEdgeBehavior? traversalEdgeBehavior,
 }) {
-  return showDialog<T>(
+  return showGeneralDialog<T>(
     context: context,
-    builder: (ctx) => AppKeyboardDialogPad(child: builder(ctx)),
+    pageBuilder: (ctx, _, __) => AppKeyboardDialogPad(child: builder(ctx)),
     barrierDismissible: barrierDismissible,
-    barrierColor: barrierColor,
+    barrierColor: barrierColor ?? Colors.black54,
     barrierLabel: barrierLabel,
-    useSafeArea: false,
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
-    anchorPoint: anchorPoint,
-    traversalEdgeBehavior: traversalEdgeBehavior,
+    transitionDuration: const Duration(milliseconds: 180),
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.97, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }

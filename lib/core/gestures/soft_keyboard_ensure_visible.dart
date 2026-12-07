@@ -37,23 +37,33 @@ abstract final class AppKeyboardFieldLane {
     if (fullyVisible && !centerWhenVisible) return null;
 
     final visibleHeight = visibleBottom - visibleTop;
-    var delta = fieldHeight >= visibleHeight
-        ? fieldTop - visibleTop
-        : fieldTop + fieldHeight / 2 - (visibleTop + visibleBottom) / 2;
-
-    if (fieldHeight < visibleHeight) {
-      var nextTop = fieldTop - delta;
-      var nextBottom = nextTop + fieldHeight;
-      if (nextTop < visibleTop) {
-        delta -= visibleTop - nextTop;
-        nextTop = fieldTop - delta;
-        nextBottom = nextTop + fieldHeight;
+    if (centerWhenVisible) {
+      var delta = fieldHeight >= visibleHeight
+          ? fieldTop - visibleTop
+          : fieldTop + fieldHeight / 2 - (visibleTop + visibleBottom) / 2;
+      if (fieldHeight < visibleHeight) {
+        var nextTop = fieldTop - delta;
+        var nextBottom = nextTop + fieldHeight;
+        if (nextTop < visibleTop) {
+          delta -= visibleTop - nextTop;
+          nextTop = fieldTop - delta;
+          nextBottom = nextTop + fieldHeight;
+        }
+        if (nextBottom > visibleBottom) {
+          delta += nextBottom - visibleBottom;
+        }
       }
-      if (nextBottom > visibleBottom) {
-        delta += nextBottom - visibleBottom;
-      }
+      if (delta.abs() < 8) return null;
+      return delta;
     }
 
+    // الافتراضي: الحقل فوق الكيبورد مباشرة — لا يُمرَّر للوسط فيُخفى ما فوقه.
+    var delta = 0.0;
+    if (fieldBottom > visibleBottom + 0.5) {
+      delta = fieldBottom - visibleBottom;
+    } else if (fieldTop < visibleTop - 0.5) {
+      delta = fieldTop - visibleTop;
+    }
     if (delta.abs() < 8) return null;
     return delta;
   }
@@ -108,16 +118,14 @@ abstract final class AppSoftKeyboardEnsureVisible {
     if (_hasActiveTextSelection(focus)) return;
 
     final gen = ++_scheduleGen;
-    final delays = kIsWeb
-        ? (fromMetrics
-            ? const <int>[40, 120, 240, 400]
-            : const <int>[60, 180, 320])
-        : (fromMetrics ? const <int>[20, 100, 200] : const <int>[36, 140]);
+    final delays = fromMetrics
+        ? const <int>[0, 80]
+        : (kIsWeb ? const <int>[24, 90] : const <int>[16, 70]);
 
     for (final ms in delays) {
       Future<void>.delayed(Duration(milliseconds: ms), () {
         if (gen != _scheduleGen) return;
-        _revealIfCovered();
+        _revealIfCovered(fromMetrics: fromMetrics);
       });
     }
   }
@@ -138,7 +146,7 @@ abstract final class AppSoftKeyboardEnsureVisible {
     }
   }
 
-  static void _revealIfCovered() {
+  static void _revealIfCovered({bool fromMetrics = false}) {
     final focus = FocusManager.instance.primaryFocus;
     final ctx = focus?.context;
     if (ctx == null || !ctx.mounted) return;
@@ -149,12 +157,15 @@ abstract final class AppSoftKeyboardEnsureVisible {
     final last = _lastScrollAt;
     if (last != null && now.difference(last).inMilliseconds < 120) return;
 
-    if (_scrollFieldIntoLane(ctx)) {
+    if (_scrollFieldIntoLane(ctx, fromMetrics: fromMetrics)) {
       _lastScrollAt = now;
     }
   }
 
-  static bool _scrollFieldIntoLane(BuildContext ctx) {
+  static bool _scrollFieldIntoLane(
+    BuildContext ctx, {
+    bool fromMetrics = false,
+  }) {
     final renderObject = ctx.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return false;
     if (!renderObject.attached) return false;
@@ -177,7 +188,6 @@ abstract final class AppSoftKeyboardEnsureVisible {
     final visibleTop = padTop + 8;
     final visibleBottom = keyboardTop - comfort - extra;
     if (visibleBottom <= visibleTop + 36) return false;
-    final keyboardOpen = AppKeyboardInset.isOpen(ctx);
     final centerField = AppKeyboardCenterFieldScope.activeOf(ctx);
 
     final overlap = fieldBottom + extra + comfort - keyboardTop;
@@ -191,7 +201,7 @@ abstract final class AppSoftKeyboardEnsureVisible {
       fieldHeight: fieldH,
       visibleTop: visibleTop,
       visibleBottom: visibleBottom,
-      centerWhenVisible: keyboardOpen,
+      centerWhenVisible: centerField,
     );
     if (delta == null && overlap <= 1) return false;
     final move = delta ?? (overlap > 1 ? overlap : 0.0);
@@ -204,11 +214,15 @@ abstract final class AppSoftKeyboardEnsureVisible {
         final maxExtent = pos.maxScrollExtent < 0 ? 0.0 : pos.maxScrollExtent;
         final next = (pos.pixels + move).clamp(0.0, maxExtent);
         if ((next - pos.pixels).abs() >= 2) {
-          pos.animateTo(
-            next,
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-          );
+          if (fromMetrics) {
+            pos.jumpTo(next);
+          } else {
+            pos.animateTo(
+              next,
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOutCubic,
+            );
+          }
           return true;
         }
       } catch (_) {}

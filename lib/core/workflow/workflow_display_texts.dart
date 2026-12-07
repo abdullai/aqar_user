@@ -22,17 +22,17 @@ class WorkflowDisplayTexts {
         case 'waiting_marketers':
           return 'بانتظار عروض المسوقين';
         case 'marketer_selected':
-          return 'تم اختيار المسوق';
+          return 'تم قبول العرض — بانتظار التصريح والنشر';
         case 'contract_pending':
-          return 'بانتظار العقد';
+          return 'تم قبول العرض — بانتظار التصريح والنشر';
         case 'contract_sent':
-          return 'تم إرسال العقد للمالك';
+          return 'تم قبول العرض — بانتظار التصريح والنشر';
         case 'contract_returned':
-          return 'أعيد العقد للتعديل';
+          return 'بانتظار استكمال التصريح والنشر';
         case 'contract_signed':
-          return 'تم توقيع العقد';
+          return 'تمت الموافقة — مهلة التصريح والنشر';
         case 'contract_cancelled':
-          return 'عقد ملغى';
+          return 'طلب ملغى';
         case 'permit_pending':
           return 'إصدار التصاريح — مهلة ٧٢ ساعة';
         case 'permit_issued':
@@ -60,17 +60,17 @@ class WorkflowDisplayTexts {
       case 'waiting_marketers':
         return 'Awaiting marketer offers';
       case 'marketer_selected':
-        return 'Marketer selected';
+        return 'Offer accepted — awaiting permit and publication';
       case 'contract_pending':
-        return 'Contract pending';
+        return 'Offer accepted — awaiting permit and publication';
       case 'contract_sent':
-        return 'Contract sent to owner';
+        return 'Offer accepted — awaiting permit and publication';
       case 'contract_returned':
-        return 'Contract returned for edits';
+        return 'Awaiting permit and publication';
       case 'contract_signed':
-        return 'Contract signed';
+        return 'Approved — permit and publication window';
       case 'contract_cancelled':
-        return 'Contract cancelled';
+        return 'Request cancelled';
       case 'permit_pending':
         return 'Permit issuance — 72h window';
       case 'permit_issued':

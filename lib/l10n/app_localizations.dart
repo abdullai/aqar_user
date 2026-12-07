@@ -767,7 +767,7 @@ abstract class AppLocalizations {
   /// No description provided for @myAdsOwnerTabAwaitContract.
   ///
   /// In en, this message translates to:
-  /// **'📝 Contracting'**
+  /// **'✅ Approval & permit'**
   String get myAdsOwnerTabAwaitContract;
 
   /// No description provided for @myAdsOwnerTabPublishedHome.
@@ -785,7 +785,7 @@ abstract class AppLocalizations {
   /// No description provided for @myAdsEmptyAwaitContract.
   ///
   /// In en, this message translates to:
-  /// **'No listings in contracting'**
+  /// **'No requests in approval and permit'**
   String get myAdsEmptyAwaitContract;
 
   /// No description provided for @myAdsEmptyPublishedHome.
@@ -935,7 +935,7 @@ abstract class AppLocalizations {
   /// No description provided for @marketerEmptyContracts.
   ///
   /// In en, this message translates to:
-  /// **'No contracts'**
+  /// **'No requests in approval and permit'**
   String get marketerEmptyContracts;
 
   /// No description provided for @marketerEmptyPermits.
@@ -2000,6 +2000,138 @@ abstract class AppLocalizations {
   /// **'Completed'**
   String get cartTabCompleted;
 
+  /// No description provided for @cartTabExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Excluded'**
+  String get cartTabExcluded;
+
+  /// No description provided for @cartFilterNewest.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest'**
+  String get cartFilterNewest;
+
+  /// No description provided for @cartFilterOldest.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest'**
+  String get cartFilterOldest;
+
+  /// No description provided for @cartFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get cartFilterAll;
+
+  /// No description provided for @cartFilterListings.
+  ///
+  /// In en, this message translates to:
+  /// **'Listings'**
+  String get cartFilterListings;
+
+  /// No description provided for @cartFilterRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get cartFilterRequests;
+
+  /// No description provided for @cartIncomingTapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} offer(s) — tap a row for details'**
+  String cartIncomingTapHint(int count);
+
+  /// No description provided for @cartDealActionsFrozen.
+  ///
+  /// In en, this message translates to:
+  /// **'Another offer is selected. Actions stay frozen until that deal completes or is cancelled.'**
+  String get cartDealActionsFrozen;
+
+  /// No description provided for @cartDealSelectToComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Select to complete'**
+  String get cartDealSelectToComplete;
+
+  /// No description provided for @cartDealComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete deal'**
+  String get cartDealComplete;
+
+  /// No description provided for @cartDealExclude.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude'**
+  String get cartDealExclude;
+
+  /// No description provided for @cartDealApplicant.
+  ///
+  /// In en, this message translates to:
+  /// **'Applicant'**
+  String get cartDealApplicant;
+
+  /// No description provided for @cartDealStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get cartDealStatus;
+
+  /// No description provided for @cartDealOfferAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer amount'**
+  String get cartDealOfferAmount;
+
+  /// No description provided for @cartDealMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get cartDealMessage;
+
+  /// No description provided for @cartPartnersYouSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Partner you selected'**
+  String get cartPartnersYouSelected;
+
+  /// No description provided for @cartAcceptedListingBuyers.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted listing buyers'**
+  String get cartAcceptedListingBuyers;
+
+  /// No description provided for @cartCompletedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No completed deals yet'**
+  String get cartCompletedEmpty;
+
+  /// No description provided for @cartExcludedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No excluded applicants'**
+  String get cartExcludedEmpty;
+
+  /// No description provided for @cartCompletedMyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'My completed requests'**
+  String get cartCompletedMyRequests;
+
+  /// No description provided for @cartCompletedMarketOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed market offers'**
+  String get cartCompletedMarketOffers;
+
+  /// No description provided for @cartCompletedDeals.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed deals'**
+  String get cartCompletedDeals;
+
   /// No description provided for @cartActiveCount.
   ///
   /// In en, this message translates to:
@@ -2095,6 +2227,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for a marketer'**
   String get listingPublishMarketingStatusChip;
+
+  /// No description provided for @listingPublishNewListingAction.
+  ///
+  /// In en, this message translates to:
+  /// **'New listing'**
+  String get listingPublishNewListingAction;
+
+  /// No description provided for @listingPublishDuplicateBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This listing was already submitted with the same details. Check My Page or change the data before publishing.'**
+  String get listingPublishDuplicateBlocked;
 
   /// No description provided for @supportLabel.
   ///

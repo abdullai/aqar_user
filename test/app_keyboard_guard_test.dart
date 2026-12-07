@@ -138,15 +138,30 @@ void main() {
     );
   });
 
-  test('covered field scrolls up into the visible lane', () {
+  test('covered field docks just above the keyboard', () {
+    const fieldTop = 520.0;
+    const fieldHeight = 48.0;
+    const visibleBottom = 400.0;
     final delta = AppKeyboardFieldLane.scrollDelta(
-      fieldTop: 520,
-      fieldHeight: 48,
+      fieldTop: fieldTop,
+      fieldHeight: fieldHeight,
       visibleTop: 24,
-      visibleBottom: 400,
+      visibleBottom: visibleBottom,
     );
     expect(delta, isNotNull);
-    expect(delta!, greaterThan(8));
+    expect(fieldTop + fieldHeight - delta!, closeTo(visibleBottom, 0.5));
+  });
+
+  test('top field stays put when the keyboard opens', () {
+    expect(
+      AppKeyboardFieldLane.scrollDelta(
+        fieldTop: 80,
+        fieldHeight: 48,
+        visibleTop: 24,
+        visibleBottom: 400,
+      ),
+      isNull,
+    );
   });
 
   test('tall field aligns to the top when it cannot fit in the lane', () {

@@ -17,9 +17,10 @@ double readWebVisualKeyboardInset() {
         (html.document.documentElement?.clientHeight ?? 0).toDouble();
     final layout = inner > client ? inner : client;
     if (layout <= 0) return 0;
-    final visual =
-        (vv.height ?? 0).toDouble() + (vv.offsetTop ?? 0).toDouble();
-    final inset = layout - visual;
+    final visualH = (vv.height ?? 0).toDouble();
+    // لا نضيف offsetTop: تمرير visualViewport في سناب شات/سفاري كان يُحسب
+    // ككيبورد ويُغلق الشيتات أو يُقلّص الحقول.
+    final inset = layout - visualH;
     if (inset < 48) return 0;
     return inset;
   } catch (_) {

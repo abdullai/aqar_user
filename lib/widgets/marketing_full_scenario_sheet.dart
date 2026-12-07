@@ -38,13 +38,13 @@ Future<void> showMarketingFullScenarioSheet(
       icon: Icons.how_to_reg_outlined,
       title: t('قرار المالك: قبول، رفض، أو اعتذار', 'Owner decision: accept, reject, or apology'),
       body: t(
-        'عند القبول ينتقل الطلب للتعاقد. عند الرفض قد يُحسب ضمن حدّ المسوّقين حسب السياسة. الاعتذار لا يُحسب كرفض في العدّاد — يصلك إشعاراً من الخادم.',
-        'On acceptance, the request moves to contracting. A decline may count toward policy limits. An apology does not count as a decline — the server sends a dedicated notification.',
+        'عند القبول ينتقل الطلب مباشرة إلى مرحلة التصريح والنشر. عند الرفض قد يُحسب ضمن حدّ المسوّقين حسب السياسة. الاعتذار لا يُحسب كرفض في العدّاد — يصلك إشعاراً من الخادم.',
+        'On acceptance, the request moves directly to permit issuance and publishing. A decline may count toward policy limits. An apology does not count as a decline — the server sends a dedicated notification.',
       ),
     ),
     _ScenarioStep(
       icon: Icons.description_outlined,
-      title: t('تم الموافقة — التعاقد والتصريح', 'Approved — contracting & permit'),
+      title: t('تمت الموافقة — التصريح والنشر', 'Approved — permit & publishing'),
       body: t(
         'من تبويب «تم الموافقة»: دردشة مع المالك، إصدار الإعلان عبر منصة الهيئة العامة للعقار خارج التطبيق، ثم ربط التصريح والنشر من داخل التطبيق.',
         'Under Approved: chat with the owner, issue the ad via the REGA public portal externally, then link the permit and publish inside the app.',
@@ -62,16 +62,16 @@ Future<void> showMarketingFullScenarioSheet(
       icon: Icons.campaign_outlined,
       title: t('النشر والظهور', 'Publishing'),
       body: t(
-        'بعد اكتمال التعاقد والتصريح يظهر الإعلان في تبويب المنشور/المحجوز حسب مرحلة الطلب.',
-        'After contract and permit steps complete, the listing appears under Published / reserved depending on stage.',
+        'بعد اكتمال التصريح والنشر يظهر الإعلان في تبويب المنشور/المحجوز حسب مرحلة الطلب.',
+        'After permit and publishing complete, the listing appears under Published / reserved depending on stage.',
       ),
     ),
     _ScenarioStep(
       icon: Icons.inbox_outlined,
       title: t('صندوق الإشعارات', 'Notification inbox'),
       body: t(
-        'كل خطوة مهمة تُرسل إشعاراً داخل التطبيق — افتح صندوق الإشعارات للانتقال السريع للطلب أو العقد.',
-        'Key steps generate in-app notifications — open the inbox to jump to the request or contract.',
+        'كل خطوة مهمة تُرسل إشعاراً داخل التطبيق — افتح صندوق الإشعارات للانتقال السريع للطلب.',
+        'Key steps generate in-app notifications — open the inbox to jump to the request.',
       ),
     ),
   ];
@@ -123,10 +123,10 @@ Future<void> showOwnerMarketingScenarioSheet(
     ),
     _ScenarioStep(
       icon: Icons.chat_outlined,
-      title: t('التعاقد والمحادثة', 'Contract & chat'),
+      title: t('الموافقة والمحادثة', 'Approval & chat'),
       body: t(
-        'بعد القبول: ينتقل الإعلان لتبويب «التعاقد» — دردشة مع المسوّق المختار ومتابعة إصدار التصريح والنشر.',
-        'After acceptance: the listing moves to Contracting — chat with the selected marketer and follow permit issuance and publishing.',
+        'بعد القبول: ينتقل الطلب إلى «الموافقة والتصريح» — تظهر أرقام الجوال وواتساب والدردشة للطرفين المختارين فقط حتى النشر أو انتهاء مهلة 72 ساعة.',
+        'After acceptance, the request moves to Approval & permit — phone, WhatsApp, and chat are available only to the selected parties until publication or the 72-hour deadline.',
       ),
     ),
     _ScenarioStep(

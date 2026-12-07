@@ -502,7 +502,7 @@ class _RequestCard extends StatelessWidget {
       case 'contract':
       case 'pending_owner':
       case 'signed':
-        return isAr ? 'بانتظار توقيع العقد' : 'Awaiting contract';
+        return isAr ? 'بانتظار التصريح والنشر' : 'Awaiting permit and publication';
       case 'published':
       case 'active':
       case 'approved':
@@ -2666,13 +2666,13 @@ class _RealEstateCard extends StatelessWidget {
   Widget _copyInlineIcon(BuildContext context, String value) {
     final cs = Theme.of(context).colorScheme;
     return IconButton(
-      tooltip: 'Copy',
+      tooltip: isAr ? 'نسخ' : 'Copy',
       visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
       padding: EdgeInsets.zero,
-      iconSize: 15,
+      iconSize: 18,
       onPressed: () => unawaited(_copyValue(context, value)),
-      icon: Icon(Icons.copy_rounded, size: 15, color: cs.primary),
+      icon: Icon(Icons.copy_rounded, size: 18, color: cs.primary),
     );
   }
 
@@ -3107,37 +3107,6 @@ class _RealEstateCard extends StatelessWidget {
               icon: Icons.photo_camera_outlined,
             ),
           ),
-        // قلب المفضلة — ظاهر وفعّال لكل الإعلانات غير المكتملة (بما فيها الضيف → حوار الدخول).
-        if (!_listingCompletedDealForFavorites(property))
-          PositionedDirectional(
-            top: 8,
-            start: 8,
-            child: Material(
-              elevation: 3,
-              color: Colors.black.withValues(alpha: 0.48),
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: IconButton(
-                tooltip: favorite
-                    ? (isAr ? 'إزالة من المفضلة' : 'Remove favorite')
-                    : (isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
-                ),
-                iconSize: 24,
-                onPressed: onToggleFav,
-                icon: Icon(
-                  favorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: favorite ? const Color(0xFFEF4444) : Colors.white,
-                  size: 20,
-                ),
-              ),
-            ),
-          ),
         if (property.isFeatured == true)
           PositionedDirectional(
             bottom: 8,
@@ -3188,37 +3157,77 @@ class _RealEstateCard extends StatelessWidget {
             ),
           ),
         ),
-        if (PropertyListingDisplay.propertyCardImagePaths(property).length > 1)
-          Positioned(
-            bottom: 8,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.photo_camera_outlined,
-                        size: 12, color: Colors.white),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${PropertyListingDisplay.propertyCardImagePaths(property).length}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
+        Positioned(
+          bottom: 7,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: Material(
+              elevation: 2,
+              color: Colors.black.withValues(alpha: 0.64),
+              borderRadius: BorderRadius.circular(999),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!_listingCompletedDealForFavorites(property))
+                    IconButton(
+                      tooltip: favorite
+                          ? (isAr ? 'إزالة من المفضلة' : 'Remove favorite')
+                          : (isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      constraints:
+                          const BoxConstraints.tightFor(width: 38, height: 34),
+                      onPressed: onToggleFav,
+                      icon: Icon(
+                        favorite
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color:
+                            favorite ? const Color(0xFFFF4B5C) : Colors.white,
+                        size: 19,
                       ),
                     ),
-                  ],
-                ),
+                  if (!_listingCompletedDealForFavorites(property))
+                    Container(
+                      width: 1,
+                      height: 16,
+                      color: Colors.white.withValues(alpha: 0.24),
+                    ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 9,
+                      end: 10,
+                      top: 7,
+                      bottom: 7,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.perm_media_outlined,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${PropertyListingDisplay.propertyCardImagePaths(property).length + ((property.videoUrl ?? '').trim().isEmpty ? 0 : 1) + (property.showsVirtualTourBadge ? 1 : 0)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 11,
+                            height: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ),
         if (showOwnerOverflow)
           PositionedDirectional(
             top: 8,
@@ -3524,7 +3533,7 @@ class _RealEstateCard extends StatelessWidget {
           if (copy.isNotEmpty)
             _copyInlineIcon(context, copy)
           else
-            const SizedBox(width: 28, height: 28),
+            const SizedBox(width: 32, height: 32),
         ],
       ),
     );

@@ -217,8 +217,8 @@ abstract final class ListingWorkflowCopy {
       case 'pending':
         return t(
           isAr,
-          'العرض قيد المراجعة.',
-          'This offer is under review.',
+          'العرض معلّق حتى انتهاء مهلة المسوّق المختار أو النشر.',
+          'This offer stays pending until the selected marketer’s deadline or publish.',
         );
       case 'owner_accepted':
         return t(
@@ -526,8 +526,8 @@ abstract final class ListingWorkflowCopy {
       case ListingWorkflowStage.contractSigned:
         return t(
           isAr,
-          'الطلب في مرحلة التعاقد — لا يمكن إتمام صفقة تسويق جديدة الآن.',
-          'The request is in the contracting stage — you cannot complete a new marketing deal now.',
+          'الطلب بعد موافقة المالك وفي مرحلة التصريح والنشر — لا يمكن إتمام صفقة تسويق جديدة الآن.',
+          'The request is approved and in the permit/publication stage — you cannot complete a new marketing deal now.',
         );
       case ListingWorkflowStage.permitPending:
         return t(

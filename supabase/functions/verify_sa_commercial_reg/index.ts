@@ -15,48 +15,6 @@ function json(body: unknown, status = 200) {
   });
 }
 
-/** بيانات تجريبية لمطابقة مثال المستخدم (السجل مشطوب — للتحقق من رفض «غير ساري»). */
-function mockKnown(regNo: string) {
-  if (regNo === "7001234567") {
-    return {
-      ok: true,
-      valid_for_active: true,
-      entity_name_ar: "مكتب عقاري تجريبي (سجل ساري)",
-      registry_status_ar: "نشط",
-      establishment_duration_ar: "",
-      commercial_reg_no: regNo,
-      ecommerce_url: "",
-      capital: 100000,
-      phone: "0500000000",
-      issue_date: "2020-01-15",
-      website: "",
-      activity_ar: "الوساطة العقارية",
-      activity_end_ok: true,
-      source: "mock_mc_active",
-    };
-  }
-  if (regNo === "5903028242") {
-    return {
-      ok: true,
-      valid_for_active: false,
-      entity_name_ar: "مؤسسة عيسى احمد يحي ابوحيه للمقاولات",
-      registry_status_ar: "مشطوب",
-      establishment_duration_ar: "",
-      commercial_reg_no: regNo,
-      ecommerce_url: "",
-      capital: 5000.0,
-      phone: "",
-      issue_date: "2014-04-01",
-      website: "",
-      activity_ar:
-        "تمديد الاسلاك الكهربائية - تركيب انظمة الاضاءة",
-      activity_end_ok: false,
-      source: "mock_mc",
-    };
-  }
-  return null;
-}
-
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -64,7 +22,7 @@ serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const raw = String(body?.unified_reg_no ?? body?.cr_no ?? "").replace(/\D/g, "");
 
-  if (raw.length < 10) {
+  if (raw.length !== 10) {
     return json({
       ok: false,
       error: "invalid_length",
@@ -73,41 +31,56 @@ serve(async (req) => {
   }
 
   const regNo = raw.slice(0, 10);
-  const known = mockKnown(regNo);
-  if (known) return json(known);
 
   try {
     const url =
       `https://mc.gov.sa/ar/eservices/Pages/Commercial-data.aspx?cr=${encodeURIComponent(regNo)}`;
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Accept-Language": "ar-SA,ar;q=0.9,en;q=0.8",
-      },
-    });
-    if (!res.ok) {
-      return json({
-        ok: false,
-        error: "mc_unreachable",
-        message: "Could not reach MC portal.",
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+          "Accept-Language": "ar-SA,ar;q=0.9,en;q=0.8",
+        },
       });
+      if (!res.ok) {
+        return json({
+          ok: false,
+          error: "mc_unreachable",
+          message: "Could not reach MC portal.",
+        });
+      }
+
+      const html = await res.text();
+      const issue = html.match(/(20\d{2}-\d{2}-\d{2})/);
+      const statusText = html.match(
+        /(?:الحالة|حالة السجل التجاري|حالة السجل|status)[\s\S]{0,160}?(غير نشط|غير ساري|مشطوب|منتهي|ملغى|موقوف|نشط|ساري|active|inactive|expired)/i,
+      )?.[1] ?? null;
+      const inactiveStatus = statusText != null &&
+        /مشطوب|منتهي|ملغى|موقوف|غير نشط|غير ساري|inactive|expired/i.test(statusText);
+      const verifiedStatus = statusText != null;
+      const registryFound = html.includes(regNo);
+      return json({
+        ok: issue != null && verifiedStatus && registryFound,
+        valid_for_active: issue != null && verifiedStatus && registryFound &&
+          !inactiveStatus,
+        entity_name_ar: null,
+        registry_status_ar: statusText,
+        commercial_reg_no: regNo,
+        issue_date: issue?.[1] ?? null,
+        activity_end_ok: false,
+        source: "mc_html_partial",
+        error: issue != null && (!verifiedStatus || !registryFound)
+          ? "verification_incomplete"
+          : null,
+      });
+    } finally {
+      clearTimeout(timer);
     }
-    const html = await res.text();
-    const issue = html.match(/(20\d{2}-\d{2}-\d{2})/);
-    return json({
-      ok: true,
-      valid_for_active: issue != null,
-      entity_name_ar: null,
-      registry_status_ar: null,
-      commercial_reg_no: regNo,
-      issue_date: issue?.[1] ?? null,
-      activity_end_ok: false,
-      source: "mc_html_partial",
-      message:
-        "Partial parse only. Use known CR 5903028242 for structured mock in dev.",
-    });
-  } catch (e) {
-    return json({ ok: false, error: String(e) }, 500);
+  } catch {
+    return json({ ok: false, error: "mc_unreachable" }, 500);
   }
 });

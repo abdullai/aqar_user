@@ -10,6 +10,7 @@ import '../core/gestures/app_keyboard_inset.dart';
 import '../navigation/chat_navigation.dart';
 import '../core/marketing/marketer_owner_chat_intro_ar.dart';
 import '../core/marketing/listing_request_marketing_price.dart';
+import '../core/marketing/marketing_workflow_ui_config.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_stage.dart';
 import '../core/workflow/listing_workflow_unified.dart';
@@ -564,6 +565,7 @@ class _MarketerRequestDetailsPageState
 
   /// المسوق المختار والعقد أُرسل للمالك (`pending_owner` / `contract_sent`).
   bool get _isSelectedMarketerAwaitingContract {
+    if (!MarketingWorkflowUiConfig.contractsSigningEnabled) return false;
     final uid = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
     if (uid.isEmpty || _request == null) return false;
     final sel = (_request!['selected_marketer_id'] ?? '').toString().trim();
@@ -573,6 +575,7 @@ class _MarketerRequestDetailsPageState
   }
 
   bool get _isSelectedMarketerContractReturned {
+    if (!MarketingWorkflowUiConfig.contractsSigningEnabled) return false;
     final uid = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
     if (uid.isEmpty || _request == null) return false;
     final sel = (_request!['selected_marketer_id'] ?? '').toString().trim();
@@ -591,6 +594,10 @@ class _MarketerRequestDetailsPageState
   }
 
   Future<void> _loadContractSnapshot() async {
+    if (!MarketingWorkflowUiConfig.contractsSigningEnabled) {
+      if (mounted) setState(() => _contractSnap = null);
+      return;
+    }
     final cid = (_request?['contract_id'] ?? '').toString().trim();
     if (cid.isEmpty) {
       if (mounted) setState(() => _contractSnap = null);

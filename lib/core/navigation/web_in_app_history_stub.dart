@@ -16,4 +16,7 @@ void webInAppHistoryHold() {}
 
 void webInAppHistoryRelease() {}
 
-void webInAppHistorySealAuth({String hash = '#/login'}) {}
+void webInAppHistorySealAuth({
+  String hash = '#/login',
+  bool clearQuery = false,
+}) {}

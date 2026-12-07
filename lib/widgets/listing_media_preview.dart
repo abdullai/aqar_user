@@ -43,22 +43,25 @@ class ListingMediaPreview extends StatelessWidget {
     final inAppTour = ListingMediaUrls.inAppTourFromPayload(row) ??
         _firstPhotographerTour(row['listing_guidance']);
     final title = (row['title'] ?? '').toString().trim();
+    final ownerKey = (mediaOwnerKey ??
+            row['id'] ??
+            row['preview_property_id'] ??
+            row['request_id'] ??
+            '')
+        .toString();
 
     return ListingMediaGallery(
+      key: ValueKey<String>('listing-media-$ownerKey'),
       imageUrls: images,
       videoUrl: videoUrl,
       tourUrl: tourUrl,
       isAr: isAr,
-      mediaOwnerKey: mediaOwnerKey ?? (row['id'] ?? '').toString(),
+      mediaOwnerKey: ownerKey,
       aspectRatio: aspectRatio,
       maxHeight: maxHeight,
       borderRadius: borderRadius,
-      preferVideoFirst: (row['listing_guidance'] is Map
-              ? (row['listing_guidance']['cover_primary'] ?? '')
-                  .toString()
-                  .toLowerCase()
-              : '') ==
-          'video',
+      preferVideoFirst: ListingMediaUrls.payloadPrefersVideoCover(row) ||
+          (images.isEmpty && videoUrl != null),
       onOpenVideo: videoUrl == null
           ? null
           : () => unawaited(

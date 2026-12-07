@@ -790,11 +790,16 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
             '')
         .toString()
         .trim();
-    final owner =
-        (row['owner_id'] ?? row['request_owner_id'] ?? '').toString().trim();
+    final owner = (row['owner_id'] ??
+            row['request_owner_id'] ??
+            row['preview_owner_id'] ??
+            '')
+        .toString()
+        .trim();
     final created = (row['created_by'] ??
             row['created_by_user_id'] ??
             row['publisher_id'] ??
+            row['preview_created_by'] ??
             '')
         .toString()
         .trim();
@@ -1388,6 +1393,29 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           r['_owner_has_repeat_pending_offer'] =
               (pendingPreviewByReq[rid] ?? const <Map<String, dynamic>>[])
                   .any((o) => o['is_repeat_offer'] == true);
+        }
+      }
+
+      final selectedMarketerIds = merged
+          .map((r) => (r['selected_marketer_id'] ?? '').toString().trim())
+          .where((id) => id.isNotEmpty && id != uid)
+          .toSet()
+          .toList();
+      if (selectedMarketerIds.isNotEmpty) {
+        final selectedProfiles =
+            await _fetchProfilesByUserIds(selectedMarketerIds);
+        for (final row in merged) {
+          final selectedId =
+              (row['selected_marketer_id'] ?? '').toString().trim();
+          final profile = selectedProfiles[selectedId];
+          if (selectedId.isEmpty || profile == null) continue;
+          final phone = _phoneFromProfile(profile);
+          final name = _displayNameFromProfile(profile);
+          if (phone.isNotEmpty) row['selected_marketer_phone'] = phone;
+          if (name.isNotEmpty) {
+            row['selected_marketer_name'] = name;
+            row['selected_marketer_full_name'] = name;
+          }
         }
       }
 
@@ -2089,6 +2117,8 @@ preview_property_id
       'preview_owner_phone': '',
       'preview_published_by_marketer_id':
           (row['published_by_marketer_id'] ?? '').toString(),
+      'preview_owner_id': (row['owner_id'] ?? '').toString(),
+      'preview_created_by': (row['created_by'] ?? '').toString(),
       'preview_bedrooms': row['bedrooms'],
       'preview_bathrooms': row['bathrooms'],
       'preview_parking_spots': row['parking_spots'],
@@ -2376,6 +2406,7 @@ preview_property_id
         req['request_owner_id'],
         row['owner_id'],
         row['request_owner_id'],
+        preview['preview_owner_id'],
       ),
     };
     ListingMediaHydration.stampRow(merged);
@@ -2679,12 +2710,35 @@ preview_property_id
               <Map<String, dynamic>>[];
         }(),
         loadPermitsSafe(),
+        () async {
+          try {
+            return (await _net<List<Map<String, dynamic>>>(() async {
+                  final data = await _sb
+                      .from('listing_requests')
+                      .select(SupabaseSchemaSelects.listingRequestsLookup)
+                      .eq('workflow_stage', 'waiting_marketers')
+                      .neq('owner_id', uid)
+                      .order('created_at', ascending: false)
+                      .limit(200);
+                  return (data as List)
+                      .map((e) => Map<String, dynamic>.from(e as Map))
+                      .toList();
+                }, tag: 'MK_OPEN_MARKET_REQS')) ??
+                <Map<String, dynamic>>[];
+          } catch (e) {
+            if (kDebugMode) {
+              print('[DBG][MK_OPEN_MARKET_REQS] ERR $e');
+            }
+            return const <Map<String, dynamic>>[];
+          }
+        }(),
       ]);
 
       final invitesRaw = mkParallel[0];
       final offersRaw = mkParallel[1];
       final contractsRaw = mkParallel[2];
       final permitsRaw = mkParallel[3];
+      final openMarketRequestsRaw = mkParallel[4];
 
       if (kDebugMode) {
         print('[DBG][MK_INVITES] ${invitesRaw.length}');
@@ -2949,64 +3003,6 @@ preview_property_id
         return !offeredPairs.contains('$reqId#$roundNo');
       }).toList();
 
-      // ويب: ارسم دعوات/عروض فوراً قبل جلب سوق waiting_marketers (غالباً الأبطأ).
-      if (kIsWeb && _isCurrentDashboardAccount(requestUid, accountEpoch)) {
-        final offersEarly = enrichedOffers
-            .where((o) => !_marketerOfferExcludedFromOffersList(o, reqMap, uid))
-            .toList();
-        final invitesEarly = invitesVisible
-            .where((r) => _isMarketerOpenMarketEligibleRow(r, uid: uid))
-            .map((r) {
-          final copy = Map<String, dynamic>.from(r);
-          _stripOwnerPhoneUnlessMarketReveal(copy);
-          return copy;
-        }).toList();
-        _ss(() {
-          _mkInvites = invitesEarly;
-          _mkOffers = offersEarly;
-          _loadingMarketing = false;
-        });
-        try {
-          MarketingBucketsCache.instance.saveMarketer(
-            uid: uid,
-            invites: invitesEarly,
-            offers: offersEarly,
-            contracts: List<Map<String, dynamic>>.from(_mkContracts),
-            permits: List<Map<String, dynamic>>.from(_mkPermits),
-            published: List<Map<String, dynamic>>.from(_mkPublished),
-          );
-        } catch (_) {}
-        // أعد التنفس للواجهة قبل إكمال الإثراء الثقيل.
-        await Future<void>.delayed(Duration.zero);
-        if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
-      }
-
-      // سوق مفتوح: طلبات waiting_marketers لغير صاحب الطلب (مسوّق/مكتب/مؤسسة/شركة).
-      // يعتمد على RLS الموسّع (دعوة/عرض أو سوق مفتوح) — يعمل على الويب والجوال.
-      List<Map<String, dynamic>> openMarketRequestsRaw =
-          const <Map<String, dynamic>>[];
-      try {
-        openMarketRequestsRaw =
-            (await _net<List<Map<String, dynamic>>>(() async {
-                  final data = await _sb
-                      .from('listing_requests')
-                      .select(SupabaseSchemaSelects.listingRequestsLookup)
-                      .eq('workflow_stage', 'waiting_marketers')
-                      .neq('owner_id', uid)
-                      .order('created_at', ascending: false)
-                      .limit(200);
-                  return (data as List)
-                      .map((e) => Map<String, dynamic>.from(e as Map))
-                      .toList();
-                }, tag: 'MK_OPEN_MARKET_REQS')) ??
-                <Map<String, dynamic>>[];
-      } catch (e) {
-        if (kDebugMode) {
-          print('[DBG][MK_OPEN_MARKET_REQS] ERR $e');
-        }
-        openMarketRequestsRaw = const <Map<String, dynamic>>[];
-      }
-
       // الدعوات المعروضة في الجولة الحالية فقط — حتى لا تَحجب دعوة جولة قديمة
       // ظهور الطلب في «السوق العقاري» بعد رفع marketing_round.
       final existingInviteReqIds = <String>{};
@@ -3217,6 +3213,8 @@ preview_property_id
 
       for (final r in enrichedPermits) {
         _applyPayloadFallbacksToOwnerRequestRow(r);
+        r['_hubKind'] = 'permit';
+        r['_ui_type'] = 'permit';
       }
       final contractPdfByRequestId = <String, String>{};
       for (final c in contractsRaw) {
@@ -3272,6 +3270,8 @@ preview_property_id
           .where((r) => _isMarketerOpenMarketEligibleRow(r, uid: uid))
           .map((r) {
         final copy = Map<String, dynamic>.from(r);
+        copy['_hubKind'] = 'invite';
+        copy['_ui_type'] = 'invite';
         _stripOwnerPhoneUnlessMarketReveal(copy);
         return copy;
       }).toList();

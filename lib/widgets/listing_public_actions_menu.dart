@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/gestures/app_keyboard_popups.dart';
 import '../l10n/app_localizations.dart';
 import '../models/property.dart';
 import '../services/user_listing_preferences_service.dart';
@@ -215,10 +216,8 @@ class _ListingPublicActionsMenuButtonState
     final size = MediaQuery.sizeOf(context);
     final String? choice;
     if (size.width < 480) {
-      choice = await showModalBottomSheet<String>(
+      choice = await showAppModalBottomSheet<String>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
         showDragHandle: true,
         builder: (sheetContext) => ConstrainedBox(
           constraints: BoxConstraints(maxHeight: size.height * 0.72),

@@ -26,6 +26,7 @@ class DashboardOnboardingStepData {
     this.tabIndex,
     this.arrow = DashboardCoachArrow.down,
     this.targetKey,
+    this.compactTarget = false,
 
     /// موضع أفقي تقريبي للسهم (0=بداية، 1=نهاية) فوق شريط التنقل السفلي.
     this.navFraction,
@@ -36,6 +37,7 @@ class DashboardOnboardingStepData {
   final int? tabIndex;
   final DashboardCoachArrow arrow;
   final GlobalKey? targetKey;
+  final bool compactTarget;
 
   /// لخطوات الشريط السفلي: 0…1 من يسار الشاشة إلى يمينها (LTR).
   final double? navFraction;
@@ -113,12 +115,21 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
           overlayObject.attached) {
         final targetOrigin = targetObject.localToGlobal(Offset.zero);
         final overlayOrigin = overlayObject.localToGlobal(Offset.zero);
-        final nextRect = Rect.fromLTWH(
+        var nextRect = Rect.fromLTWH(
           targetOrigin.dx - overlayOrigin.dx,
           targetOrigin.dy - overlayOrigin.dy,
           targetObject.size.width,
           targetObject.size.height,
         );
+        if (widget.steps[page].compactTarget) {
+          final width = math.min(64.0, nextRect.width);
+          final height = math.min(68.0, nextRect.height);
+          nextRect = Rect.fromCenter(
+            center: nextRect.center,
+            width: width,
+            height: height,
+          );
+        }
         if (_targetRect != nextRect) {
           setState(() => _targetRect = nextRect);
         }
@@ -202,9 +213,12 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
           builder: (context, constraints) {
             final step = widget.steps[_pageIndex];
             final n = widget.steps.length;
-            final maxCardW =
-                math.min(360.0, math.max(220.0, constraints.maxWidth - 24));
-            final maxCardH = math.min(320.0, constraints.maxHeight - 24);
+            final maxCardW = math
+                .min(344.0, math.max(1.0, constraints.maxWidth - 24))
+                .toDouble();
+            final maxCardH = math
+                .min(292.0, math.max(1.0, constraints.maxHeight - 24))
+                .toDouble();
             final targetRect = _targetRect;
             final placeBelow = targetRect == null ||
                 constraints.maxHeight - targetRect.bottom >= targetRect.top;
@@ -482,7 +496,11 @@ class _CoachBubble extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 TextButton(
                   onPressed: onSkip,
@@ -492,7 +510,6 @@ class _CoachBubble extends StatelessWidget {
                   ),
                   child: Text(skipLabel),
                 ),
-                const Spacer(),
                 if (onBack != null)
                   TextButton(
                     onPressed: onBack,
@@ -501,7 +518,6 @@ class _CoachBubble extends StatelessWidget {
                     ),
                     child: Text(previousLabel),
                   ),
-                const SizedBox(width: 4),
                 FilledButton(
                   onPressed: onNext,
                   style: FilledButton.styleFrom(

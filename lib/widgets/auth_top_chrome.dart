@@ -8,6 +8,7 @@ import '../core/gestures/app_keyboard_popups.dart';
 import '../core/haptics/app_haptics.dart';
 import '../core/session/user_appearance_session.dart';
 import 'app_page_close_button.dart';
+import 'auth_support_dialog.dart';
 
 /// سطح الدخول الحالي: كلمة مرور أو قفل حيوي/رمز الجهاز.
 enum AuthLoginSurface {
@@ -15,7 +16,7 @@ enum AuthLoginSurface {
   biometric,
 }
 
-/// شريط علوي موحّد: لغة + مظهر + طريقة الدخول — ثلاثة أقسام متساوية دون التفاف.
+/// شريط علوي موحّد: لغة + مظهر + طريقة دخول + دعم — دون التفاف.
 class AuthTopChrome extends StatelessWidget {
   const AuthTopChrome({
     super.key,
@@ -74,14 +75,19 @@ class AuthTopChrome extends StatelessWidget {
                 : (short
                     ? (_isAr ? 'طريقة' : 'Method')
                     : (_isAr ? 'طريقة الدخول' : 'Sign-in'));
+            final supportLabel = iconOnly
+                ? ''
+                : (short
+                    ? (_isAr ? 'الدعم' : 'Help')
+                    : (_isAr ? 'الدعم الفني' : 'Support'));
 
             return Semantics(
               container: true,
               label: appearanceOnly
                   ? (_isAr ? 'خيارات اللغة والمظهر' : 'Language and appearance')
                   : (_isAr
-                      ? 'خيارات اللغة والمظهر وطريقة الدخول'
-                      : 'Language, appearance, and sign-in method'),
+                      ? 'خيارات اللغة والمظهر وطريقة الدخول والدعم'
+                      : 'Language, appearance, sign-in method, and support'),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: _fill,
@@ -151,6 +157,24 @@ class AuthTopChrome extends StatelessWidget {
                           ),
                         ),
                       ],
+                      _vDivider(),
+                      Expanded(
+                        child: _segment(
+                          tooltip: _isAr ? 'الدعم الفني' : 'Technical support',
+                          icon: Icons.support_agent_rounded,
+                          label: supportLabel,
+                          iconSize: iconSize,
+                          fontSize: fontSize,
+                          iconOnly: iconOnly,
+                          emphasize: true,
+                          onTap: busy
+                              ? null
+                              : () => AuthSupportDialog.show(
+                                    context,
+                                    isAr: _isAr,
+                                  ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

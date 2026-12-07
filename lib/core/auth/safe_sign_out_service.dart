@@ -24,11 +24,64 @@ import '../platform/web_browser_lifecycle.dart';
 import '../navigation/root_overlay_guard.dart';
 import '../navigation/web_in_app_nav.dart';
 import '../../services/user_session_coordination_service.dart';
+import '../../services/fast_login_service.dart';
 
 /// خروج موحّد من الحساب — على الويب يُنقَل إلى `/login` فوراً ثم يُكمَل signOut في الخلفية
 /// لتجنّب تجمّد تبويب Chrome عند `await auth.signOut()` بدون مهلة.
 abstract final class SafeSignOutService {
   static bool _inFlight = false;
+
+  /// يقفل واجهة الجلسة محلياً مع إبقاء اعتماد الخادم صالحاً للدخول السريع.
+  static void lockAndNavigateToFastLogin(
+    BuildContext context, {
+    String? uidForCleanup,
+    bool useRootNavigator = true,
+  }) {
+    if (_inFlight || !context.mounted) return;
+    _inFlight = true;
+    WebInAppNav.beginAuthSeal();
+
+    final sb = Supabase.instance.client;
+    final uid = (uidForCleanup?.trim().isNotEmpty ?? false)
+        ? uidForCleanup!.trim()
+        : sb.auth.currentUser?.id;
+
+    InactivityAuthLanding.begin(route: '/fastLogin');
+    FastLoginService.clearRuntimeUnlock();
+    InAppNotificationHub.setSessionUsername(null);
+    InAppNotificationHub.setSessionUserId(null);
+    InAppNotificationHub.clearQueueAndToast();
+    SubscriptionService.teardownRealtimeChannel();
+    SubscriptionService.invalidateSubscriptionCache();
+    MarketingBucketsCache.instance.clearAll();
+    InvoiceService.forgetPayerCache();
+    unawaited(PaymentSecurity.purgeLocalPaymentCache(uid: uid));
+    try {
+      MarketingWorkflowHub.hubHighlightRequestId.value = null;
+    } catch (_) {}
+    unawaited(
+      PresenceHeartbeatService.markOffline(sb).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      ),
+    );
+
+    try {
+      unawaited(FastLoginService.primeResumeMemoryFromPrefs());
+      if (kIsWeb) suppressWebBeforeUnloadBriefly();
+      RootOverlayGuard.dismissAll(UserSessionCoordinationService.navigatorKey);
+      final nav = Navigator.of(context, rootNavigator: useRootNavigator);
+      nav.pushNamedAndRemoveUntil('/fastLogin', (route) => false);
+      if (kIsWeb) {
+        try {
+          WebAuthExitHistory.replaceLoginUrl();
+        } catch (_) {}
+      }
+    } finally {
+      WebInAppNav.endAuthSeal();
+      _inFlight = false;
+    }
+  }
 
   static Future<void> signOutAndNavigateToLogin(
     BuildContext context, {
@@ -101,8 +154,8 @@ abstract final class SafeSignOutService {
 
       try {
         await session?.applyLocalLogoutAfterSupabaseSignOut().timeout(
-          const Duration(seconds: 3),
-        );
+              const Duration(seconds: 3),
+            );
       } catch (_) {}
     }
 
@@ -133,6 +186,7 @@ abstract final class SafeSignOutService {
     }
 
     try {
+      await FastLoginService.primeResumeMemoryFromPrefs();
       if (kIsWeb) {
         navigate();
         await Future<void>.delayed(const Duration(milliseconds: 16));

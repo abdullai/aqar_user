@@ -21,6 +21,8 @@ import '../core/workflow/listing_workflow_ui_context.dart';
 import '../core/workflow/listing_workflow_stage.dart';
 import '../routes.dart';
 import '../core/navigation/post_auth_navigation.dart';
+import 'submit_permits_page.dart';
+import 'owner_offers_page.dart';
 import '../models/property.dart';
 import '../services/marketing_flow_service.dart';
 import '../services/contract_pdf_service.dart';
@@ -866,6 +868,20 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     }
   }
 
+  Future<void> _openSubmitPermitsLocal() async {
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => SubmitPermitsPage(
+          requestId: widget.requestId,
+          lang: widget.lang,
+        ),
+      ),
+    );
+    if (mounted) unawaited(_load());
+  }
+
   bool _contractRowFullySigned(Map<String, dynamic> c) {
     final o = c['owner_signed_at'];
     final m = c['marketer_signed_at'];
@@ -1283,7 +1299,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                 if (st != 'signed' && (isOwner || isMarketer))
                   OutlinedButton.icon(
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).push<void>(
+                      Navigator.of(context).push<void>(
                         MaterialPageRoute<void>(
                           fullscreenDialog: true,
                           builder: (_) => ListingContractChatPage(
@@ -2061,16 +2077,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
               if (wf == ListingWorkflowStage.contractSigned && isMarketer) {
                 return FilledButton.icon(
                   onPressed: () {
-                    Navigator.of(context, rootNavigator: true)
-                        .pushNamed(
-                      AppRoutes.submitPermits,
-                      arguments: {
-                        'requestId': widget.requestId,
-                        'lang': widget.lang,
-                      },
-                    ).then((_) {
-                      if (mounted) _load();
-                    });
+                    unawaited(_openSubmitPermitsLocal());
                   },
                   // `Icons.edit_document_outlined` غير متوفر في Flutter الحالي،
                   // لذلك نستخدم أيقونة بديلة موجودة.
@@ -2209,13 +2216,17 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
           if (wfCtx.showOwnerOffersEntry && !_ownerPastContractSign(row))
             FilledButton.icon(
               onPressed: () {
-                Navigator.of(context, rootNavigator: true).pushNamed(
-                  AppRoutes.ownerOffers,
-                  arguments: {
-                    'requestId': widget.requestId,
-                    'lang': widget.lang,
-                  },
-                ).then((_) {
+                Navigator.of(context)
+                    .push<void>(
+                  MaterialPageRoute<void>(
+                    fullscreenDialog: true,
+                    builder: (_) => OwnerOffersPage(
+                      requestId: widget.requestId,
+                      lang: widget.lang,
+                    ),
+                  ),
+                )
+                    .then((_) {
                   if (mounted) _load();
                 });
               },

@@ -370,7 +370,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myAdsOwnerTabWaitingMediator => '🤝 Awaiting marketers';
 
   @override
-  String get myAdsOwnerTabAwaitContract => '📝 Contracting';
+  String get myAdsOwnerTabAwaitContract => '✅ Approval & permit';
 
   @override
   String get myAdsOwnerTabPublishedHome => '🏡 Published';
@@ -379,7 +379,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myAdsEmptyWaitingMediator => 'No listings awaiting marketers';
 
   @override
-  String get myAdsEmptyAwaitContract => 'No listings in contracting';
+  String get myAdsEmptyAwaitContract => 'No requests in approval and permit';
 
   @override
   String get myAdsEmptyPublishedHome => 'No published listings';
@@ -457,7 +457,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketerEmptyOffers => 'No offers';
 
   @override
-  String get marketerEmptyContracts => 'No contracts';
+  String get marketerEmptyContracts => 'No requests in approval and permit';
 
   @override
   String get marketerEmptyPermits => 'No permits';
@@ -1043,6 +1043,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cartTabCompleted => 'Completed';
 
   @override
+  String get cartTabExcluded => 'Excluded';
+
+  @override
+  String get cartFilterNewest => 'Newest';
+
+  @override
+  String get cartFilterOldest => 'Oldest';
+
+  @override
+  String get cartFilterAll => 'All';
+
+  @override
+  String get cartFilterListings => 'Listings';
+
+  @override
+  String get cartFilterRequests => 'Requests';
+
+  @override
+  String cartIncomingTapHint(int count) {
+    return '$count offer(s) — tap a row for details';
+  }
+
+  @override
+  String get cartDealActionsFrozen =>
+      'Another offer is selected. Actions stay frozen until that deal completes or is cancelled.';
+
+  @override
+  String get cartDealSelectToComplete => 'Select to complete';
+
+  @override
+  String get cartDealComplete => 'Complete deal';
+
+  @override
+  String get cartDealExclude => 'Exclude';
+
+  @override
+  String get cartDealApplicant => 'Applicant';
+
+  @override
+  String get cartDealStatus => 'Status';
+
+  @override
+  String get cartDealOfferAmount => 'Offer amount';
+
+  @override
+  String get cartDealMessage => 'Message';
+
+  @override
+  String get cartPartnersYouSelected => 'Partner you selected';
+
+  @override
+  String get cartAcceptedListingBuyers => 'Accepted listing buyers';
+
+  @override
+  String get cartCompletedEmpty => 'No completed deals yet';
+
+  @override
+  String get cartExcludedEmpty => 'No excluded applicants';
+
+  @override
+  String get cartCompletedMyRequests => 'My completed requests';
+
+  @override
+  String get cartCompletedMarketOffers => 'Completed market offers';
+
+  @override
+  String get cartCompletedDeals => 'Completed deals';
+
+  @override
   String cartActiveCount(int used, int max) {
     return '$used/$max';
   }
@@ -1094,6 +1163,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listingPublishMarketingStatusChip => 'Waiting for a marketer';
+
+  @override
+  String get listingPublishNewListingAction => 'New listing';
+
+  @override
+  String get listingPublishDuplicateBlocked =>
+      'This listing was already submitted with the same details. Check My Page or change the data before publishing.';
 
   @override
   String get supportLabel => 'Support';

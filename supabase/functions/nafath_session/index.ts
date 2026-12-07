@@ -244,7 +244,8 @@ async function startNafath(
       message_en: "Could not determine the device IP for the Nafath request.",
     }, 400);
   }
-  if (flow !== "login" || !["ar", "en"].includes(locale)) {
+  if (!["login", "register", "verify"].includes(flow) ||
+    !["ar", "en"].includes(locale)) {
     return json({ mode: "error", error: "invalid_request" }, 400);
   }
 
@@ -332,6 +333,19 @@ async function issueLoginSession(
   requestId: string,
 ) {
   const nationalId = clean(row.national_id);
+  const flow = clean(row.flow || "login").toLowerCase();
+  if (flow === "register" || flow === "verify") {
+    return json({
+      mode: "redirect",
+      status: "COMPLETED",
+      request_id: requestId,
+      user_data: {
+        national_id: nationalId,
+      },
+      message_ar: "اكتمل التحقق من الهوية عبر نفاذ.",
+      message_en: "Identity verification with Nafath completed.",
+    });
+  }
   const profilesQuery = new URLSearchParams({
     select: "user_id",
     national_id: `eq.${nationalId}`,
@@ -441,7 +455,7 @@ async function pollNafath(
   }
 
   const query = new URLSearchParams({
-    select: "id,trans_id,national_id,random,status,created_at,client_ip,auth_user_id",
+    select: "id,trans_id,national_id,flow,random,status,created_at,client_ip,auth_user_id",
     id: `eq.${requestId}`,
     limit: "1",
   });

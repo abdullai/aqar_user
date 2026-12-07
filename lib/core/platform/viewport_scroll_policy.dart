@@ -17,7 +17,11 @@ class ViewportScrollPolicy {
     return ua.contains('android') ||
         ua.contains('iphone') ||
         ua.contains('ipad') ||
-        ua.contains('mobile');
+        ua.contains('mobile') ||
+        ua.contains('snapchat') ||
+        ua.contains('instagram') ||
+        ua.contains('fbav') ||
+        ua.contains('webview');
   }
 
   /// ماوس/مؤشر دقيق متصل حالياً (Windows، متصفح مكتبي، لوحة لمس خارجية).

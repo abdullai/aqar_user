@@ -111,14 +111,14 @@ abstract final class AppKeyboardInset {
 
   /// Extra room for mobile browser keyboard accessory controls (Next/Previous).
   static EdgeInsets inputScrollPadding(BuildContext context) {
-    final base = aqarKeyboardScrollBottom(context);
-    return EdgeInsets.only(left: 8, top: 10, right: 8, bottom: base);
+    // صغير عمداً: التمرير فوق الكيبورد تتولاه [AppSoftKeyboardEnsureVisible]
+    // حتى لا يدفع Flutter الحقل لأعلى الشاشة ويُخفي الحقول السابقة.
+    return const EdgeInsets.fromLTRB(8, 12, 8, 28);
   }
 
   static double aqarKeyboardScrollBottom(BuildContext context) {
-    final kb = bottomOf(context);
-    if (kb < 8) return 24;
-    return math.max(120.0, kb + 56.0);
+    if (bottomOf(context) < 8) return 24;
+    return 28;
   }
 
   /// الحقل المركّز داخل حوار/ورقة — نعيد viewInsets حتى ترفع Flutter الحوارات الخام.
@@ -185,6 +185,7 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
   double _lastInset = -1;
   bool _lastOverlay = false;
   bool _frameScheduled = false;
+  double _lockedH = 0;
 
   @override
   void initState() {
@@ -228,33 +229,30 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
     final inset = AppKeyboardInset.rawInsetOf(context);
     var height = mq.size.height;
     final view = View.maybeOf(context);
+    var windowH = height;
     if (view != null && view.devicePixelRatio > 0) {
-      final windowH = view.physicalSize.height / view.devicePixelRatio;
-      if (windowH > height + 24) height = windowH;
+      windowH = view.physicalSize.height / view.devicePixelRatio;
+      if (windowH > height + 8) height = windowH;
     }
-    final restoreInsets = inset > 8 && AppKeyboardInset.editingInOverlay();
-    final viewportHeight = restoreInsets || inset <= 8
-        ? height
-        : AppKeyboardInset.visibleHeightOf(context)
-            .clamp(0.0, height)
-            .toDouble();
-    final bottomReserve =
-        (height - viewportHeight).clamp(0.0, height).toDouble();
+    // الكيبورد طبقة فوق الصفحة: لا نُقلّص ارتفاع التخطيط حتى لا تهتز الحقول
+    // ولا تُغلق الحوارات عند فتح اللوحة (سناب شات / سفاري / كروم الجوال).
+    if (kIsWeb) {
+      if (_lockedH <= 0 || height > _lockedH + 1) {
+        _lockedH = height;
+      }
+      if (windowH > _lockedH) _lockedH = windowH;
+      height = _lockedH;
+    }
+
     return AppKeyboardScope(
       inset: inset,
       child: MediaQuery(
         data: mq.copyWith(
-          size: Size(mq.size.width, viewportHeight),
-          viewInsets:
-              restoreInsets ? EdgeInsets.only(bottom: inset) : EdgeInsets.zero,
+          size: Size(mq.size.width, height),
+          viewInsets: EdgeInsets.zero,
           padding: mq.viewPadding,
         ),
-        child: bottomReserve > 0
-            ? Padding(
-                padding: EdgeInsets.only(bottom: bottomReserve),
-                child: widget.child,
-              )
-            : widget.child,
+        child: widget.child,
       ),
     );
   }

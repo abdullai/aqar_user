@@ -281,8 +281,11 @@ class _UserDashboardState extends State<UserDashboard>
   /// عنوان مختصر لصفحة الجسم الداخلي (إعدادات، اشتراكات، …) عند فتحها فوق جذر اللوحة.
   String? _nestedShellTitle;
 
-  /// إخفاء الشريط السفلي أثناء التمرير للأسفل (يُعاد عند التوقف أو التمرير للأعلى).
+  /// إظهار شريط اللوحة العلوي والسفلي أثناء التصفح باللمس.
   bool _bottomNavSlideVisible = true;
+  bool _dashboardTouchScrollActive = false;
+  Timer? _dashboardChromeRevealTimer;
+  DateTime? _lastChromeToggleAt;
 
   /// للضيف: عرض رقم الإصدار في شريط الرئيسية.
   String _packageVersionLine = '';
@@ -713,6 +716,8 @@ class _UserDashboardState extends State<UserDashboard>
     setState(fn);
   }
 
+  DateTime? _suppressFeedReloadUntil;
+
   Future<T?> _keepCurrentTab<T>(Future<T?> Function() action) async {
     final origin = _tabIndex;
     _overlayNavDepth++;
@@ -720,6 +725,8 @@ class _UserDashboardState extends State<UserDashboard>
       return await action();
     } finally {
       _overlayNavDepth--;
+      _suppressFeedReloadUntil =
+          DateTime.now().add(const Duration(seconds: 2));
       if (mounted) {
         if (_userChoseDashboardTab) {
           if (_overlayNavDepth <= 0) {
@@ -1105,6 +1112,8 @@ class _UserDashboardState extends State<UserDashboard>
       _chatPropertyId = propertyId;
       _chatReservationId = reservationId;
       _chatTitle = title;
+      _dashboardChromeRevealTimer?.cancel();
+      _dashboardTouchScrollActive = false;
       _bottomNavSlideVisible = true;
     });
     unawaited(
@@ -1128,7 +1137,7 @@ class _UserDashboardState extends State<UserDashboard>
       unawaited(_showGuestAuthRequiredFromSheet());
       return;
     }
-    showDialog(
+    showAppDialog(
       context: context,
       barrierDismissible: true,
       builder: (BuildContext context) {
@@ -1704,6 +1713,7 @@ class _UserDashboardState extends State<UserDashboard>
   String _dealsSortFilter = 'newest';
   String _dealsExclusionRoleFilter = 'all';
   String _dealsOngoingStatusFilter = 'all';
+  String? _dealActionBusyId;
   bool _dealCompletionPromptOpen = false;
   bool _dealCompletionPromptConsumedThisVisit = false;
   DateTime? _lastAppHiddenAt;
@@ -1776,32 +1786,43 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _setSortBy(String v) {
     if (!mounted) return;
-    if (_sortBy == 'latest') return;
+    final next = (v.trim().isEmpty) ? 'latest' : v.trim();
+    if (_sortBy == next) return;
     _markDashboardFeedDirty();
-    setState(() => _sortBy = 'latest');
+    setState(() => _sortBy = next);
   }
 
   void _setTypeFilter(PropertyType? value) {
     if (!mounted) return;
+    final next = _typeFilter == value ? null : value;
+    if (_myPageFilterScope) {
+      if (_myPageAdvancedFilters.type == next) return;
+      setState(() => _myPageAdvancedFilters.type = next);
+      return;
+    }
+    if (_typeFilter == next) return;
     _markDashboardFeedDirty();
-    setState(() {
-      _typeFilter = value;
-    });
+    setState(() => _typeFilter = next);
   }
 
   void _setPurposeFilter(String? value) {
     if (!mounted) return;
+    final next = _purposeFilter == value ? null : value;
+    if (_myPageFilterScope) {
+      if (_myPageAdvancedFilters.purpose == next) return;
+      setState(() => _myPageAdvancedFilters.purpose = next);
+      return;
+    }
+    if (_purposeFilter == next) return;
     _markDashboardFeedDirty();
-    setState(() => _purposeFilter = value);
+    setState(() => _purposeFilter = next);
   }
 
   void _setHomeFeedKind(HomeFeedKind value) {
     if (!mounted) return;
-    // ضغطة ثانية على نفس التبويب تُنهي الفلترة وتعود للكل.
+    // ضغطة ثانية على نفس التبويب تُنهي الفلترة وتعود للكل — بدون إعادة فلترة الشبكة.
     final next = _homeFeedKind == value ? HomeFeedKind.all : value;
     if (next == _homeFeedKind) return;
-    // ويب: يجب إبطال كاش الرئيسية — وإلا تبقى البطاقات القديمة (ضيف ومستخدم).
-    _markDashboardFeedDirty();
     setState(() => _homeFeedKind = next);
   }
 
@@ -2177,49 +2198,6 @@ class _UserDashboardState extends State<UserDashboard>
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
-                                    if (myPageScope) ...[
-                                      actionChip(
-                                        selected:
-                                            sheet.photoFilter == 'all',
-                                        label: _isArabic
-                                            ? 'كل حالات التصوير'
-                                            : 'All photo statuses',
-                                        icon: Icons.photo_camera_back_outlined,
-                                        onTap: () {
-                                          setModalState(() =>
-                                              sheet.photoFilter = 'all');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                      actionChip(
-                                        selected:
-                                            sheet.photoFilter == 'required',
-                                        label: _isArabic
-                                            ? 'بحاجة تصوير'
-                                            : 'Needs photography',
-                                        icon: Icons.camera_alt_outlined,
-                                        onTap: () {
-                                          setModalState(() => sheet
-                                                  .photoFilter =
-                                              'required');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                      actionChip(
-                                        selected: sheet.photoFilter ==
-                                            'not_required',
-                                        label: _isArabic
-                                            ? 'بلا تصوير'
-                                            : 'No photography',
-                                        icon: Icons.no_photography_outlined,
-                                        onTap: () {
-                                          setModalState(() => sheet
-                                                  .photoFilter =
-                                              'not_required');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                    ],
                                     actionChip(
                                       selected: _paidPriorityOnlyFilter,
                                       label: _isArabic
@@ -2245,6 +2223,103 @@ class _UserDashboardState extends State<UserDashboard>
                                           _scheduleAdvSearchDraftSave(sheet);
                                         },
                                       ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+                              if (myPageScope) ...[
+                                Text(
+                                  _isArabic
+                                      ? 'محتوى صفحتي'
+                                      : 'My Page content',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    actionChip(
+                                      selected:
+                                          sheet.homeKind == HomeFeedKind.all,
+                                      label: _isArabic ? 'الكل' : 'All',
+                                      icon: Icons.grid_view_rounded,
+                                      onTap: () {
+                                        setModalState(() =>
+                                            sheet.homeKind = HomeFeedKind.all);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.homeKind ==
+                                          HomeFeedKind.listings,
+                                      label: _isArabic ? 'إعلانات' : 'Listings',
+                                      icon: Icons.home_work_outlined,
+                                      onTap: () {
+                                        setModalState(() => sheet.homeKind =
+                                            HomeFeedKind.listings);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.homeKind ==
+                                          HomeFeedKind.requests,
+                                      label: _isArabic
+                                          ? 'طلبات التسويق'
+                                          : 'Marketing requests',
+                                      icon: Icons.request_quote_outlined,
+                                      onTap: () {
+                                        setModalState(() => sheet.homeKind =
+                                            HomeFeedKind.requests);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    if (_isMarketingAccountType) ...[
+                                      actionChip(
+                                        selected: sheet.photoFilter == 'all',
+                                        label: _isArabic
+                                            ? 'كل حالات التصوير'
+                                            : 'All photo statuses',
+                                        icon: Icons.photo_camera_back_outlined,
+                                        onTap: () {
+                                          setModalState(
+                                              () => sheet.photoFilter = 'all');
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected:
+                                            sheet.photoFilter == 'required',
+                                        label: _isArabic
+                                            ? 'بحاجة تصوير'
+                                            : 'Needs photography',
+                                        icon: Icons.camera_alt_outlined,
+                                        onTap: () {
+                                          setModalState(() =>
+                                              sheet.photoFilter = 'required');
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected:
+                                            sheet.photoFilter == 'not_required',
+                                        label: _isArabic
+                                            ? 'بلا تصوير'
+                                            : 'No photography',
+                                        icon: Icons.no_photography_outlined,
+                                        onTap: () {
+                                          setModalState(() => sheet
+                                              .photoFilter = 'not_required');
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                    ],
                                   ],
                                 ),
                                 const SizedBox(height: 14),
@@ -2388,9 +2463,12 @@ class _UserDashboardState extends State<UserDashboard>
                                     label: _isArabic ? 'فيلا' : 'Villa',
                                     icon: Icons.home_work_outlined,
                                     onTap: () {
-                                      setModalState(
-                                        () => sheet.type = PropertyType.villa,
-                                      );
+                                      setModalState(() {
+                                        sheet.type =
+                                            sheet.type == PropertyType.villa
+                                                ? null
+                                                : PropertyType.villa;
+                                      });
                                       _scheduleAdvSearchDraftSave(sheet);
                                     },
                                   ),
@@ -2400,10 +2478,12 @@ class _UserDashboardState extends State<UserDashboard>
                                     label: _isArabic ? 'شقة' : 'Apartment',
                                     icon: Icons.apartment_outlined,
                                     onTap: () {
-                                      setModalState(
-                                        () =>
-                                            sheet.type = PropertyType.apartment,
-                                      );
+                                      setModalState(() {
+                                        sheet.type = sheet.type ==
+                                                PropertyType.apartment
+                                            ? null
+                                            : PropertyType.apartment;
+                                      });
                                       _scheduleAdvSearchDraftSave(sheet);
                                     },
                                   ),
@@ -2412,9 +2492,12 @@ class _UserDashboardState extends State<UserDashboard>
                                     label: _isArabic ? 'أرض' : 'Land',
                                     icon: Icons.landscape_outlined,
                                     onTap: () {
-                                      setModalState(
-                                        () => sheet.type = PropertyType.land,
-                                      );
+                                      setModalState(() {
+                                        sheet.type =
+                                            sheet.type == PropertyType.land
+                                                ? null
+                                                : PropertyType.land;
+                                      });
                                       _scheduleAdvSearchDraftSave(sheet);
                                     },
                                   ),
@@ -2642,7 +2725,8 @@ class _UserDashboardState extends State<UserDashboard>
                                       ..district = sheet.district
                                       ..homeKind = sheet.homeKind
                                       ..photoFilter = sheet.photoFilter;
-      _marketerPhotographyMarketFilter = sheet.photoFilter;
+                                    _marketerPhotographyMarketFilter =
+                                        sheet.photoFilter;
                                     _inlineSearchCtrl.text =
                                         _myPageAdvancedFilters.query;
                                   });
@@ -3161,6 +3245,9 @@ class _UserDashboardState extends State<UserDashboard>
     try {
       PropertiesHomeFeedService.resetCircuit();
       SupabasePublicReadGuard.clearAuthFailureCooldown();
+      if (!_isGuest) {
+        unawaited(_ensureMyAdsHubDataLoaded());
+      }
       // المرحلة 1: الرئيسية + طلبات السوق (+ إعلاناتي بالتوازي على الويب) ثم ارسم فوراً.
       final phase1 = <Future<void>>[
         _loadHome(force: true, userInitiated: true, silent: true),
@@ -3414,11 +3501,15 @@ class _UserDashboardState extends State<UserDashboard>
       return;
     }
     if (role == 0 && _isMarketingAccountType) {
-      await _loadMarketerBuckets(force: true);
+      await Future.wait([
+        _loadMarketerBuckets(force: true, silent: true),
+        if (_hasOwnerRequestsData)
+          _loadOwnerRequestsBuckets(force: true, silent: true),
+      ]);
     } else {
       await Future.wait([
-        _loadMineAndOffers(force: true),
-        _loadOwnerRequestsBuckets(force: true),
+        _loadMineAndOffers(force: true, silent: true),
+        _loadOwnerRequestsBuckets(force: true, silent: true),
       ]);
     }
     if (mounted) setState(() {});
@@ -3505,7 +3596,7 @@ class _UserDashboardState extends State<UserDashboard>
         _loadHome(force: true, silent: true),
         if (!_isGuest) _loadMyMarketRequestOfferTracking(),
         if (!_isGuest) _loadCart(force: true, silent: true),
-        if (!_isGuest && (_tabIndex == 1 || _tabIndex == 2))
+        if (!_isGuest && _tabIndex == 2)
           _ensureMyAdsHubDataLoaded(force: true),
       ]));
     });
@@ -3726,6 +3817,7 @@ class _UserDashboardState extends State<UserDashboard>
         body: l10n.onboardingHomeBody,
         tabIndex: 0,
         targetKey: _tourHomeTargetKey,
+        compactTarget: true,
         arrow: DashboardCoachArrow.down,
       ),
     );
@@ -3749,6 +3841,7 @@ class _UserDashboardState extends State<UserDashboard>
             : l10n.onboardingMyAdsBodyOwner,
         tabIndex: 1,
         targetKey: _tourMyAdsTargetKey,
+        compactTarget: true,
         arrow: DashboardCoachArrow.down,
       ),
     );
@@ -3760,6 +3853,7 @@ class _UserDashboardState extends State<UserDashboard>
         body: l10n.onboardingMySubmissionsBody,
         tabIndex: 2,
         targetKey: _tourSubmissionsTargetKey,
+        compactTarget: true,
         arrow: DashboardCoachArrow.down,
       ),
     );
@@ -3772,6 +3866,7 @@ class _UserDashboardState extends State<UserDashboard>
         targetKey: AppLayout.useDashboardSideNavigation(context)
             ? _tourQuickBrowseRailTargetKey
             : _tourQuickBrowseTargetKey,
+        compactTarget: true,
         arrow: DashboardCoachArrow.down,
       ),
     );
@@ -3788,6 +3883,7 @@ class _UserDashboardState extends State<UserDashboard>
           body: deskBody,
           tabIndex: 5,
           targetKey: _tourMyDeskTargetKey,
+          compactTarget: true,
           arrow: DashboardCoachArrow.down,
         ),
       );
@@ -3800,6 +3896,7 @@ class _UserDashboardState extends State<UserDashboard>
           body: l10n.onboardingCartBody,
           tabIndex: 3,
           targetKey: _tourDealsTargetKey,
+          compactTarget: true,
           arrow: DashboardCoachArrow.down,
         ),
       );
@@ -3811,6 +3908,7 @@ class _UserDashboardState extends State<UserDashboard>
         body: l10n.onboardingSupportBody,
         tabIndex: 0,
         targetKey: _tourSupportTargetKey,
+        compactTarget: true,
         arrow: DashboardCoachArrow.down,
       ),
     );
@@ -4239,6 +4337,7 @@ class _UserDashboardState extends State<UserDashboard>
           _orgNavIsOwner ||
           AppRoleHelper.orgPermissionsOpenDeskShell(_orgMembershipPermissions);
       if (!marketing && !AppRoleHelper.isOwnerIndividual(at)) return;
+      unawaited(_ensureMyAdsHubDataLoaded());
       final svc = OrgTeamService(_sb);
       if (AppRoleHelper.isOrgEntity(at) ||
           AppRoleHelper.isMarketingRole(
@@ -4797,8 +4896,69 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   bool _onDashboardScrollForBottomNav(ScrollNotification n) {
-    // الشريط السفلي يبقى ثابتاً — إخفاؤه عند التمرير كان يرفع الشاشة للمنتصف ويعلق.
+    if (_dashboardMapRouteOpen || _shortsRouteOpen) {
+      _showDashboardChromeImmediately();
+      return false;
+    }
+    if (AppKeyboardInset.isOpen(context)) {
+      return false;
+    }
+    if (n.metrics.axis != Axis.vertical) {
+      return false;
+    }
+
+    if (n is ScrollStartNotification) {
+      final kind = n.dragDetails?.kind;
+      _dashboardTouchScrollActive =
+          kind != null && ViewportScrollPolicy.isTouchPointerKind(kind);
+      return false;
+    }
+
+    if (n is ScrollUpdateNotification) {
+      // تجاهل تمرير التخطيط/الكيبورد — فقط سحب اللمس يُخفي الشريط.
+      if (n.dragDetails == null) return false;
+      final kind = n.dragDetails?.kind;
+      if (kind != null) {
+        _dashboardTouchScrollActive =
+            ViewportScrollPolicy.isTouchPointerKind(kind);
+      }
+      if (!_dashboardTouchScrollActive) return false;
+
+      final delta = n.scrollDelta;
+      if (delta == null) return false;
+      if (delta > 12) {
+        _setDashboardChromeVisible(false);
+      } else if (delta < -12) {
+        _setDashboardChromeVisible(true);
+      }
+      return false;
+    }
+
+    if (n is ScrollEndNotification) {
+      _dashboardTouchScrollActive = false;
+    }
     return false;
+  }
+
+  void _setDashboardChromeVisible(bool visible) {
+    _dashboardChromeRevealTimer?.cancel();
+    if (_bottomNavSlideVisible == visible || !mounted) return;
+    final last = _lastChromeToggleAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(milliseconds: 280)) {
+      return;
+    }
+    _lastChromeToggleAt = DateTime.now();
+    setState(() => _bottomNavSlideVisible = visible);
+  }
+
+  void _showDashboardChromeImmediately() {
+    _dashboardChromeRevealTimer?.cancel();
+    _dashboardTouchScrollActive = false;
+    _lastChromeToggleAt = null;
+    if (!_bottomNavSlideVisible && mounted) {
+      setState(() => _bottomNavSlideVisible = true);
+    }
   }
 
   bool _popDashboardBodyRoute() {
@@ -4807,9 +4967,7 @@ class _UserDashboardState extends State<UserDashboard>
     final snap = _captureOverlayNavMemory();
     bodyNav.pop();
     if (mounted) {
-      if (!_bottomNavSlideVisible) {
-        setState(() => _bottomNavSlideVisible = true);
-      }
+      _showDashboardChromeImmediately();
       if (!_userChoseDashboardTab) {
         _restoreOverlayNavMemory(snap);
       }
@@ -4818,10 +4976,9 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   bool _handleDashboardBack() {
+    // X / رجوع: طبقة واحدة فقط — لا تُبدّل تبويب صفحتي إلى الرئيسية ولا تُحدّث الفيد.
     if (_popDashboardBodyRoute()) return true;
-    if (_tabIndex != 1) return false;
-    _returnToPreviousDashboardTab();
-    return true;
+    return SafeOverlayPop.pop(context);
   }
 
   void _returnToPreviousDashboardTab() {
@@ -5139,6 +5296,7 @@ class _UserDashboardState extends State<UserDashboard>
     _greetingTimer?.cancel();
     _authSub?.cancel();
     _orgJoinBadgeTimer?.cancel();
+    _dashboardChromeRevealTimer?.cancel();
     _inlineSearchCtrl.dispose();
     _filterChipsHScrollCtrl.dispose();
     _homeFeedScrollCtrl.dispose();
@@ -5171,73 +5329,6 @@ class _UserDashboardState extends State<UserDashboard>
           bottom: false,
           child: Column(
             children: [
-              if (_tabIndex == 1)
-                Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: SizedBox(
-                    height: 44,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: 16,
-                        end: 6,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.navMyAds,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w900),
-                            ),
-                          ),
-                          if (AqarScrollBehavior.isCompactTouchLike(
-                              context)) ...[
-                            // الجوال: شريط التطبيق العلوي مخفي في «صفحتي»،
-                            // فتنتقل أدواته هنا لتأخذ الصفحة كامل الشاشة.
-                            KeyedSubtree(
-                              key: _tourMapTargetKey,
-                              child: _dashboardMapButton(
-                                Theme.of(context).colorScheme,
-                              ),
-                            ),
-                            KeyedSubtree(
-                              key: _tourAudienceTargetKey,
-                              child: _dashboardLiveAudienceButton(
-                                Theme.of(context).colorScheme,
-                              ),
-                            ),
-                            KeyedSubtree(
-                              key: _tourNotificationsTargetKey,
-                              child: _dashboardNotificationsButton(
-                                l10n,
-                                Theme.of(context).colorScheme,
-                              ),
-                            ),
-                            KeyedSubtree(
-                              key: _tourActionsTargetKey,
-                              child: _dashboardActionsMenu(
-                                l10n,
-                                Theme.of(context).colorScheme,
-                              ),
-                            ),
-                          ] else
-                            IconButton(
-                              tooltip: _isArabic
-                                  ? 'العودة إلى التبويب السابق'
-                                  : 'Return to the previous tab',
-                              onPressed: _returnToPreviousDashboardTab,
-                              icon: const Icon(Icons.close_rounded),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               if (_tabIndex == 0 || _tabIndex == 1 || _tabIndex == 2)
                 KeyedSubtree(
                   key: _tourFiltersTargetKey,
@@ -5902,10 +5993,14 @@ class _UserDashboardState extends State<UserDashboard>
 
     Widget buildBottomNavBar(BoxConstraints constraints) {
       final w = constraints.maxWidth;
-      final hideBottomLabels = w < 720;
+      final hideBottomLabels =
+          AqarScrollBehavior.isCompactTouchLike(context) || w < 720;
       final compactBottomNav = hideBottomLabels || w < 680;
       final bar = NavigationBarTheme(
         data: NavigationBarThemeData(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          indicatorShape: const StadiumBorder(),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             return TextStyle(
               fontSize: hideBottomLabels ? 0.01 : 11,
@@ -5917,6 +6012,7 @@ class _UserDashboardState extends State<UserDashboard>
         ),
         child: NavigationBar(
           height: hideBottomLabels ? 64 : 72,
+          animationDuration: const Duration(milliseconds: 520),
           labelBehavior: hideBottomLabels
               ? NavigationDestinationLabelBehavior.alwaysHide
               : NavigationDestinationLabelBehavior.alwaysShow,
@@ -5935,106 +6031,140 @@ class _UserDashboardState extends State<UserDashboard>
           ),
         ),
       );
-      // ويب: SafeArea حتى لا تُقص التبويبات تحت شريط المتصفح، مع ارتفاع يكفي لدائرة +.
-      if (kIsWeb) {
-        return Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: bar,
-            ),
-          ),
-        );
-      }
       return SafeArea(
         top: false,
-        child: bar,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+          child: Material(
+            color: cs.surface,
+            elevation: 10,
+            shadowColor: cs.shadow.withValues(alpha: 0.18),
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: bar,
+          ),
+        ),
       );
     }
+
+    final dashboardAppBar = (bodyNavCanPop || isMyPageRoot)
+        ? null
+        : AppBar(
+            primary: false,
+            elevation: 0,
+            toolbarHeight: _isGuest
+                ? 68
+                : (MediaQuery.sizeOf(context).width < 720 ? 96 : 76),
+            automaticallyImplyLeading: false,
+            title: _dashboardHomeAppBarTitle(l10n),
+            actions: [
+              if (!_isGuest &&
+                  _orgNavIsOwner &&
+                  _accountRoleLoaded &&
+                  _orgPendingJoinCount > 0)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 2),
+                  child: _IconBadgeButton(
+                    tooltip: l10n.appBarOrgJoinRequestsTooltip,
+                    icon: Icons.how_to_reg_outlined,
+                    badge: _orgPendingJoinCount,
+                    color: cs.primary,
+                    onPressed: () {
+                      unawaited(
+                        _pushBody<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MyOrganizationScreen(
+                              lang: widget.lang,
+                              initialTab: MyOrganizationTabKey.joinRequests,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              KeyedSubtree(
+                key: _tourMapTargetKey,
+                child: _dashboardMapButton(cs),
+              ),
+              KeyedSubtree(
+                key: _tourAudienceTargetKey,
+                child: _dashboardLiveAudienceButton(cs),
+              ),
+              KeyedSubtree(
+                key: _tourNotificationsTargetKey,
+                child: _dashboardNotificationsButton(l10n, cs),
+              ),
+              KeyedSubtree(
+                key: _tourActionsTargetKey,
+                child: _dashboardActionsMenu(l10n, cs),
+              ),
+            ],
+          );
 
     final dashboardScaffold = Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: cs.surface,
-      // صفحة فوق التبويب: شريط الترحيب يُخفى حتى لا يتكرر X بجانب الاسم.
-      // الصفحة الداخلية تعرض إغلاقاً واحداً بجانب عنوانها.
-      appBar: (bodyNavCanPop ||
-              (isMyPageRoot && AqarScrollBehavior.isCompactTouchLike(context)))
-          ? null
-          : AppBar(
-              elevation: 0,
-              toolbarHeight: _isGuest ? 68 : 96,
-              automaticallyImplyLeading: false,
-              title: _dashboardHomeAppBarTitle(l10n),
-              actions: [
-                if (!_isGuest &&
-                    _orgNavIsOwner &&
-                    _accountRoleLoaded &&
-                    _orgPendingJoinCount > 0)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 2),
-                    child: _IconBadgeButton(
-                      tooltip: l10n.appBarOrgJoinRequestsTooltip,
-                      icon: Icons.how_to_reg_outlined,
-                      badge: _orgPendingJoinCount,
-                      color: cs.primary,
-                      onPressed: () {
-                        unawaited(
-                          _pushBody<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => MyOrganizationScreen(
-                                lang: widget.lang,
-                                initialTab: MyOrganizationTabKey.joinRequests,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+      body: SafeArea(
+        left: false,
+        right: false,
+        bottom: false,
+        child: Column(
+          children: [
+            if (dashboardAppBar != null)
+              ClipRect(
+                child: TweenAnimationBuilder<double>(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  tween: Tween<double>(
+                    begin: 1,
+                    end: _bottomNavSlideVisible ? 1 : 0,
                   ),
-                KeyedSubtree(
-                  key: _tourMapTargetKey,
-                  child: _dashboardMapButton(cs),
-                ),
-                KeyedSubtree(
-                  key: _tourAudienceTargetKey,
-                  child: _dashboardLiveAudienceButton(cs),
-                ),
-                KeyedSubtree(
-                  key: _tourNotificationsTargetKey,
-                  child: _dashboardNotificationsButton(l10n, cs),
-                ),
-                KeyedSubtree(
-                  key: _tourActionsTargetKey,
-                  child: _dashboardActionsMenu(l10n, cs),
-                ),
-              ],
-            ),
-      body: AppKeyboardPad(
-        extra: 12,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onDashboardScrollForBottomNav,
-          child: Navigator(
-            key: _dashboardBodyNavKey,
-            observers: <NavigatorObserver>[_dashboardBodyNavObserver],
-            onGenerateInitialRoutes: (nav, initialRoute) => [
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(name: '/dashboard/root'),
-                builder: (routeContext) => Builder(
-                  builder: (innerContext) {
-                    final host = innerContext
-                        .findAncestorStateOfType<_UserDashboardState>();
-                    if (host == null) return const SizedBox.shrink();
-                    return host._buildNestedDashboardBody(innerContext);
+                  builder: (context, factor, child) {
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: factor,
+                      child: child,
+                    );
                   },
+                  child: IgnorePointer(
+                    ignoring: !_bottomNavSlideVisible,
+                    child: dashboardAppBar,
+                  ),
                 ),
               ),
-            ],
-          ),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                  onNotification: _onDashboardScrollForBottomNav,
+                  child: Navigator(
+                    key: _dashboardBodyNavKey,
+                    observers: <NavigatorObserver>[_dashboardBodyNavObserver],
+                    onGenerateInitialRoutes: (nav, initialRoute) => [
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: '/dashboard/root'),
+                        builder: (routeContext) => Builder(
+                          builder: (innerContext) {
+                            final host = innerContext
+                                .findAncestorStateOfType<_UserDashboardState>();
+                            if (host == null) return const SizedBox.shrink();
+                            return host._buildNestedDashboardBody(innerContext);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ),
+          ],
         ),
       ),
-      floatingActionButton: _showBottomNavAddSlot && !isMyPageRoot
+      floatingActionButton: _showBottomNavAddSlot &&
+              !isMyPageRoot &&
+              _bottomNavSlideVisible
           ? Builder(
               builder: (fabCtx) {
                 final isWide = MediaQuery.sizeOf(fabCtx).width >= 720;
@@ -6091,8 +6221,29 @@ class _UserDashboardState extends State<UserDashboard>
       bottomNavigationBar: (useSideNav || bodyNavCanPop) &&
               !_dashboardMapRouteOpen
           ? null
-          : LayoutBuilder(
-              builder: (context, constraints) => buildBottomNavBar(constraints),
+          : ClipRect(
+              child: TweenAnimationBuilder<double>(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                tween: Tween<double>(
+                  begin: 1,
+                  end: _bottomNavSlideVisible ? 1 : 0,
+                ),
+                builder: (context, factor, child) {
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: factor.clamp(0.0, 1.0),
+                    child: child,
+                  );
+                },
+                child: IgnorePointer(
+                  ignoring: !_bottomNavSlideVisible,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        buildBottomNavBar(constraints),
+                  ),
+                ),
+              ),
             ),
     );
 
@@ -6343,9 +6494,7 @@ class _UserDashboardState extends State<UserDashboard>
     if (!kIsWeb) {
       FocusScope.of(context).unfocus();
     }
-    if (!_bottomNavSlideVisible) {
-      _bottomNavSlideVisible = true;
-    }
+    _showDashboardChromeImmediately();
     final slot = slots[i];
     // ثبّت التمييز فوراً للتبويبات الحقيقية حتى لا يومض ثم يعود للرئيسية.
     final instantTab = switch (slot) {
@@ -6774,11 +6923,9 @@ class _UserDashboardState extends State<UserDashboard>
       compact: narrowToolbar,
       medium: mediumToolbar,
     );
-    // دائماً اسم الصفحة تحت الاسم — مسار مضمّن (إدارتي/إعدادات) أو التبويب الحالي.
     final nested = (_nestedShellTitle ?? '').trim();
-    final pageLine = nested.isNotEmpty
-        ? nested
-        : (_tabIndex == 0 && !compactChrome ? l10n.navHome : tabTitle);
+    final pageLine =
+        compactChrome ? (nested.isNotEmpty ? nested : tabTitle) : '';
 
     final subStyle = TextStyle(
       fontSize: 11.5,
@@ -7089,12 +7236,11 @@ class _UserDashboardState extends State<UserDashboard>
 
     Future<void> runToolbarRefresh() async {
       if (!mounted) return;
-      setState(() => _feedFilterBusy = true);
-      try {
-        await _retryWithOfflineHint(onRefresh);
-      } finally {
-        if (mounted) setState(() => _feedFilterBusy = false);
-      }
+      await AppRefreshBlockingOverlay.run(
+        context,
+        isAr: _isArabic,
+        task: () => _retryWithOfflineHint(onRefresh),
+      );
     }
 
     final refreshBtn = FilledButton.icon(
@@ -7674,6 +7820,67 @@ class _UserDashboardState extends State<UserDashboard>
         ],
       ),
       child: child,
+    );
+  }
+
+  Widget _simpleErrorBox({
+    required String title,
+    required String err,
+    required VoidCallback onRetry,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+      padding: const EdgeInsets.all(16),
+      children: [
+        const SizedBox(height: 80),
+        Icon(Icons.error_outline, size: 44, color: cs.onSurfaceVariant),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Text(
+            _isOfflineErrorStr(err)
+                ? (_isArabic
+                    ? 'تأكد من اتصال الإنترنت ثم أعد المحاولة.'
+                    : 'Make sure you are online, then retry.')
+                : (_isArabic ? 'أعد المحاولة بعد قليل.' : 'Please try again shortly.'),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (kDebugMode) ...[
+          const SizedBox(height: 10),
+          Text(err, textAlign: TextAlign.center),
+        ],
+        const SizedBox(height: 14),
+        Center(
+          child: ElevatedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: Text(_isArabic ? 'إعادة المحاولة' : 'Retry'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _brandPrimary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -8720,41 +8927,42 @@ class _UserDashboardState extends State<UserDashboard>
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-          child: Semantics(
-            label: _isArabic ? 'فلتر التصوير' : 'Photography filter',
-            child: SegmentedButton<String>(
-              segments: [
-                ButtonSegment(
-                  value: 'all',
-                  label: Text(_isArabic ? 'الكل' : 'All'),
+        if (_isMarketingAccountType)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Semantics(
+              label: _isArabic ? 'فلتر التصوير' : 'Photography filter',
+              child: SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(
+                    value: 'all',
+                    label: Text(_isArabic ? 'الكل' : 'All'),
+                  ),
+                  ButtonSegment(
+                    value: 'required',
+                    label: Text(_isArabic ? 'بحاجة تصوير' : 'Needs photos'),
+                  ),
+                  ButtonSegment(
+                    value: 'not_required',
+                    label: Text(_isArabic ? 'بلا تصوير' : 'No photos'),
+                  ),
+                ],
+                selected: {_myPageAdvancedFilters.photoFilter},
+                onSelectionChanged: (selection) {
+                  if (selection.isEmpty) return;
+                  final value = selection.first;
+                  setState(() {
+                    _myPageAdvancedFilters.photoFilter = value;
+                    _marketerPhotographyMarketFilter = value;
+                  });
+                },
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
                 ),
-                ButtonSegment(
-                  value: 'required',
-                  label: Text(_isArabic ? 'بحاجة تصوير' : 'Needs photos'),
-                ),
-                ButtonSegment(
-                  value: 'not_required',
-                  label: Text(_isArabic ? 'بلا تصوير' : 'No photos'),
-                ),
-              ],
-              selected: {_myPageAdvancedFilters.photoFilter},
-              onSelectionChanged: (selection) {
-                if (selection.isEmpty) return;
-                final value = selection.first;
-                setState(() {
-                  _myPageAdvancedFilters.photoFilter = value;
-                  _marketerPhotographyMarketFilter = value;
-                });
-              },
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
               ),
             ),
           ),
-        ),
         Expanded(
           child: TabBarView(
             controller: roleCtrl,
@@ -9419,9 +9627,8 @@ class _UserDashboardState extends State<UserDashboard>
             _homeFeedKind == HomeFeedKind.requests;
         final visibleListings =
             showListings ? mineFiltered : const <Property>[];
-        final visibleRequests = showRequests
-            ? myReq
-            : const <MarketPropertyRequestRow>[];
+        final visibleRequests =
+            showRequests ? myReq : const <MarketPropertyRequestRow>[];
         final mixedMine = buildMixedHomeTimeline(
           visibleListings,
           visibleRequests,
@@ -9863,11 +10070,55 @@ class _UserDashboardState extends State<UserDashboard>
         DealMessagingGate.reservationApprovedByOwner(st);
   }
 
+  bool _dealStatusIsInactive(String raw) {
+    final st = raw.toLowerCase().trim();
+    return const {
+      'withdrawn',
+      'cancelled',
+      'canceled',
+      'rejected',
+      'excluded',
+      'declined',
+      'lost',
+      'superseded',
+    }.contains(st);
+  }
+
+  bool _dealRowIsInactive(Map<String, dynamic> row) {
+    return _dealStatusIsInactive((row['status'] ?? '').toString());
+  }
+
+  String _dealParentKey(Map<String, dynamic> row, {required bool listing}) {
+    if (listing) {
+      return 'prop:${(row['property_id'] ?? '').toString().trim()}';
+    }
+    return 'req:${(row['market_request_id'] ?? '').toString().trim()}';
+  }
+
+  Set<String> get _lockedDealParentKeys {
+    final keys = <String>{};
+    for (final o in _incomingMarketOffersOnMine) {
+      if (_incomingDealAccepted(o) && !_dealRowIsInactive(o)) {
+        final k = _dealParentKey(o, listing: false);
+        if (!k.endsWith(':')) keys.add(k);
+      }
+    }
+    for (final r in _offers) {
+      final buyer = (r['user_id'] ?? '').toString().trim();
+      if (buyer.isEmpty || buyer == _uid) continue;
+      if (_incomingDealAccepted(r) && !_dealRowIsInactive(r)) {
+        final k = _dealParentKey(r, listing: true);
+        if (!k.endsWith(':')) keys.add(k);
+      }
+    }
+    return keys;
+  }
+
   List<Map<String, dynamic>> _filteredIncomingDeals(
     List<Map<String, dynamic>> src,
   ) {
     final list = List<Map<String, dynamic>>.from(src)
-        .where((e) => !_incomingDealAccepted(e))
+        .where((e) => !_incomingDealAccepted(e) && !_dealRowIsInactive(e))
         .toList();
     list.sort((a, b) {
       final da =
@@ -9933,6 +10184,364 @@ class _UserDashboardState extends State<UserDashboard>
     final n = _displayNameFromProfile(_profileCache[_uid]).trim();
     if (n.isNotEmpty) return n;
     return _greetingNameCache.trim();
+  }
+
+  Widget _dealsSharedFilterBar() {
+    final l10n = AppLocalizations.of(context)!;
+    Widget chip(String label, bool selected, VoidCallback onTap) {
+      return FilterChip(
+        selected: selected,
+        showCheckmark: false,
+        label: Text(label, maxLines: 1),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        onSelected: (_) => onTap(),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: [
+            chip(
+              l10n.cartFilterNewest,
+              _dealsSortFilter == 'newest',
+              () => setState(() {
+                _dealsSortFilter = 'newest';
+                _incomingDealSortNewest = true;
+              }),
+            ),
+            const SizedBox(width: 8),
+            chip(
+              l10n.cartFilterOldest,
+              _dealsSortFilter == 'oldest',
+              () => setState(() {
+                _dealsSortFilter = 'oldest';
+                _incomingDealSortNewest = false;
+              }),
+            ),
+            const SizedBox(width: 8),
+            chip(
+              l10n.cartFilterAll,
+              _dealsTypeFilter == 'all',
+              () => setState(() => _dealsTypeFilter = 'all'),
+            ),
+            const SizedBox(width: 8),
+            chip(
+              l10n.cartFilterListings,
+              _dealsTypeFilter == 'listings',
+              () => setState(() => _dealsTypeFilter = 'listings'),
+            ),
+            const SizedBox(width: 8),
+            chip(
+              l10n.cartFilterRequests,
+              _dealsTypeFilter == 'requests',
+              () => setState(() => _dealsTypeFilter = 'requests'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<MapEntry<String, List<Map<String, dynamic>>>> _groupIncomingDeals(
+    List<Map<String, dynamic>> rows, {
+    required bool listing,
+  }) {
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      final key = listing
+          ? (row['property_id'] ?? '').toString().trim()
+          : (row['market_request_id'] ?? '').toString().trim();
+      if (key.isEmpty) continue;
+      grouped.putIfAbsent(key, () => []).add(row);
+    }
+    final entries = grouped.entries.toList();
+    entries.sort((a, b) {
+      DateTime latest(List<Map<String, dynamic>> list) {
+        DateTime? max;
+        for (final r in list) {
+          final d = _dealCreatedAt(r);
+          if (d == null) continue;
+          if (max == null || d.isAfter(max)) max = d;
+        }
+        return max ?? DateTime.fromMillisecondsSinceEpoch(0);
+      }
+
+      return _compareDealDates(latest(a.value), latest(b.value));
+    });
+    for (final e in entries) {
+      e.value.sort(
+        (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)),
+      );
+    }
+    return entries;
+  }
+
+  String _incomingGroupTitle(
+    String id, {
+    required bool listing,
+    required List<Map<String, dynamic>> rows,
+  }) {
+    if (listing) {
+      final p = _cartPropertyById[id] ??
+          _myPropertyById[id] ??
+          _propertyCache[id];
+      final raw = (p?.title ?? '').trim();
+      return raw.isNotEmpty
+          ? LocaleContent.forUi(raw, isAr: _isArabic)
+          : (_isArabic ? 'إعلان عقاري' : 'Listing');
+    }
+    final hint = (rows.first['_request_title'] ?? '').toString().trim();
+    if (hint.isNotEmpty) return LocaleContent.forUi(hint, isAr: _isArabic);
+    for (final e in _myMarketSubmissions) {
+      if (e.id == id && e.title.trim().isNotEmpty) {
+        return LocaleContent.forUi(e.title, isAr: _isArabic);
+      }
+    }
+    return _isArabic ? 'طلب عقاري' : 'Request';
+  }
+
+  Future<void> _openIncomingApplicantSheet(
+    Map<String, dynamic> row, {
+    required bool listing,
+  }) async {
+    final parent = _dealParentKey(row, listing: listing);
+    final locked = _lockedDealParentKeys.contains(parent);
+    final accepted = _incomingDealAccepted(row);
+    final frozen = (locked && !accepted) ||
+        (_dealActionBusyId != null && _dealActionBusyId != (row['id'] ?? ''));
+    final name = listing
+        ? (row['reserved_by_name'] ?? '').toString().trim()
+        : (row['_offerer_display_name'] ?? '').toString().trim();
+    final amount = listing
+        ? _toDouble0(row['base_price'] ?? row['total_amount'])
+        : _toDouble0(row['price_offer']);
+    final msg = listing
+        ? (row['applicant_note'] ?? '').toString().trim()
+        : (row['message'] ?? '').toString().trim();
+    final st = (row['status'] ?? '').toString();
+    final title = listing
+        ? _incomingGroupTitle(
+            (row['property_id'] ?? '').toString(),
+            listing: true,
+            rows: [row],
+          )
+        : _incomingGroupTitle(
+            (row['market_request_id'] ?? '').toString(),
+            listing: false,
+            rows: [row],
+          );
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            16 + MediaQuery.paddingOf(ctx).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              ),
+              const SizedBox(height: 10),
+              if (name.isNotEmpty)
+                Text(
+                  '${l10n.cartDealApplicant}: $name',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              Text(
+                '${l10n.cartDealStatus}: ${_marketOfferStatusLabel(st)}',
+                style: TextStyle(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (amount > 0) ...[
+                const SizedBox(height: 8),
+                _priceRow(
+                  ctx,
+                  label: l10n.cartDealOfferAmount,
+                  value: amount,
+                  bold: true,
+                ),
+              ],
+              if (msg.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.cartDealMessage,
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(msg, style: const TextStyle(height: 1.35)),
+              ],
+              const SizedBox(height: 16),
+              if (frozen)
+                Text(
+                  l10n.cartDealActionsFrozen,
+                  style: TextStyle(
+                    color: cs.tertiary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else if (accepted) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    if (listing) {
+                      final pid = (row['property_id'] ?? '').toString();
+                      unawaited(_completeListingSaleFromOwner(pid));
+                    } else {
+                      unawaited(_completeIncomingMarketOffer(row));
+                    }
+                  },
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text(l10n.cartDealComplete),
+                ),
+              ] else ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    final id = (row['id'] ?? '').toString();
+                    unawaited(_runDealOwnerAction(
+                      id,
+                      listing
+                          ? () => _acceptListingReservationFromOwner(row)
+                          : () => _acceptIncomingMarketOffer(id),
+                    ));
+                  },
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: Text(l10n.cartDealSelectToComplete),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    final id = (row['id'] ?? '').toString();
+                    unawaited(listing
+                        ? _rejectListingReservationFromOwner(row)
+                        : _rejectIncomingMarketOffer(id));
+                  },
+                  icon: const Icon(Icons.person_off_outlined),
+                  label: Text(l10n.cartDealExclude),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _runDealOwnerAction(
+    String id,
+    Future<void> Function() action,
+  ) async {
+    if (_dealActionBusyId != null) return;
+    setState(() => _dealActionBusyId = id);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _dealActionBusyId = null);
+    }
+  }
+
+  Widget _buildIncomingDealGroupCard({
+    required String parentId,
+    required bool listing,
+    required List<Map<String, dynamic>> rows,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final title = _incomingGroupTitle(parentId, listing: listing, rows: rows);
+    final parentKey = listing ? 'prop:$parentId' : 'req:$parentId';
+    final locked = _lockedDealParentKeys.contains(parentKey);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              AppLocalizations.of(context)!.cartIncomingTapHint(rows.length),
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+              ),
+            ),
+            if (locked)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  AppLocalizations.of(context)!.cartDealActionsFrozen,
+                  style: TextStyle(
+                    color: cs.tertiary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            for (final row in rows)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  listing
+                      ? ((row['reserved_by_name'] ?? '').toString().trim().isEmpty
+                          ? (_isArabic ? 'متقدم' : 'Applicant')
+                          : (row['reserved_by_name'] ?? '').toString())
+                      : ((row['_offerer_display_name'] ?? '')
+                              .toString()
+                              .trim()
+                              .isEmpty
+                          ? (_isArabic ? 'متقدم' : 'Applicant')
+                          : (row['_offerer_display_name'] ?? '').toString()),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text(
+                  _marketOfferStatusLabel((row['status'] ?? '').toString()),
+                  maxLines: 1,
+                ),
+                trailing: Icon(
+                  Directionality.of(context) == TextDirection.rtl
+                      ? Icons.chevron_left
+                      : Icons.chevron_right,
+                ),
+                onTap: () => unawaited(
+                  _openIncomingApplicantSheet(row, listing: listing),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _incomingDealFilterBar(AppLocalizations l10n) {
@@ -10287,6 +10896,11 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   void _onAppSurfaceEntered() {
+    if (_overlayNavDepth > 0) return;
+    final suppressUntil = _suppressFeedReloadUntil;
+    if (suppressUntil != null && DateTime.now().isBefore(suppressUntil)) {
+      return;
+    }
     final hiddenAt = _lastAppHiddenAt;
     if (hiddenAt != null &&
         DateTime.now().difference(hiddenAt) < const Duration(seconds: 2)) {
@@ -10643,6 +11257,25 @@ class _UserDashboardState extends State<UserDashboard>
 
         var filteredOffers = _filteredIncomingDeals(incomingRawOffers);
         var filteredListings = _filteredIncomingDeals(incomingRawListings);
+        final closedReqIds = {
+          ..._completedOwnedMarketRequests.map((r) => r.id),
+          ..._completedMarketOffersForCart
+              .map((o) => (o['market_request_id'] ?? '').toString().trim())
+              .where((id) => id.isNotEmpty),
+        };
+        final soldPropIds = {
+          ..._completedCart
+              .map((r) => (r['property_id'] ?? '').toString().trim())
+              .where((id) => id.isNotEmpty),
+        };
+        filteredOffers = filteredOffers
+            .where((o) =>
+                !closedReqIds.contains((o['market_request_id'] ?? '').toString().trim()))
+            .toList();
+        filteredListings = filteredListings
+            .where((r) =>
+                !soldPropIds.contains((r['property_id'] ?? '').toString().trim()))
+            .toList();
 
         if (_dealsTypeFilter == 'listings') {
           filteredOffers = const [];
@@ -10651,11 +11284,17 @@ class _UserDashboardState extends State<UserDashboard>
         }
 
         final incomingCount = filteredOffers.length + filteredListings.length;
-        final incomingOffers = filteredOffers;
-        final incomingListings = filteredListings;
+        final requestGroups = _groupIncomingDeals(
+          filteredOffers,
+          listing: false,
+        );
+        final listingGroups = _groupIncomingDeals(
+          filteredListings,
+          listing: true,
+        );
         final incomingChildren = <Widget>[
-          _incomingDealFilterBar(l10nCart),
-          if (!_hasIncomingDealCards)
+          _dealsSharedFilterBar(),
+          if (incomingCount == 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 8),
               child: Text(
@@ -10666,61 +11305,37 @@ class _UserDashboardState extends State<UserDashboard>
                     ),
               ),
             )
-          else if (incomingOffers.isEmpty && incomingListings.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 8),
-              child: Text(
-                l10nCart.cartIncomingEmpty,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            )
           else ...[
-            if (incomingOffers.isNotEmpty) ...[
+            if (requestGroups.isNotEmpty) ...[
               sectionTitle(l10nCart.cartIncomingSectionRequests),
-              ..._smartDashboardCardRows(
-                cards: [
-                  for (final o in incomingOffers)
-                    _buildIncomingMarketOfferCard(o),
-                ],
-                maxWidth: w,
-                context: context,
-              ),
+              for (final g in requestGroups)
+                _buildIncomingDealGroupCard(
+                  parentId: g.key,
+                  listing: false,
+                  rows: g.value,
+                ),
             ],
-            if (incomingListings.isNotEmpty) ...[
+            if (listingGroups.isNotEmpty) ...[
               sectionTitle(l10nCart.cartIncomingSectionListings),
-              ..._smartDashboardCardRows(
-                cards: [
-                  for (final r in incomingListings)
-                    _buildCartActiveReservationCard(r, ownerSide: true),
-                ],
-                maxWidth: w,
-                context: context,
-              ),
+              for (final g in listingGroups)
+                _buildIncomingDealGroupCard(
+                  parentId: g.key,
+                  listing: true,
+                  rows: g.value,
+                ),
             ],
           ],
         ];
 
         final activeChildren = <Widget>[
-          _activeDealFilterBar(l10nCart),
-          if (!_hasOutgoingDealCards)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 8),
-              child: Text(
-                l10nCart.cartOutgoingEmptyHint,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurfaceVariant,
-                    ),
-              ),
-            ),
+          _dealsSharedFilterBar(),
         ];
 
-        var myActiveRequests = _myPendingMarketOffersForCart;
-        var myActiveListings = _cart;
+        var myActiveRequests = _myPendingMarketOffersForCart
+            .where((m) => !_dealRowIsInactive(m))
+            .toList();
+        var myActiveListings =
+            _cart.where((r) => !_dealRowIsInactive(r)).toList();
         if (_dealsTypeFilter == 'listings') {
           myActiveRequests = const [];
         } else if (_dealsTypeFilter == 'requests') {
@@ -10780,14 +11395,18 @@ class _UserDashboardState extends State<UserDashboard>
         }
         final acceptedIncomingMarket = (_dealsTypeFilter == 'listings')
             ? <Map<String, dynamic>>[]
-            : _incomingMarketOffersOnMine.where(_incomingDealAccepted).toList();
+            : _incomingMarketOffersOnMine
+                .where((o) =>
+                    _incomingDealAccepted(o) && !_dealRowIsInactive(o))
+                .toList();
         final acceptedIncomingListings = (_dealsTypeFilter == 'requests')
             ? <Map<String, dynamic>>[]
             : _offers
                 .where((r) =>
                     (r['user_id'] ?? '').toString().trim().isNotEmpty &&
                     (r['user_id'] ?? '').toString().trim() != _uid &&
-                    _incomingDealAccepted(r))
+                    _incomingDealAccepted(r) &&
+                    !_dealRowIsInactive(r))
                 .toList();
         acceptedIncomingMarket.sort(
             (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
@@ -10795,36 +11414,59 @@ class _UserDashboardState extends State<UserDashboard>
             (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
         if (acceptedIncomingMarket.isNotEmpty &&
             _dealsOngoingStatusFilter != 'pending') {
-          activeChildren.add(sectionTitle(
-            _isArabic ? 'شركاء اخترتهم لإتمام الصفقة' : 'Partners you selected',
-          ));
-          activeChildren.addAll(
-            _smartDashboardCardRows(
-              cards: [
-                for (final o in acceptedIncomingMarket)
-                  _buildIncomingMarketOfferCard(o),
-              ],
-              maxWidth: w,
-              context: context,
-            ),
+          activeChildren.add(
+            sectionTitle(l10nCart.cartPartnersYouSelected),
           );
+          for (final g in _groupIncomingDeals(
+            acceptedIncomingMarket,
+            listing: false,
+          )) {
+            activeChildren.add(
+              _buildIncomingDealGroupCard(
+                parentId: g.key,
+                listing: false,
+                rows: g.value,
+              ),
+            );
+          }
         }
         if (acceptedIncomingListings.isNotEmpty &&
             _dealsOngoingStatusFilter != 'pending') {
-          activeChildren.add(sectionTitle(
-            _isArabic ? 'مشترو الإعلانات المقبولون' : 'Accepted listing buyers',
-          ));
-          activeChildren.addAll(
-            _smartDashboardCardRows(
-              cards: [
-                for (final r in acceptedIncomingListings)
-                  _buildCartActiveReservationCard(r, ownerSide: true),
-              ],
-              maxWidth: w,
-              context: context,
+          activeChildren.add(
+            sectionTitle(l10nCart.cartAcceptedListingBuyers),
+          );
+          for (final g in _groupIncomingDeals(
+            acceptedIncomingListings,
+            listing: true,
+          )) {
+            activeChildren.add(
+              _buildIncomingDealGroupCard(
+                parentId: g.key,
+                listing: true,
+                rows: g.value,
+              ),
+            );
+          }
+        }
+        if (activeChildren.length == 1) {
+          activeChildren.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 8),
+              child: Text(
+                l10nCart.cartOutgoingEmptyHint,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+              ),
             ),
           );
         }
+        final activeCount = myActiveRequests.length +
+            myActiveListings.length +
+            acceptedIncomingMarket.length +
+            acceptedIncomingListings.length;
 
         var completedReqs = _completedOwnedMarketRequests;
         var completedOffers = _completedMarketOffersForCart;
@@ -10854,19 +11496,24 @@ class _UserDashboardState extends State<UserDashboard>
           ..sort((a, b) => byDate(completedAtOf(a), completedAtOf(b)));
         completedReqs = [...completedReqs]
           ..sort((a, b) => byDate(reqAtOf(a), reqAtOf(b)));
+        final completedOfferReqIds = completedOffers
+            .map((o) => (o['market_request_id'] ?? '').toString().trim())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        completedReqs = completedReqs
+            .where((r) => !completedOfferReqIds.contains(r.id))
+            .toList();
 
         final completedCount = completedProps.length +
             completedOffers.length +
             completedReqs.length;
         final completedChildren = <Widget>[
-          _completedDealFilterBar(l10nCart),
+          _dealsSharedFilterBar(),
           if (completedCount == 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Text(
-                _isArabic
-                    ? 'لا توجد صفقات منتهية بعد'
-                    : 'No completed deals yet',
+                l10nCart.cartCompletedEmpty,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -10875,9 +11522,7 @@ class _UserDashboardState extends State<UserDashboard>
             )
           else ...[
             if (completedReqs.isNotEmpty) ...[
-              sectionTitle(
-                _isArabic ? 'طلباتي المنتهية' : 'My completed requests',
-              ),
+              sectionTitle(l10nCart.cartCompletedMyRequests),
               ..._smartDashboardCardRows(
                 cards: [
                   for (final r in completedReqs)
@@ -10888,9 +11533,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
             ],
             if (completedOffers.isNotEmpty) ...[
-              sectionTitle(
-                _isArabic ? 'طلبات سوق منتهية' : 'Completed market requests',
-              ),
+              sectionTitle(l10nCart.cartCompletedMarketOffers),
               ..._smartDashboardCardRows(
                 cards: [
                   for (final o in completedOffers)
@@ -10901,7 +11544,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
             ],
             if (completedProps.isNotEmpty) ...[
-              sectionTitle(_isArabic ? 'صفقات منتهية' : 'Completed deals'),
+              sectionTitle(l10nCart.cartCompletedDeals),
               ..._smartDashboardCardRows(
                 cards: [
                   for (final r in completedProps)
@@ -10980,14 +11623,12 @@ class _UserDashboardState extends State<UserDashboard>
         }
 
         final exclusionsChildren = <Widget>[
-          _exclusionsDealFilterBar(l10nCart),
+          _dealsSharedFilterBar(),
           if (excludedCards.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 8),
               child: Text(
-                _isArabic
-                    ? 'لا توجد استبعادات حالياً'
-                    : 'No excluded applicants',
+                l10nCart.cartExcludedEmpty,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -11029,7 +11670,7 @@ class _UserDashboardState extends State<UserDashboard>
                     label: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${_isArabic ? 'العروض' : 'Offers'} ($incomingCount)',
+                        '${l10nCart.cartTabIncoming} ($incomingCount)',
                         maxLines: 1,
                       ),
                     ),
@@ -11039,7 +11680,7 @@ class _UserDashboardState extends State<UserDashboard>
                     label: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${_isArabic ? 'الصفقات' : 'Deals'} (${_dealRatioLabel(used, maxDeals)})',
+                        '${l10nCart.cartTabActive} ($activeCount)',
                         maxLines: 1,
                       ),
                     ),
@@ -11054,46 +11695,36 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                     ),
                   ),
+                  ButtonSegment<int>(
+                    value: 3,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${l10nCart.cartTabExcluded} ($totalExclusionsCount)',
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
                 ],
-                emptySelectionAllowed: true,
-                selected: pane == 3 ? <int>{} : {pane},
+                selected: {pane},
                 onSelectionChanged: (s) {
                   if (s.isEmpty) return;
                   setState(() => _cartPaneIndex = s.first);
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(() => _cartPaneIndex = 3),
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: pane == 3
-                        ? cs.errorContainer.withValues(alpha: 0.35)
-                        : null,
-                    side: BorderSide(
-                      color: pane == 3 ? cs.error : cs.outlineVariant,
-                    ),
-                  ),
-                  icon: Icon(
-                    Icons.block_rounded,
-                    size: 18,
-                    color: pane == 3 ? cs.error : cs.onSurfaceVariant,
-                  ),
-                  label: Text(
-                    '${_isArabic ? 'المستبعدة' : 'Excluded'} ($totalExclusionsCount)',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: pane == 3 ? cs.error : cs.onSurfaceVariant,
-                    ),
-                  ),
+            if (pane == 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                child: Text(
+                  l10nCart.cartActiveCount(used, maxDeals),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
               ),
-            ),
             Expanded(
               child: ListView(
                 controller: onboardingScroll,

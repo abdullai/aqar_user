@@ -26,7 +26,11 @@ import '../widgets/nafath_login_sheet.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/six_digit_pin_fields.dart';
 import '../core/auth/login_method_policy.dart';
+import '../core/branding/app_branding.dart';
 import '../core/haptics/app_haptics.dart';
+import '../core/gestures/app_keyboard_inset.dart';
+import '../core/session/account_role_cache.dart';
+import '../services/chat_peer_service.dart';
 import '../theme.dart' show AqarAuthScrollBehavior;
 
 /// شاشة قفل الجلسة بعد الخمول: PIN / بصمة / كلمة المرور — ببطاقة هوية مرتبة.
@@ -53,6 +57,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
 
   String _pin = '';
   String _displayName = '';
+  String _accountType = '';
   String? _username;
   LoginMethodSnapshot _methodSnapshot = LoginMethodSnapshot(
     host: LoginMethodPolicy.detectHost(),
@@ -83,6 +88,13 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   @override
   void initState() {
     super.initState();
+
+    final peek = FastLoginService.peekResumeAccount();
+    if (peek != null) {
+      _displayName = (peek.displayName ?? '').trim();
+      _username = peek.username;
+      _accountType = peek.accountType ?? '';
+    }
 
     _shakeCtrl = AnimationController(
       vsync: this,
@@ -130,8 +142,14 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   }
 
   Future<void> _loadIdentity() async {
+    await AccountRoleCache.loadFromPrefs();
     var name = (await FastLoginService.getDisplayName() ?? '').trim();
     var uid = await FastLoginService.getUsernameNationalId();
+    final currentUser = Supabase.instance.client.auth.currentUser;
+    final cachedRole = AccountRoleCache.snapshot;
+    final accountType = cachedRole?.userId == currentUser?.id
+        ? cachedRole?.accountType ?? ''
+        : (currentUser?.userMetadata?['account_type'] ?? '').toString().trim();
     if (name.isEmpty || (uid ?? '').trim().isEmpty) {
       try {
         final resume = await FastLoginService.getResumeAccount();
@@ -143,6 +161,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     setState(() {
       _displayName = name;
       _username = uid;
+      _accountType = accountType;
     });
   }
 
@@ -284,10 +303,12 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   Future<void> _goUnlockedHome({required String loginMethod}) async {
     final confirmed = await AuthChallengeService.confirmTrustedNativeUnlock();
     if (!confirmed.fullyAuthenticated) {
+      InactivityAuthLanding.release();
       if (!mounted) return;
       Navigator.pushReplacementNamed(context, '/login');
       return;
     }
+    InactivityAuthLanding.release();
     FastLoginService.markRuntimeUnlocked();
     await AccountCompletionService.clearEnrollmentDeferred();
     if (!mounted) return;
@@ -568,7 +589,8 @@ class _FastLoginScreenState extends State<FastLoginScreen>
             UserAppearanceSession.resolvesLight(themeModeNotifier.value);
         final size = MediaQuery.sizeOf(context);
         final width = size.width;
-        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        final bottomInset = MediaQuery.paddingOf(context).bottom +
+            AppKeyboardInset.scrollContentBottomOf(context);
         final isNarrow = width < 520;
         final isWideWeb = kIsWeb && width >= 720;
 
@@ -595,6 +617,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                         controller: _pinController,
                         length: _pinLen,
                         label: _isAr ? 'رمز الدخول السريع' : 'Quick PIN',
+                        labelTextAlign: TextAlign.center,
                         enabled: !_busy && _pinLockSec == 0,
                         autofocus: _pinLockSec == 0,
                         onChanged: (value) {
@@ -841,7 +864,8 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                           ),
                         ),
                         Expanded(
-                          child: SingleChildScrollView(
+                          child: AppKeyboardPad(
+                            child: SingleChildScrollView(
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
                             padding: EdgeInsets.fromLTRB(
@@ -863,21 +887,51 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                       accent: _brand,
                                       compact: isNarrow,
                                       showPasswordPrompt: _passwordMode,
+                                      welcomeText: _isAr
+                                          ? 'أهلاً بك في تطبيق ${AppBranding.displayNameForContext(context, isAr: true)}'
+                                          : 'Welcome to ${AppBranding.displayNameForContext(context, isAr: false)}',
+                                      roleLabel: _accountType.isEmpty
+                                          ? null
+                                          : ChatPeerService.accountTypeLabel(
+                                              _accountType,
+                                              _isAr,
+                                            ),
                                     ),
-                                    if (!_passwordMode &&
-                                        (_username ?? '')
-                                            .trim()
-                                            .isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        _username!.trim(),
-                                        textDirection: TextDirection.ltr,
-                                        style: TextStyle(
-                                          color: sub,
-                                          fontWeight: FontWeight.w700,
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _brand.withValues(alpha: 0.09),
+                                        borderRadius: BorderRadius.circular(99),
+                                        border: Border.all(
+                                          color: _brand.withValues(alpha: 0.2),
                                         ),
                                       ),
-                                    ],
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.verified_user_rounded,
+                                            size: 16,
+                                            color: _brand,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _isAr
+                                                ? 'تسجيل دخول آمن'
+                                                : 'Secure sign-in',
+                                            style: const TextStyle(
+                                              color: _brand,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                     busyBar,
                                     const SizedBox(height: 14),
                                     if (_passwordMode) ...[
@@ -911,6 +965,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                   ],
                                 ),
                               ),
+                            ),
                             ),
                           ),
                         ),

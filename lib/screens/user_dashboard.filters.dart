@@ -420,6 +420,41 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     return false;
   }
 
+  /// فيلا/شقة/أرض في الواجهة تطابق مجموعة الكتالوج، لا `parseType` الذي يجعل كل نوع غير معروف فيلا.
+  bool _typeCodeMatchesFilter(String? rawCode, PropertyType? filter) {
+    if (filter == null) return true;
+    final code = PropertyTypeCatalog.normalize(rawCode);
+    if (code.isEmpty) return false;
+    switch (filter) {
+      case PropertyType.apartment:
+        return const {
+          'apartment',
+          'floor',
+          'room',
+          'suite',
+          'residential_tower',
+          'apartment_building',
+        }.contains(code);
+      case PropertyType.land:
+        return PropertyTypeCatalog.groupIdForCode(code) == 'land';
+      case PropertyType.villa:
+        return const {
+          'villa',
+          'palace',
+          'rest_house',
+          'chalet',
+          'traditional_house',
+        }.contains(code);
+    }
+  }
+
+  bool _propertyMatchesTypeFilter(Property p, [PropertyType? filter]) {
+    final t = filter ?? _typeFilter;
+    if (t == null) return true;
+    final key = p.listingTypeKey.trim();
+    return _typeCodeMatchesFilter(key.isNotEmpty ? key : p.type.name, t);
+  }
+
   bool _matchesSearch(Property p, String queryRaw) {
     final q = _norm(queryRaw);
     if (q.isEmpty) return true;
@@ -429,7 +464,9 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   }
 
   bool _matchesSearchIntent(Property p, ArabicSearchIntent intent) {
-    if (intent.type != null && p.type != intent.type) return false;
+    if (intent.type != null && !_propertyMatchesTypeFilter(p, intent.type)) {
+      return false;
+    }
     if (intent.purpose != null &&
         !PropertyListingDisplay.matchesPurposeFilter(p, intent.purpose)) {
       return false;
@@ -528,13 +565,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   }
 
   bool _requestMatchesTypeFilter(MarketPropertyRequestRow r) {
-    if (_typeFilter == null) return true;
-    final code = switch (_typeFilter!) {
-      PropertyType.villa => 'villa',
-      PropertyType.apartment => 'apartment',
-      PropertyType.land => 'land',
-    };
-    return _norm(r.propertyType) == _norm(code);
+    return _typeCodeMatchesFilter(r.propertyType, _typeFilter);
   }
 
   bool _requestMatchesPurposeFilter(MarketPropertyRequestRow r) {
@@ -755,7 +786,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
       if (!_matchesCityFilter(p, cityFilter)) return false;
       if (!_matchesHierarchyFilters(p)) return false;
       if (!_matchesSearch(p, q)) return false;
-      if (_typeFilter != null && p.type != _typeFilter) return false;
+      if (!_propertyMatchesTypeFilter(p)) return false;
       if (!PropertyListingDisplay.matchesPurposeFilter(p, _purposeFilter)) {
         return false;
       }
@@ -1008,6 +1039,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         _priceMaxFilter,
         _areaMinFilter,
         _areaMaxFilter,
+        _paidPriorityOnlyFilter,
         // لا تُدرج [_homeFeedKind] — تبديل الكل/إعلانات/طلبات يجب ألا يعيد الفلترة.
         _homeShowHiddenOnly,
       ),
@@ -1254,34 +1286,14 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     );
   }
 
-  /// ترتيب إعلاناتي في تبويب «صفحتي» حسب [_sortBy] + نفس البحث/فلاتر الواجهة العلوية.
+  /// إعلانات «صفحتي» — فلاتر [_myPageAdvancedFilters] فقط (لا تسريب فلاتر الرئيسية).
   List<Property> sortedMineForHub() {
-    // ويب أثناء التحميل: لا تُفلتر مئات الصفوف على خيط الواجهة.
     if (kIsWeb && _loadingMine && _mine.isEmpty) {
       return const <Property>[];
     }
-    final q = _searchQuery.trim();
-    final cityFilter = _cityFilter.trim();
-
-    final list = _mine.where((p) {
-      if (!_matchesCityFilter(p, cityFilter)) return false;
-      if (!_matchesHierarchyFilters(p)) return false;
-      if (!_matchesSearch(p, q)) return false;
-      if (_typeFilter != null && p.type != _typeFilter) return false;
-      if (!PropertyListingDisplay.matchesPurposeFilter(p, _purposeFilter)) {
-        return false;
-      }
-      if (!_matchesFurnishedFilter(p)) return false;
-      if (!_matchesNumberRange(p.price, _priceMinFilter, _priceMaxFilter)) {
-        return false;
-      }
-      if (!_matchesNumberRange(p.area, _areaMinFilter, _areaMaxFilter)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    _applyLocalSorting(list, queryRaw: q);
+    final list =
+        _mine.where(_matchesMyPagePropertyFilters).toList(growable: true);
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
   }
 
@@ -1293,6 +1305,22 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     List<Property> list, {
     String queryRaw = '',
   }) {
+    if (_sortBy == 'nearest' && _myLat != null && _myLng != null) {
+      double dist(Property p) {
+        final plat = p.latitude;
+        final plng = p.longitude;
+        if (plat == null || plng == null) return double.infinity;
+        return GeoHelper.distanceKm(
+          lat1: _myLat!,
+          lon1: _myLng!,
+          lat2: plat,
+          lon2: plng,
+        );
+      }
+
+      list.sort((a, b) => dist(a).compareTo(dist(b)));
+      return;
+    }
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 

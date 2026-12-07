@@ -17,6 +17,14 @@ abstract final class ListingStoragePaths {
     return '$oid/listings/${batchId.trim()}';
   }
 
+  /// مسار بديل بمستوى واحد تحت المالك — يمر حتى لو رُفض المجلد المتداخل بسياسة قديمة.
+  static String ownerRootFile({
+    required String ownerId,
+    required String fileName,
+  }) {
+    return '${ownerId.trim()}/${fileName.trim()}';
+  }
+
   static String licensePdfPath({
     required String ownerId,
     required String fileId,

@@ -2,7 +2,7 @@
 //
 // تنبيه «جلسة أخرى» فقط عندما يدخل نفس الحساب من تثبيت/جهاز مختلف.
 // تحديث الصفحة أو استعادة الجلسة على نفس التثبيت لا يرفع epoch ولا يظهر الحوار.
-// SQL: supabase/sql/20260923_session_other_device_notice.sql
+// SQL: supabase/migrations/20260923000000_session_other_device_notice.sql
 
 import 'dart:async';
 

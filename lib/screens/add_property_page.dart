@@ -22,12 +22,12 @@ import '../core/forms/wizard_form_draft.dart';
 import '../core/forms/wizard_step_navigation.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_outside_unfocus.dart';
-import '../core/gestures/soft_keyboard_ensure_visible.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/input/saudi_input_formatters.dart';
 import '../core/listing/deed_number_integrity.dart';
 import '../core/listing/in_app_tour.dart';
 import '../core/listing/listing_area_unit.dart';
+import '../core/listing/listing_media_hydration.dart';
 import '../core/listing/listing_media_seal.dart';
 import '../core/listing/listing_media_urls.dart';
 import '../core/listing/listing_storage_paths.dart';
@@ -154,8 +154,8 @@ String _formSliceHint(AddPropertyFormSlice s, bool isAr) {
           : 'Region, city and district are filled automatically from the map pin.';
     case AddPropertyFormSlice.pricing:
       return isAr
-          ? 'السعر والمساحة والوصف، والصك للبيع فقط.'
-          : 'Price, area and description; deed details for sales only.';
+          ? 'السعر والمساحة والصك للبيع. طريقة التسعير في خطوة لاحقة.'
+          : 'Price, area and deed for sales. Pricing method is a later step.';
     case AddPropertyFormSlice.details:
       return isAr
           ? 'الغرف والمرافق تظهر حسب نوع العقار فقط.'
@@ -264,6 +264,11 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
 
   /// بعد نجاح النشر: اسمح بـ pop للرئيسية حتى لو بقيت الحقول ممتلئة.
   bool _publishSucceeded = false;
+  /// صف نُشئ في هذه المحاولة — أي ضغط لاحق يُكمل الربط ولا يُدخل إعلاناً جديداً.
+  String? _committedRequestId;
+  String? _committedPropertyId;
+  String? _committedPublicCode;
+  _PreparedListingMedia? _committedMedia;
   bool _termsAccepted = false;
   static const _draftNamespace = 'add_property_listing';
   AppSession? _appSession;
@@ -379,7 +384,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   /// غرض فرعي: إيجار (يومي/شهري/سنوي) أو بيع (مزاد/استثمار).
   String? _subPurposeCode;
 
-  int get _kWizardLastStep => 4;
+  int get _kWizardLastStep => 5;
 
   bool get _marketingFlowActive => widget.marketingFlow != null;
 
@@ -425,6 +430,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   Timer? _regaDebounce;
   Timer? _deedDupDebounce;
   String? _deedDuplicateWarning;
+  String? _deedLookupNote;
+  String? _classificationFieldError;
+  DateTime? _wizardNavAt;
   bool _regaChecking = false;
   String? _regaVerifyBanner;
   bool? _regaVerifyOk;
@@ -636,13 +644,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   AddPropertyFormSlice _sliceForPane(int pane) {
     switch (pane) {
       case 1:
+      case 12:
         return AddPropertyFormSlice.classification;
       case 2:
-      case 3:
       case 23:
         return AddPropertyFormSlice.location;
+      case 3:
       case 4:
-        return AddPropertyFormSlice.pricing;
       case 45:
         return AddPropertyFormSlice.pricing;
       case 5:
@@ -758,7 +766,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   Map<String, dynamic> _snapshotListingDraft() {
     return {
       'wizard_step': _wizardStep,
-      'wizard_v': 2,
+      'wizard_v': 3,
       'title': _title.text,
       'desc': _desc.text,
       'region': _region.text,
@@ -856,10 +864,23 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
 
   void _applyListingDraft(Map<String, dynamic> d) {
     final savedStep = (d['wizard_step'] as num?)?.toInt() ?? 0;
-    // مسودات المعالج القديم (6 خطوات): التسعير والتفاصيل صارا خطوة واحدة.
-    final migratedStep = d['wizard_v'] == 2
-        ? savedStep
-        : (savedStep >= 5 ? 4 : (savedStep >= 4 ? 3 : savedStep));
+    final v = d['wizard_v'];
+    final int migratedStep;
+    if (v == 3) {
+      migratedStep = savedStep;
+    } else if (v == 2) {
+      if (savedStep <= 1) {
+        migratedStep = savedStep;
+      } else if (savedStep == 2) {
+        migratedStep = 1;
+      } else if (savedStep == 3) {
+        migratedStep = 2;
+      } else {
+        migratedStep = 5;
+      }
+    } else {
+      migratedStep = savedStep >= 5 ? 5 : savedStep;
+    }
     _wizardStep = migratedStep.clamp(0, _kWizardLastStep);
     _title.text = '${d['title'] ?? ''}';
     _desc.text = '${d['desc'] ?? ''}';
@@ -1163,18 +1184,20 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
   }
 
-  /// 0 رخصة · 1 أساسيات · 23 خريطة+موقع · 45 سعر+صك+تفاصيل · 6 وسائط ومراجعة
+  /// 0 رخصة · 12 نوع+موقع+تفاصيل · 3 سعر+صك · 4 طريقة التسعير · 5 ظهور الاسم · 6 وسائط
   int _wizardPaneKind(int step) {
     switch (step) {
       case 0:
         return 0;
       case 1:
-        return 1;
+        return 12;
       case 2:
-        return 23;
+        return 3;
       case 3:
-        return 45;
+        return 4;
       case 4:
+        return 5;
+      case 5:
         return 6;
       default:
         return step;
@@ -1623,15 +1646,14 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       case 0:
         return isAr ? 'رخصة الإعلان' : 'Ad license';
       case 1:
-        return isAr ? 'المعلومات الأساسية' : 'Basics';
-      case 23:
-        return isAr ? 'الموقع والخريطة' : 'Location & map';
-      case 45:
-        return isAr ? 'السعر والتفاصيل' : 'Price & details';
+      case 12:
+        return isAr ? 'النوع والموقع والتفاصيل' : 'Type, location & details';
+      case 3:
+        return isAr ? 'السعر والصك' : 'Price & deed';
       case 4:
-        return isAr ? 'الصك والتسعير' : 'Deed & pricing';
+        return isAr ? 'طريقة التسعير' : 'Pricing method';
       case 5:
-        return isAr ? 'تفاصيل العقار' : 'Property details';
+        return isAr ? 'الظهور في السوق' : 'Market presence';
       case 6:
         return isAr ? 'الوسائط والنشر' : 'Media & publish';
       default:
@@ -1639,11 +1661,41 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
   }
 
+  String _wizardStepHint(bool isAr) {
+    switch (_wizardPaneKind(_wizardStep)) {
+      case 0:
+        return isAr
+            ? 'رخصة إعلان سارية من الهيئة، أو موافقة إرسال الإعلان لسوق المسوّقين.'
+            : 'A valid REGA ad license, or consent to send the listing to marketers.';
+      case 12:
+        return isAr
+            ? 'النوع والموقع والعنوان والتفاصيل والمرافق حسب نوع العقار — دون تكرار.'
+            : 'Type, location, title, specs and amenities for this property type.';
+      case 3:
+        return isAr
+            ? 'السعر والمساحة وبيانات الصك. يُبحث عن الصك داخل المنصة الآن.'
+            : 'Price, area and deed. The deed is looked up in-app for now.';
+      case 4:
+        return isAr
+            ? 'طريقة التسعير والضريبة والعملة وقابل للتفاوض.'
+            : 'Pricing mode, VAT, currency, and negotiable.';
+      case 5:
+        return isAr
+            ? 'إظهار الاسم المستعار وحالة متصل الآن على بطاقة الإعلان.'
+            : 'Show alias and online-now on the listing card.';
+      case 6:
+        return isAr
+            ? 'الصور والفيديو والجولة التعريفية ثم النشر.'
+            : 'Photos, video, the virtual tour, then publish.';
+      default:
+        return _formSliceHint(_sliceForPane(_wizardPaneKind(_wizardStep)), isAr);
+    }
+  }
+
   bool _validateLicenseStep() {
     if (_hasRegaAdLicense == null) {
       final msg = _isAr ? 'اختر نعم أو لا' : 'Choose Yes or No';
       setState(() {
-        _error = msg;
         _licenseStepError = msg;
       });
       _scrollToKey(_regaCardKey);
@@ -1656,7 +1708,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             ? 'أدخل رقم ترخيص الإعلان المكوّن من 10 أرقام'
             : 'Enter the 10-digit ad license number';
         setState(() {
-          _error = msg;
           _licenseStepError = msg;
         });
         _scrollToKey(_regaCardKey);
@@ -1676,7 +1727,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           ? 'يجب الموافقة على طرح الإعلان في السوق العقاري'
           : 'You must agree to publish the listing on the market';
       setState(() {
-        _error = msg;
         _licenseStepError = msg;
       });
       _scrollToKey(_regaCardKey);
@@ -1698,12 +1748,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       case 0:
         return _validateLicenseStep();
       case 1:
+      case 12:
         _syncPurposeFromPrimaryGroup();
         if (_propertyHasObligations == null) {
           final msg = _isAr
               ? 'حدد وجود التزامات على العقار'
               : 'Indicate if the property has obligations';
-          setState(() => _error = msg);
+          setState(() => _classificationFieldError = msg);
           return false;
         }
         if (_propertyHasObligations == true &&
@@ -1711,30 +1762,26 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           final msg = _isAr
               ? 'وضّح التزامات العقار (3 أحرف على الأقل)'
               : 'Describe obligations (min. 3 characters)';
-          setState(() => _error = msg);
+          setState(() => _classificationFieldError = msg);
           return false;
         }
         if (_purposeIsRent && _rentTerm.trim().isEmpty) {
           final msg = _isAr ? 'اختر مدة الإيجار' : 'Select a rent period';
-          setState(() => _error = msg);
+          setState(() => _classificationFieldError = msg);
           return false;
         }
         if (!(_formKeyClassification.currentState?.validate() ?? false)) {
           return false;
         }
-        _refreshAutoTitle();
-        return true;
-      case 2:
-      case 3:
-      case 23:
         if (_useMapCoords) {
           final lat = _parseNullableDouble(_latCtrl.text);
           final lng = _parseNullableDouble(_lngCtrl.text);
           if (lat == null || lng == null) {
-            final msg = _isAr
-                ? 'حدد النقطة على الخريطة أو عطّل الخيار'
-                : 'Pick a map point or turn off map';
-            setState(() => _error = msg);
+            setState(() {
+              _classificationFieldError = _isAr
+                  ? 'حدد النقطة على الخريطة أو عطّل الخيار'
+                  : 'Pick a map point or turn off map';
+            });
             _scrollToKey(_coordsKey);
             return false;
           }
@@ -1742,24 +1789,36 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             return false;
           }
         }
-        return _formKeyLocation.currentState?.validate() ?? false;
-      case 45:
-        _refreshAutoTitle();
-        if (!(_formKeyPricing.currentState?.validate() ?? false)) return false;
+        if (!(_formKeyLocation.currentState?.validate() ?? false)) {
+          return false;
+        }
         if (_isLand && _streetCount != null && _streetCount! > 0) {
           final widths = _buildStreetWidths();
           if (widths.length < _streetCount!) {
-            final msg = _isAr ? 'أدخل عرض كل شارع' : 'Enter each street width';
-            setState(() => _error = msg);
+            setState(() => _classificationFieldError =
+                _isAr ? 'أدخل عرض كل شارع' : 'Enter each street width');
             return false;
           }
         }
         if (_showParkingYearRow && _yearBuilt == null) {
-          setState(() =>
-              _error = _isAr ? 'سنة البناء مطلوبة' : 'Year built is required');
+          setState(() => _classificationFieldError =
+              _isAr ? 'سنة البناء مطلوبة' : 'Year built is required');
           return false;
         }
-        return _formKeyDetails.currentState?.validate() ?? false;
+        if (!(_formKeyDetails.currentState?.validate() ?? false)) {
+          return false;
+        }
+        _refreshAutoTitle();
+        setState(() => _classificationFieldError = null);
+        return true;
+      case 3:
+        _refreshAutoTitle();
+        return _formKeyPricing.currentState?.validate() ?? false;
+      case 4:
+        if (_priceIncludesVat == null && !_priceOnSum) {
+          return false;
+        }
+        return _formKeyPricing.currentState?.validate() ?? false;
       case 6:
         if (_requiresExternalLicenseBundle) {
           if (_images.isEmpty) {
@@ -1802,7 +1861,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }
 
   void _scrollWizardStepToTop() {
-    WizardStepNavigation.scrollToTop(_scrollCtrl, animate: true);
+    WizardStepNavigation.scrollToTop(_scrollCtrl, animate: false);
+  }
+
+  bool get _wizardNavLocked {
+    final t = _wizardNavAt;
+    if (t == null) return false;
+    return DateTime.now().difference(t) < const Duration(milliseconds: 220);
   }
 
   /// بطاقة جاهزية الإعلان: تتحدّث مباشرة وتُظهر ما ينقص لرفع جودة الإعلان.
@@ -1903,25 +1968,27 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }
 
   void _wizardPrev() {
-    if (_wizardStep <= 0) return;
+    if (_wizardStep <= 0 || _wizardNavLocked) return;
+    _wizardNavAt = DateTime.now();
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _wizardStep--;
       _error = null;
     });
-    unawaited(_persistListingDraft(showSnack: false));
     _scrollWizardStepToTop();
   }
 
   void _wizardNext() {
+    if (_wizardNavLocked) return;
     final step = _wizardStep;
     if (!_validateWizardStep(step)) return;
+    _wizardNavAt = DateTime.now();
     FocusManager.instance.primaryFocus?.unfocus();
     if (step < _kWizardLastStep) {
       setState(() {
         _wizardStep = step + 1;
         _error = null;
       });
-      unawaited(_persistListingDraft(showSnack: false));
       _scrollWizardStepToTop();
     }
   }
@@ -2082,6 +2149,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       deedIssuer: _deedIssuer,
       deedDate: _deedDate,
       deedDuplicateWarning: _deedDuplicateWarning,
+      deedLookupNote: _deedLookupNote,
+      classificationFieldError: _classificationFieldError,
       onPickDeedDate: _pickDeedDate,
       onClearDeedDate: () => setState(() => _deedDate = null),
       buildingNumber: _buildingNumber,
@@ -3217,6 +3286,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     String? listingPublicCode,
     String? propertyId,
   }) async {
+    _publishSucceeded = true;
     final code = (listingPublicCode ?? '').trim();
     final t = AppLocalizations.of(context);
     final choice = await showAdaptivePostPublishDialog(
@@ -3246,7 +3316,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         ),
         AdaptivePostPublishAction(
           id: 'again',
-          label: _isAr ? 'إضافة إعلان' : 'Add listing',
+          label: t?.listingPublishNewListingAction ??
+              (_isAr ? 'إعلان جديد' : 'New listing'),
           icon: Icons.add,
           filled: true,
         ),
@@ -3281,6 +3352,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }) async {
     final code = (listingRequestPublicCode ?? '').trim();
     final t = AppLocalizations.of(context);
+    _publishSucceeded = true;
     final choice = await showAdaptivePostPublishDialog(
       context: context,
       isAr: _isAr,
@@ -3304,16 +3376,18 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           id: 'home',
           label: _isAr ? 'الرئيسية' : 'Home',
           icon: Icons.home_outlined,
-        ),
-        AdaptivePostPublishAction(
-          id: 'status',
-          label: _isAr ? 'متابعة الطلب' : 'Follow request',
           outlined: true,
         ),
         AdaptivePostPublishAction(
           id: 'again',
-          label: _isAr ? 'إضافة إعلان' : 'Add listing',
+          label: t?.listingPublishNewListingAction ??
+              (_isAr ? 'إعلان جديد' : 'New listing'),
+          icon: Icons.add,
           filled: true,
+        ),
+        AdaptivePostPublishAction(
+          id: 'status',
+          label: _isAr ? 'متابعة الطلب' : 'Follow request',
         ),
       ],
     );
@@ -3383,6 +3457,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       _priceIncludesVat = null;
       _commissionKind = '';
       _usedDefaultCover = false;
+      _committedRequestId = null;
+      _committedPropertyId = null;
+      _committedPublicCode = null;
+      _committedMedia = null;
       _currentBid.clear();
       _type = 'villa';
       _syncUsageFromType();
@@ -3782,9 +3860,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     if (media.imagePaths.isEmpty) return;
     try {
       await _sb.storage.from('property-images').remove(media.imagePaths);
-    } catch (e) {
-      throw StateError('Could not clean up uploaded listing images: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _insertPropertyMediaRows({
@@ -4053,7 +4129,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         final v = (media?.videoPath ?? _videoUrl.text).trim();
         return v.isEmpty ? null : v;
       }(),
-      'listing_guidance': _listingGuidanceForInsert(),
+      'listing_guidance': _listingGuidanceWithBoundMedia(media),
       'virtual_tour_url': _virtualTourUrl.text.trim().isEmpty
           ? null
           : _virtualTourUrl.text.trim(),
@@ -4134,6 +4210,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
     if (media != null && media.imagePaths.isNotEmpty) {
       details['request_image_paths'] = media.imagePaths;
+      details['image_paths'] = media.imagePaths;
+      details['image_url'] = media.imagePaths.first;
+      details['cover_image'] = media.imagePaths.first;
       details['default_cover_used'] = false;
       details['media_integrity'] = media.integrity;
     }
@@ -4162,7 +4241,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'market_without_rega_license': true,
       if (lat != null) 'lat': lat,
       if (lng != null) 'lng': lng,
-      'payload_json': jsonEncode(details),
+      'payload_json': details,
     };
   }
 
@@ -4177,12 +4256,21 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     return null;
   }
 
+  bool _isDuplicateListingError(Object e) {
+    final raw = e.toString().toLowerCase();
+    return raw.contains('duplicate_listing_content') ||
+        (raw.contains('23505') &&
+            (raw.contains('duplicate') || raw.contains('unique')));
+  }
+
   String _friendlyListingRequestSaveError(Object e) {
     final raw = e.toString().toLowerCase();
-    if (raw.contains('duplicate_listing_content') || raw.contains('23505')) {
-      return _isAr
-          ? 'هذا الإعلان مرفوع سابقاً بنفس رقم الصك وتاريخه وبياناته. راجع صفحتك أو عدّل البيانات قبل النشر.'
-          : 'This listing was already submitted with the same deed number, date, and details. Check My Page or change the data before publishing.';
+    if (_isDuplicateListingError(e)) {
+      final l10n = mounted ? AppLocalizations.of(context) : null;
+      return l10n?.listingPublishDuplicateBlocked ??
+          (_isAr
+              ? 'هذا الإعلان مرفوع سابقاً بنفس البيانات. راجع صفحتك أو أضف إعلاناً جديداً ببيانات مختلفة.'
+              : 'This listing was already submitted with the same details. Check My Page or change the data before publishing.');
     }
     final col = _postgrestUnknownColumn(e);
     if (col != null) {
@@ -4275,41 +4363,44 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     Object? lastErr;
     for (final picked in _images) {
       var uploaded = false;
-      for (var attempt = 0; attempt < 2 && !uploaded; attempt++) {
-        try {
-          final sealed =
-              ListingMediaSeal.preserve(picked.bytes, name: picked.name);
-          final fileName = '${const Uuid().v4()}.${sealed.ext}';
-          final path = '$folder/$fileName';
-          await bucket
-              .uploadBinary(
-                path,
-                sealed.bytes,
-                fileOptions: FileOptions(
-                  upsert: true,
-                  contentType: sealed.mime,
-                ),
-              )
-              .timeout(const Duration(seconds: 45));
-          paths.add(path);
-          hashes.add(sealed.sha256Hex);
-          sealedForSimilarity
-              .add((bytes: sealed.bytes, sha256: sealed.sha256Hex));
-          uploaded = true;
-        } catch (e) {
-          lastErr = e;
-          if (ListingStoragePaths.looksLikePermissionDenied(e)) {
-            break;
-          }
-          if (attempt == 0) {
-            await Future<void>.delayed(const Duration(milliseconds: 400));
+      final sealed = ListingMediaSeal.preserve(picked.bytes, name: picked.name);
+      final fileName = '${const Uuid().v4()}.${sealed.ext}';
+      final candidates = <String>[
+        '$folder/$fileName',
+        ListingStoragePaths.ownerRootFile(
+          ownerId: ownerId,
+          fileName: fileName,
+        ),
+      ];
+      for (final path in candidates) {
+        if (uploaded) break;
+        for (var attempt = 0; attempt < 2 && !uploaded; attempt++) {
+          try {
+            await bucket
+                .uploadBinary(
+                  path,
+                  sealed.bytes,
+                  fileOptions: FileOptions(
+                    upsert: true,
+                    contentType: sealed.mime,
+                  ),
+                )
+                .timeout(const Duration(seconds: 45));
+            paths.add(path);
+            hashes.add(sealed.sha256Hex);
+            sealedForSimilarity
+                .add((bytes: sealed.bytes, sha256: sealed.sha256Hex));
+            uploaded = true;
+          } catch (e) {
+            lastErr = e;
+            if (ListingStoragePaths.looksLikePermissionDenied(e)) {
+              break;
+            }
+            if (attempt == 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 400));
+            }
           }
         }
-      }
-      if (!uploaded &&
-          lastErr != null &&
-          ListingStoragePaths.looksLikePermissionDenied(lastErr)) {
-        break;
       }
     }
     if (paths.length != _images.length) {
@@ -4406,17 +4497,17 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
     try {
       await _sb.from('listing_requests').update({
-        'payload_json': jsonEncode(merged),
+        'payload_json': merged,
       }).eq('id', requestId);
-    } catch (stringEncodingError, stringEncodingStack) {
+    } catch (objectEncodingError, objectEncodingStack) {
       try {
         await _sb.from('listing_requests').update({
-          'payload_json': merged,
+          'payload_json': jsonEncode(merged),
         }).eq('id', requestId);
       } catch (_) {
         Error.throwWithStackTrace(
-          stringEncodingError,
-          stringEncodingStack,
+          objectEncodingError,
+          objectEncodingStack,
         );
       }
     }
@@ -4471,8 +4562,35 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   Future<void> _refreshDeedDuplicateWarning() async {
     final msg = await _blockingDuplicateSaleDeedMessage();
     if (!mounted) return;
-    if (msg == _deedDuplicateWarning) return;
-    setState(() => _deedDuplicateWarning = msg);
+    final deed = normalizeDeedNumber(_deedNumber.text);
+    String? note;
+    if (deed.isNotEmpty) {
+      final facts = await DeedNumberIntegrity.lookupLocalDeedFacts(
+        client: _sb,
+        deedNumber: deed,
+      );
+      if (!mounted) return;
+      if (facts != null) {
+        if (_deedDate == null && facts.date != null) {
+          _deedDate = facts.date;
+        }
+        if (_deedIssuer.text.trim().isEmpty && facts.issuer.isNotEmpty) {
+          _deedIssuer.text = facts.issuer;
+        }
+        note = _isAr
+            ? 'عُثر على بيانات الصك داخل المنصة (التاريخ والجهة). الربط مع ناجز لاحقاً.'
+            : 'Deed date and issuer were filled from in-app records. Najiz linking comes later.';
+      } else {
+        note = _isAr
+            ? 'لا توجد بيانات صك محفوظة في المنصة لهذا الرقم. سيُربط البحث بناجز لاحقاً.'
+            : 'No in-app deed record for this number. Najiz lookup will be wired later.';
+      }
+    }
+    if (msg == _deedDuplicateWarning && note == _deedLookupNote) return;
+    setState(() {
+      _deedDuplicateWarning = msg;
+      _deedLookupNote = note;
+    });
   }
 
   Future<String?> _blockingDuplicateSaleDeedMessage() async {
@@ -4580,7 +4698,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           .toIso8601String();
       final res = await _sb
           .from('listing_requests')
-          .select('id,title,city,price,area,created_at,status')
+          .select(
+            'id,title,city,price,created_at,status,payload_json,payload,'
+            'listing_request_public_code,preview_property_id',
+          )
           .eq('owner_id', ownerId)
           .gte('created_at', since)
           .limit(40);
@@ -4608,6 +4729,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     return null;
   }
 
+  Map<String, dynamic> _payloadMapFromRow(Map<String, dynamic> row) {
+    return <String, dynamic>{
+      ...?ListingMediaHydration.guidanceMap(row['payload']),
+      ...?ListingMediaHydration.guidanceMap(row['payload_json']),
+    };
+  }
+
   bool _rowMatchesCurrentListingContent(
     Map<String, dynamic> row,
     String title,
@@ -4617,21 +4745,37 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     String deed,
     String? deedDate,
   ) {
-    final sameTitle = (row['title'] ?? '').toString().trim().toLowerCase() ==
+    final payload = _payloadMapFromRow(row);
+    final sameTitle = (row['title'] ?? payload['title'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase() ==
         title.toLowerCase();
-    final sameCity = (row['city'] ?? '').toString().trim().toLowerCase() ==
+    final sameCity = (row['city'] ?? payload['city'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase() ==
         city.toLowerCase();
-    final rowPrice = (row['price'] as num?)?.toDouble() ?? -1;
-    final rowArea = (row['area'] as num?)?.toDouble() ?? -1;
+    final rowPrice = (row['price'] as num?)?.toDouble() ??
+        (payload['price'] as num?)?.toDouble() ??
+        double.tryParse('${payload['price'] ?? ''}') ??
+        -1;
+    final rowArea = (row['area'] as num?)?.toDouble() ??
+        (payload['area'] as num?)?.toDouble() ??
+        double.tryParse('${payload['area'] ?? ''}') ??
+        -1;
     final samePrice = (rowPrice - price).abs() < 0.01;
-    final sameArea = (rowArea - area).abs() < 0.01;
+    final sameArea = area <= 0 || rowArea < 0 || (rowArea - area).abs() < 0.01;
     if (!(sameTitle && sameCity && samePrice && sameArea)) return false;
     if (deed.isEmpty) return true;
-    final rowDeed = normalizeDeedNumber((row['deed_number'] ?? '').toString());
+    final rowDeed = normalizeDeedNumber(
+      (row['deed_number'] ?? payload['deed_number'] ?? '').toString(),
+    );
     if (rowDeed.isEmpty) return true;
     if (rowDeed != deed) return false;
     if (deedDate == null) return true;
-    final rowDate = (row['deed_date'] ?? '').toString().trim();
+    final rowDate =
+        (row['deed_date'] ?? payload['deed_date'] ?? '').toString().trim();
     return rowDate.isEmpty || rowDate == deedDate;
   }
 
@@ -4644,6 +4788,148 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _videoUrl.text.trim().isEmpty &&
         _virtualTourUrl.text.trim().isEmpty &&
         !(_inAppTour?.isNotEmpty ?? false);
+  }
+
+  void _rememberPublishFingerprint() {
+    final fp = _currentPublishFingerprint();
+    _lastSuccessfulPublishFingerprint = fp;
+    unawaited(PublishContentFingerprintStore.save(fp));
+  }
+
+  Future<Map<String, dynamic>?> _findRecentIdenticalListingRequest(
+    String ownerId,
+  ) async {
+    final title = _title.text.trim();
+    final city = _city.text.trim();
+    final price = _parseDouble(_price.text);
+    final area = _parseDouble(_area.text);
+    final deed = normalizeDeedNumber(_deedNumber.text);
+    final deedDate = _deedDate == null
+        ? null
+        : DateTime(_deedDate!.year, _deedDate!.month, _deedDate!.day)
+            .toIso8601String()
+            .substring(0, 10);
+    try {
+      final since = DateTime.now()
+          .toUtc()
+          .subtract(PublishContentFingerprintStore.window)
+          .toIso8601String();
+      final res = await _sb
+          .from('listing_requests')
+          .select(
+            'id,title,city,price,created_at,status,payload_json,payload,'
+            'listing_request_public_code,preview_property_id',
+          )
+          .eq('owner_id', ownerId)
+          .gte('created_at', since)
+          .limit(40);
+      for (final row in (res as List).cast<Map<String, dynamic>>()) {
+        final st = (row['status'] ?? '').toString().toLowerCase();
+        if (st.contains('cancel') || st.contains('reject') || st == 'deleted') {
+          continue;
+        }
+        if (_rowMatchesCurrentListingContent(
+          row,
+          title,
+          city,
+          price,
+          area,
+          deed,
+          deedDate,
+        )) {
+          return row;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> _findRecentIdenticalProperty(
+    String ownerId,
+  ) async {
+    final title = _title.text.trim();
+    final city = _city.text.trim();
+    final price = _parseDouble(_price.text);
+    final area = _parseDouble(_area.text);
+    final deed = normalizeDeedNumber(_deedNumber.text);
+    final deedDate = _deedDate == null
+        ? null
+        : DateTime(_deedDate!.year, _deedDate!.month, _deedDate!.day)
+            .toIso8601String()
+            .substring(0, 10);
+    try {
+      final since = DateTime.now()
+          .toUtc()
+          .subtract(PublishContentFingerprintStore.window)
+          .toIso8601String();
+      final res = await _sb
+          .from('properties')
+          .select(
+            'id,title,city,price,area,deed_number,deed_date,created_at,'
+            'deleted_by_user,listing_public_code',
+          )
+          .eq('owner_id', ownerId)
+          .gte('created_at', since)
+          .limit(40);
+      for (final row in (res as List).cast<Map<String, dynamic>>()) {
+        if (row['deleted_by_user'] == true) continue;
+        if (_rowMatchesCurrentListingContent(
+          row,
+          title,
+          city,
+          price,
+          area,
+          deed,
+          deedDate,
+        )) {
+          return row;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _bindRequestMediaToPreview({
+    required String requestId,
+    required _PreparedListingMedia media,
+  }) async {
+    final row = await _sb
+        .from('listing_requests')
+        .select('preview_property_id')
+        .eq('id', requestId)
+        .maybeSingle();
+    final pid = (row?['preview_property_id'] ?? '').toString().trim();
+    if (pid.isEmpty) return;
+    await _insertPropertyMediaRows(propertyId: pid, media: media);
+    await _bindPropertyListingMedia(propertyId: pid, media: media);
+  }
+
+  Future<void> _attachMediaToCommittedRequest({
+    required String requestId,
+    required _PreparedListingMedia media,
+  }) async {
+    final tour = _virtualTourUrl.text.trim();
+    await _mergeRequestPayloadJson(requestId, {
+      if (media.imagePaths.isNotEmpty) 'request_image_paths': media.imagePaths,
+      if (media.imagePaths.isNotEmpty) 'image_paths': media.imagePaths,
+      if (media.imagePaths.isNotEmpty) 'image_url': media.imagePaths.first,
+      if (media.imagePaths.isNotEmpty) 'cover_image': media.imagePaths.first,
+      if ((media.videoPath ?? '').trim().isNotEmpty)
+        'request_video_path': media.videoPath,
+      if ((media.videoPath ?? '').trim().isNotEmpty) 'video_url': media.videoPath,
+      if (tour.isNotEmpty) 'virtual_tour_url': tour,
+      'listing_guidance': _listingGuidanceWithBoundMedia(media),
+      'media_integrity': media.integrity,
+      if (media.hasRealMedia || tour.isNotEmpty) 'default_cover_used': false,
+    });
+    try {
+      await _bindRequestMediaToPreview(requestId: requestId, media: media);
+    } catch (_) {}
+    if (_pendingPhotoShoot != null) {
+      try {
+        await _persistPendingPhotoShoot(listingRequestId: requestId);
+      } catch (_) {}
+    }
   }
 
   Future<void> _persistPendingPhotoShoot({
@@ -4717,6 +5003,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }
 
   Future<void> _submit() async {
+    if (_publishSucceeded) return;
     if (_saving || _publishLock) return;
     if (_picking || _uploadingVideo || _uploadingLicensePdf) {
       setState(() => _error = _isAr
@@ -4873,12 +5160,30 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       );
       return;
     }
-    final identicalMsg = await _blockingRecentIdenticalContentMessage(ownerId);
-    if (identicalMsg != null) {
-      if (!mounted) return;
-      setState(() => _error = identicalMsg);
-      _scrollToKey(_formCardKey);
-      return;
+    if (_committedRequestId == null && _committedPropertyId == null) {
+      final identicalMsg =
+          await _blockingRecentIdenticalContentMessage(ownerId);
+      if (identicalMsg != null) {
+        // لا نمنع الحوار: نربط الوسائط بالصف الموجود ونظهر نجاح النشر.
+        final existingReq = await _findRecentIdenticalListingRequest(ownerId);
+        if (existingReq != null) {
+          _committedRequestId = (existingReq['id'] ?? '').toString();
+          _committedPublicCode =
+              (existingReq['listing_request_public_code'] ?? '').toString();
+        } else {
+          final existingProp = await _findRecentIdenticalProperty(ownerId);
+          if (existingProp != null) {
+            _committedPropertyId = (existingProp['id'] ?? '').toString();
+            _committedPublicCode =
+                (existingProp['listing_public_code'] ?? '').toString();
+          } else {
+            if (!mounted) return;
+            setState(() => _error = identicalMsg);
+            _scrollToKey(_formCardKey);
+            return;
+          }
+        }
+      }
     }
     setState(() {
       _saving = true;
@@ -4886,23 +5191,24 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     });
     try {
       final verified = await _isVerifiedMarketer(ownerId);
-      if (!verified || _forceListingRequestPath) {
+      if (!verified ||
+          _forceListingRequestPath ||
+          (_committedRequestId ?? '').isNotEmpty) {
         // فرد أو مسوّق بدون ترخيص REGA: طلب تسويق — لا يظهر في الرئيسية.
-        final _PreparedListingMedia media;
+        _PreparedListingMedia media;
         try {
-          media = await _prepareAndUploadListingMedia(ownerId: ownerId);
+          media = _committedMedia ??
+              await _prepareAndUploadListingMedia(ownerId: ownerId);
+          _committedMedia = media;
         } catch (e) {
           if (!mounted) return;
           setState(() {
             _saving = false;
-            _publishLock = false;
+            _publishLock = _committedRequestId != null;
             _error = _listingMediaUploadError(e);
           });
           return;
         }
-        final requestPayload =
-            _buildRequestPayload(ownerId: ownerId, media: media);
-        Map<String, dynamic> insertedReq;
         Future<Map<String, dynamic>> insertListingRequest(
           Map<String, dynamic> payload,
         ) async {
@@ -4914,12 +5220,21 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                 .single();
             return Map<String, dynamic>.from(ins as Map);
           } catch (e) {
+            if (_isDuplicateListingError(e)) rethrow;
             final unknown = _postgrestUnknownColumn(e);
             if (unknown != null && payload.containsKey(unknown)) {
               payload.remove(unknown);
               return insertListingRequest(payload);
             }
             final msg = e.toString().toLowerCase();
+            if (payload['payload_json'] is Map &&
+                (msg.contains('invalid input') ||
+                    msg.contains('json') ||
+                    msg.contains('character varying') ||
+                    msg.contains('type'))) {
+              payload['payload_json'] = jsonEncode(payload['payload_json']);
+              return insertListingRequest(payload);
+            }
             var changed = false;
             for (final col in const [
               'price_includes_vat',
@@ -4959,54 +5274,49 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           }
         }
 
-        try {
-          insertedReq = await insertListingRequest(
-            Map<String, dynamic>.from(requestPayload),
-          );
-        } catch (e) {
-          await _removeUploadedListingImages(media);
-          if (!mounted) return;
-          setState(() {
-            _saving = false;
-            _publishLock = false;
-            _error = _friendlyListingRequestSaveError(e);
-          });
-          return;
-        }
-        final requestId = insertedReq['id'] as String;
-        final reqPub = (insertedReq['listing_request_public_code'] ?? '')
-            .toString()
-            .trim();
-        final tour = _virtualTourUrl.text.trim();
-        try {
-          await _mergeRequestPayloadJson(requestId, {
-            if (media.imagePaths.isNotEmpty)
-              'request_image_paths': media.imagePaths,
-            if ((media.videoPath ?? '').trim().isNotEmpty)
-              'request_video_path': media.videoPath,
-            if ((media.videoPath ?? '').trim().isNotEmpty)
-              'video_url': media.videoPath,
-            if (tour.isNotEmpty) 'virtual_tour_url': tour,
-            'listing_guidance': _listingGuidanceWithBoundMedia(media),
-            'media_integrity': media.integrity,
-            if (media.hasRealMedia || tour.isNotEmpty)
-              'default_cover_used': false,
-          });
-          if (_pendingPhotoShoot != null) {
-            await _persistPendingPhotoShoot(listingRequestId: requestId);
+        var requestId = (_committedRequestId ?? '').trim();
+        var reqPub = (_committedPublicCode ?? '').trim();
+        if (requestId.isEmpty) {
+          try {
+            final insertedReq = await insertListingRequest(
+              Map<String, dynamic>.from(
+                _buildRequestPayload(ownerId: ownerId, media: media),
+              ),
+            );
+            requestId = (insertedReq['id'] ?? '').toString();
+            reqPub = (insertedReq['listing_request_public_code'] ?? '')
+                .toString()
+                .trim();
+          } catch (e) {
+            if (_isDuplicateListingError(e)) {
+              final existing =
+                  await _findRecentIdenticalListingRequest(ownerId);
+              requestId = (existing?['id'] ?? '').toString();
+              reqPub = (existing?['listing_request_public_code'] ?? '')
+                  .toString()
+                  .trim();
+            }
+            if (requestId.isEmpty) {
+              await _removeUploadedListingImages(media);
+              if (!mounted) return;
+              setState(() {
+                _saving = false;
+                _publishLock = false;
+                _error = _friendlyListingRequestSaveError(e);
+              });
+              return;
+            }
           }
-        } catch (e) {
-          await _rollbackCreatedListing(requestId: requestId);
-          await _removeUploadedListingImages(media);
-          if (!mounted) return;
-          setState(() {
-            _saving = false;
-            _publishLock = false;
-            _error = _friendlyListingRequestSaveError(e);
-          });
-          _scrollToKey(_listingMediaKey);
-          return;
+          _committedRequestId = requestId;
+          _committedPublicCode = reqPub;
+          _rememberPublishFingerprint();
         }
+        try {
+          await _attachMediaToCommittedRequest(
+            requestId: requestId,
+            media: media,
+          );
+        } catch (_) {}
         if (!mounted) return;
         OrgActivityService.logListingRequestCreated(requestId);
         try {
@@ -5016,10 +5326,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             titleHint: _title.text.trim(),
           );
         } catch (_) {}
-        // احفظ بصمة المحتوى فوراً بعد النجاح (قبل الحوار) لمنع إعادة النشر المطابق.
-        final fp = _currentPublishFingerprint();
-        _lastSuccessfulPublishFingerprint = fp;
-        unawaited(PublishContentFingerprintStore.save(fp));
+        _rememberPublishFingerprint();
         await _showRequestSuccess(
           requestId: requestId,
           listingRequestPublicCode: reqPub.isEmpty ? null : reqPub,
@@ -5043,136 +5350,138 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           : (widget.marketingFlow?.publishToHomeFeed == true
               ? _licensedAdPayloadComplete()
               : _regaVerificationSatisfied());
+      _PreparedListingMedia media;
+      try {
+        media = _committedMedia ??
+            await _prepareAndUploadListingMedia(
+              ownerId: ownerId,
+              propertyId: _committedPropertyId,
+            );
+        _committedMedia = media;
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _saving = false;
+          _publishLock = _committedPropertyId != null;
+          _error = _listingMediaUploadError(e);
+        });
+        return;
+      }
       bool hasLocationColumn = true;
       Map<String, dynamic> payload = _buildPayload(
         ownerId: ownerId,
         hasLocationColumn: hasLocationColumn,
         marketerDirectPublish: marketerDirectPublish,
       );
-      Map<String, dynamic> inserted;
-      try {
-        inserted = await _sb
-            .from('properties')
-            .insert(payload)
-            .select('id,listing_public_code')
-            .single();
-      } catch (e) {
-        final msg = e.toString().toLowerCase();
-        if (msg.contains('contact_phone') && msg.contains('does not exist')) {
-          payload.remove('contact_phone');
-        }
-        for (final col in [
-          'workflow_stage',
-          'purpose',
-          'waiting_marketers_since',
-          'extra_details',
-          'facade',
-          'street_count',
-          'street_widths',
-          'deed_number',
-          'deed_date',
-          'deed_issuer',
-          'building_number',
-          'listing_guidance',
-          'rega_payload',
-          'published_at',
-          'published_by_marketer_id',
-          'price_includes_vat',
-          'vat_rate',
-          'marketing_commission_kind',
-          'marketing_commission_rate',
-          'marketing_commission_amount',
-          'default_cover_used',
-          'publisher_public_name_source',
-          'publisher_public_phone_source',
-          'publisher_publish_presence',
-          'advertiser_public_name',
-          'contact_phone',
-        ]) {
-          if (msg.contains(col) && msg.contains('does not exist')) {
-            payload.remove(col);
-          }
-        }
-        if (msg.contains('location') && msg.contains('does not exist')) {
-          hasLocationColumn = false;
-          payload = _buildPayload(
-            ownerId: ownerId,
-            hasLocationColumn: hasLocationColumn,
-            marketerDirectPublish: marketerDirectPublish,
-          );
-          if (msg.contains('contact_phone') && msg.contains('does not exist')) {
-            payload.remove('contact_phone');
-          }
-        }
-        inserted = await _sb
-            .from('properties')
-            .insert(payload)
-            .select('id,listing_public_code')
-            .single();
+      payload['listing_guidance'] = _listingGuidanceWithBoundMedia(media);
+      if (media.imagePaths.isNotEmpty) {
+        payload['image_url'] = media.imagePaths.first;
+        payload['default_cover_used'] = false;
       }
-      final propertyId = inserted['id'] as String;
-      _PreparedListingMedia media;
-      if (_images.isNotEmpty || _videoUrl.text.trim().isNotEmpty) {
+      if ((media.videoPath ?? '').trim().isNotEmpty) {
+        payload['video_url'] = media.videoPath!.trim();
+        payload['default_cover_used'] = false;
+      }
+      var propertyId = (_committedPropertyId ?? '').trim();
+      var pub = (_committedPublicCode ?? '').trim();
+      if (propertyId.isEmpty) {
+        Map<String, dynamic>? inserted;
         try {
-          media = await _prepareAndUploadListingMedia(
-            ownerId: ownerId,
-            propertyId: propertyId,
-          );
+          inserted = await _sb
+              .from('properties')
+              .insert(payload)
+              .select('id,listing_public_code')
+              .single();
         } catch (e) {
-          await _rollbackCreatedListing(propertyId: propertyId);
-          if (!mounted) return;
-          setState(() {
-            _saving = false;
-            _publishLock = false;
-            _error = _listingMediaUploadError(e);
-          });
-          return;
+          if (_isDuplicateListingError(e)) {
+            final existing = await _findRecentIdenticalProperty(ownerId);
+            if (existing != null) {
+              inserted = existing;
+            }
+          }
+          if (inserted == null) {
+            final msg = e.toString().toLowerCase();
+            if (msg.contains('contact_phone') && msg.contains('does not exist')) {
+              payload.remove('contact_phone');
+            }
+            for (final col in [
+              'workflow_stage',
+              'purpose',
+              'waiting_marketers_since',
+              'extra_details',
+              'facade',
+              'street_count',
+              'street_widths',
+              'deed_number',
+              'deed_date',
+              'deed_issuer',
+              'building_number',
+              'listing_guidance',
+              'rega_payload',
+              'published_at',
+              'published_by_marketer_id',
+              'price_includes_vat',
+              'vat_rate',
+              'marketing_commission_kind',
+              'marketing_commission_rate',
+              'marketing_commission_amount',
+              'default_cover_used',
+              'publisher_public_name_source',
+              'publisher_public_phone_source',
+              'publisher_publish_presence',
+              'advertiser_public_name',
+              'contact_phone',
+            ]) {
+              if (msg.contains(col) && msg.contains('does not exist')) {
+                payload.remove(col);
+              }
+            }
+            if (msg.contains('location') && msg.contains('does not exist')) {
+              hasLocationColumn = false;
+              payload = _buildPayload(
+                ownerId: ownerId,
+                hasLocationColumn: hasLocationColumn,
+                marketerDirectPublish: marketerDirectPublish,
+              );
+              payload['listing_guidance'] =
+                  _listingGuidanceWithBoundMedia(media);
+              if (media.imagePaths.isNotEmpty) {
+                payload['image_url'] = media.imagePaths.first;
+                payload['default_cover_used'] = false;
+              }
+            }
+            inserted = await _sb
+                .from('properties')
+                .insert(payload)
+                .select('id,listing_public_code')
+                .single();
+          }
         }
-      } else {
-        media = _PreparedListingMedia(
-          imagePaths: const [],
-          imageHashes: const [],
-          videoPath:
-              _videoUrl.text.trim().isEmpty ? null : _videoUrl.text.trim(),
-        );
+        propertyId = (inserted['id'] ?? '').toString();
+        pub = (inserted['listing_public_code'] ?? '').toString().trim();
+        _committedPropertyId = propertyId;
+        _committedPublicCode = pub;
+        _rememberPublishFingerprint();
       }
       try {
         await _insertPropertyMediaRows(
           propertyId: propertyId,
           media: media,
         );
-      } catch (e) {
-        await _removeUploadedListingImages(media);
-        await _rollbackCreatedListing(propertyId: propertyId);
-        rethrow;
-      }
+      } catch (_) {}
       try {
         await _bindPropertyListingMedia(
           propertyId: propertyId,
           media: media,
         );
-      } catch (e) {
-        await _removeUploadedListingImages(media);
-        await _rollbackCreatedListing(propertyId: propertyId);
-        rethrow;
-      }
+      } catch (_) {}
       if (_pendingPhotoShoot != null) {
         try {
           await _persistPendingPhotoShoot(propertyId: propertyId);
-        } catch (e) {
-          await _removeUploadedListingImages(media);
-          await _rollbackCreatedListing(propertyId: propertyId);
-          rethrow;
-        }
+        } catch (_) {}
       }
       if (marketerDirectPublish) {
-        try {
-          await _publishDirectListingAfterMedia(propertyId);
-        } catch (e) {
-          await _removeUploadedListingImages(media);
-          await _rollbackCreatedListing(propertyId: propertyId);
-          rethrow;
-        }
+        await _publishDirectListingAfterMedia(propertyId);
       }
       if (!mounted) return;
       OrgActivityService.logListingCreated(propertyId);
@@ -5183,22 +5492,43 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           titleHint: _title.text.trim(),
         );
       } catch (_) {}
-      // احفظ بصمة المحتوى فوراً بعد النجاح (قبل الحوار) لمنع إعادة النشر المطابق.
-      final fp = _currentPublishFingerprint();
-      _lastSuccessfulPublishFingerprint = fp;
-      unawaited(PublishContentFingerprintStore.save(fp));
-      final pub = (inserted['listing_public_code'] ?? '').toString().trim();
+      _rememberPublishFingerprint();
       await _showSuccessChoice(
         listingPublicCode: pub.isEmpty ? null : pub,
         propertyId: propertyId,
       );
     } catch (e) {
       if (!mounted) return;
+      if (_isDuplicateListingError(e)) {
+        final existingReq = await _findRecentIdenticalListingRequest(ownerId);
+        if (existingReq != null) {
+          _committedRequestId = (existingReq['id'] ?? '').toString();
+          _rememberPublishFingerprint();
+          await _showRequestSuccess(
+            requestId: _committedRequestId!,
+            listingRequestPublicCode:
+                (existingReq['listing_request_public_code'] ?? '').toString(),
+          );
+          return;
+        }
+        final existingProp = await _findRecentIdenticalProperty(ownerId);
+        if (existingProp != null) {
+          _committedPropertyId = (existingProp['id'] ?? '').toString();
+          _rememberPublishFingerprint();
+          await _showSuccessChoice(
+            listingPublicCode:
+                (existingProp['listing_public_code'] ?? '').toString(),
+            propertyId: _committedPropertyId,
+          );
+          return;
+        }
+      }
       setState(() {
         _error = _postgrestUnknownColumn(e) != null || e is PostgrestException
             ? _friendlyListingRequestSaveError(e)
             : e.toString();
-        _publishLock = false;
+        _publishLock = _committedRequestId != null ||
+            _committedPropertyId != null;
       });
     } finally {
       // — `_saving` يُعاد لـ `false` فوراً ليرفع شاشة الحفظ، أمّا `_publishLock`
@@ -5591,8 +5921,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     final stepCount = _kWizardLastStep + 1;
     final displayStep = _wizardStep + 1;
     final keyboardOpen = AppKeyboardInset.isOpen(context);
-    return AppKeyboardCenterFieldScope(
-        child: Directionality(
+    return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
         canPop: _publishSucceeded ||
@@ -5666,15 +5995,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             controller: _scrollCtrl,
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
-                            padding: EdgeInsets.fromLTRB(
-                              12,
-                              keyboardOpen
-                                  ? AppKeyboardInset.visibleHeightOf(context) *
-                                      0.4
-                                  : 12,
-                              12,
-                              12,
-                            ),
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                             child: Align(
                               alignment: Alignment.topCenter,
                               child: ConstrainedBox(
@@ -5703,11 +6024,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      _isAr
-                                          ? _formSliceHint(
-                                              _sliceForPane(pane), true)
-                                          : _formSliceHint(
-                                              _sliceForPane(pane), false),
+                                      _wizardStepHint(_isAr),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
@@ -5790,7 +6107,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 1,
+                                            visible: pane == 1 || pane == 12,
                                             maintainState: true,
                                             child: Column(
                                               crossAxisAlignment:
@@ -5819,7 +6136,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 2 || pane == 23,
+                                            visible: pane == 2 ||
+                                                pane == 23 ||
+                                                pane == 12,
                                             maintainState: true,
                                             child: KeyedSubtree(
                                               key: _coordsKey,
@@ -5873,7 +6192,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 3 || pane == 23,
+                                            visible: pane == 3 ||
+                                                pane == 23 ||
+                                                pane == 12,
                                             maintainState: true,
                                             child: Column(
                                               crossAxisAlignment:
@@ -5898,7 +6219,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 4 || pane == 45,
+                                            visible: pane == 3 ||
+                                                pane == 4 ||
+                                                pane == 45,
                                             maintainState: true,
                                             child: Column(
                                               crossAxisAlignment:
@@ -5920,7 +6243,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 5 || pane == 45,
+                                            visible: pane == 12 || pane == 45,
                                             maintainState: true,
                                             child: _buildPropertyFormSlice(
                                               AddPropertyFormSlice.details,
@@ -5971,6 +6294,18 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                                     onRemoveImage:
                                                         _removeImageAt,
                                                     onMoveImage: _moveImage,
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  AqarTextFormField(
+                                                    controller: _virtualTourUrl,
+                                                    enabled: !_saving,
+                                                    decoration: InputDecoration(
+                                                      labelText: _isAr
+                                                          ? 'رابط الجولة التعريفية (اختياري)'
+                                                          : 'Virtual tour URL (optional)',
+                                                      border:
+                                                          const OutlineInputBorder(),
+                                                    ),
                                                   ),
                                                   const SizedBox(height: 10),
                                                   OutlinedButton.icon(
@@ -6143,42 +6478,38 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                     const SizedBox(height: 12),
                                     if (_error != null)
                                       _ErrorBox(text: _error!, isAr: _isAr),
-                                    if (_wizardStep >= _kWizardLastStep) ...[
+                                    if (pane == 5) ...[
                                       const SizedBox(height: 12),
-                                      _DealPublishExtrasCard(
-                                        isAr: _isAr,
-                                        saving: _saving || _publishLock,
-                                        noLegalObstacles: _noLegalObstacles,
-                                        onNoLegalObstaclesChanged: (v) =>
-                                            setState(
-                                                () => _noLegalObstacles = v),
-                                        advertiserRoleLabel:
-                                            _advertiserRoleLabel,
+                                      Text(
+                                        _isAr
+                                            ? 'إظهار اسمي في السوق العقاري وتفاصيل الإعلان'
+                                            : 'Show my name on the market and listing details',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.25,
+                                        ),
                                       ),
-                                      const SizedBox(height: 12),
-                                      SwitchListTile.adaptive(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: Text(
-                                          _isAr
-                                              ? 'إظهار اسمي في السوق العقاري وتفاصيل الإعلان'
-                                              : 'Show my name on the market and listing details',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            height: 1.25,
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _isAr
+                                            ? 'اختياري. الاسم الرباعي أو اسم المكتب أو المستعار. الجوال لا يظهر للعامة.'
+                                            : 'Optional. Official name or alias. Phone stays hidden from the public.',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          StableSelectChip(
+                                            label: _isAr ? 'إظهار الاسم' : 'Show name',
+                                            selected: _showOwnerNameOnCards,
+                                            enabled: !(_saving || _publishLock),
+                                            onSelected: (on) => setState(
+                                                () => _showOwnerNameOnCards = on),
                                           ),
-                                        ),
-                                        subtitle: Text(
-                                          _isAr
-                                              ? 'اختياري. الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة أو المستعار. الجوال لا يظهر للعامة.'
-                                              : 'Optional. Official name or alias. Phone stays hidden from the public.',
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                        value: _showOwnerNameOnCards,
-                                        onChanged: (_saving || _publishLock)
-                                            ? null
-                                            : (v) => setState(() =>
-                                                _showOwnerNameOnCards = v),
+                                        ],
                                       ),
                                       const SizedBox(height: 8),
                                       PublisherIdentityOptionsCard(
@@ -6208,6 +6539,19 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                           setState(() =>
                                               _publishPresenceOnCards = v);
                                         },
+                                      ),
+                                    ],
+                                    if (_wizardStep >= _kWizardLastStep) ...[
+                                      const SizedBox(height: 12),
+                                      _DealPublishExtrasCard(
+                                        isAr: _isAr,
+                                        saving: _saving || _publishLock,
+                                        noLegalObstacles: _noLegalObstacles,
+                                        onNoLegalObstaclesChanged: (v) =>
+                                            setState(
+                                                () => _noLegalObstacles = v),
+                                        advertiserRoleLabel:
+                                            _advertiserRoleLabel,
                                       ),
                                       const SizedBox(height: 12),
                                       TermsAcceptanceCheckbox(
@@ -6249,8 +6593,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             ),
                           ),
                         ),
-                        if (!keyboardOpen)
-                          Material(
+                        Material(
                             elevation: 8,
                             color: cs.surface,
                             shadowColor: Colors.black26,
@@ -6384,7 +6727,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -7719,6 +8062,8 @@ class _FormCard extends StatelessWidget {
   final TextEditingController deedIssuer;
   final DateTime? deedDate;
   final String? deedDuplicateWarning;
+  final String? deedLookupNote;
+  final String? classificationFieldError;
   final VoidCallback onPickDeedDate;
   final VoidCallback onClearDeedDate;
   final TextEditingController buildingNumber;
@@ -7908,6 +8253,8 @@ class _FormCard extends StatelessWidget {
     required this.deedIssuer,
     required this.deedDate,
     this.deedDuplicateWarning,
+    this.deedLookupNote,
+    this.classificationFieldError,
     required this.onPickDeedDate,
     required this.onClearDeedDate,
     required this.buildingNumber,
@@ -8135,9 +8482,66 @@ class _FormCard extends StatelessWidget {
                   maxLines: 4,
                   decoration: deco(
                     isAr ? 'تفاصيل الالتزامات' : 'Obligation details',
+                  ).copyWith(
+                    errorText: (classificationFieldError ?? '').contains(
+                            isAr ? 'التزامات' : 'obligat')
+                        ? classificationFieldError
+                        : null,
                   ),
                 ),
               ],
+              if ((classificationFieldError ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  classificationFieldError!.trim(),
+                  style: TextStyle(
+                    color: cs.error,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              AqarTextFormField(
+                controller: title,
+                enabled: !saving && !autoFillTitle,
+                readOnly: autoFillTitle,
+                decoration: deco(
+                  isAr
+                      ? (autoFillTitle
+                          ? 'عنوان الإعلان (يُعبّأ تلقائياً)'
+                          : 'عنوان الإعلان')
+                      : (autoFillTitle ? 'Title (auto-filled)' : 'Title'),
+                ).copyWith(
+                  suffixIcon: (autoFillTitle || onSuggestSmartTitle == null)
+                      ? null
+                      : IconButton(
+                          tooltip:
+                              isAr ? 'اقتراح عنوان ذكي' : 'Suggest smart title',
+                          onPressed: saving ? null : onSuggestSmartTitle,
+                          icon: const Icon(Icons.auto_awesome_outlined),
+                        ),
+                ),
+                validator: (v) {
+                  if ((v ?? '').trim().isEmpty) {
+                    return isAr ? 'مطلوب' : 'Required';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              AqarTextFormField(
+                controller: desc,
+                enabled: !saving,
+                maxLines: 4,
+                decoration: deco(isAr ? 'الوصف' : 'Description'),
+                validator: (v) {
+                  if ((v ?? '').trim().isEmpty) {
+                    return isAr ? 'مطلوب' : 'Required';
+                  }
+                  return null;
+                },
+              ),
               const SizedBox(height: 12),
             ],
             if (slice == AddPropertyFormSlice.location) ...[
@@ -8789,7 +9193,7 @@ class _FormCard extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             if (slice == AddPropertyFormSlice.pricing) ...[
-              // بيانات الصك والعنوان والوصف (بعد الموقع — كتسلسل الفيديو)
+              if (wizardPaneKind != 4) ...[
               Text(
                 isAr ? 'بيانات الصك' : 'Deed information',
                 style: const TextStyle(
@@ -8848,6 +9252,18 @@ class _FormCard extends StatelessWidget {
                     height: 1.45,
                     fontWeight: FontWeight.w800,
                     color: cs.error,
+                  ),
+                ),
+              ],
+              if ((deedLookupNote ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  deedLookupNote!.trim(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -8928,73 +9344,7 @@ class _FormCard extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 12),
-              AqarTextFormField(
-                controller: title,
-                enabled: !saving && !autoFillTitle,
-                readOnly: autoFillTitle,
-                decoration: deco(
-                  isAr
-                      ? (autoFillTitle
-                          ? 'عنوان الإعلان (يُعبّأ تلقائياً)'
-                          : 'عنوان الإعلان')
-                      : (autoFillTitle ? 'Title (auto-filled)' : 'Title'),
-                ).copyWith(
-                  suffixIcon: (autoFillTitle || onSuggestSmartTitle == null)
-                      ? null
-                      : IconButton(
-                          tooltip:
-                              isAr ? 'اقتراح عنوان ذكي' : 'Suggest smart title',
-                          onPressed: saving ? null : onSuggestSmartTitle,
-                          icon: const Icon(Icons.auto_awesome_outlined),
-                        ),
-                ),
-                validator: (v) {
-                  if ((v ?? '').trim().isEmpty) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              AqarTextFormField(
-                controller: desc,
-                enabled: !saving,
-                maxLines: 4,
-                decoration: deco(isAr ? 'الوصف' : 'Description'),
-                validator: (v) {
-                  if ((v ?? '').trim().isEmpty) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-
-              Text(
-                isAr ? 'طريقة التسعير' : 'Pricing mode',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              AbsorbPointer(
-                absorbing: saving || onPriceOnSumChanged == null,
-                child: SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text(isAr ? 'سعر محدد' : 'Fixed price'),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(isAr ? 'على السوم' : 'On sum'),
-                    ),
-                  ],
-                  selected: {priceOnSum},
-                  onSelectionChanged: (s) => onPriceOnSumChanged?.call(s.first),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // 10. المساحة والسعر + أسئلة الضريبة والعمولة + معاينة الفاتورة الحيّة
+              // 10. المساحة والسعر
               LayoutBuilder(
                 builder: (context, c) {
                   final narrow = c.maxWidth < 700;
@@ -9079,36 +9429,6 @@ class _FormCard extends StatelessWidget {
                           ),
                   );
 
-                  final vatQuestion = _VatInclusionQuestion(
-                    isAr: isAr,
-                    saving: saving,
-                    value: priceIncludesVat,
-                    onChanged: onPriceIncludesVatChanged,
-                  );
-
-                  final commissionQuestion = _CommissionKindQuestion(
-                    isAr: isAr,
-                    saving: saving,
-                    value: commissionKind,
-                    onChanged: onCommissionKindChanged,
-                    fixedAmountCtrl: commissionFixedCtrl,
-                    currencyCode: currency,
-                  );
-
-                  final livePreview =
-                      (price.text.trim().isEmpty || priceIncludesVat == null)
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: ListingPricingBreakdown(
-                                invoice: liveInvoice,
-                                isAr: isAr,
-                                title: isAr
-                                    ? 'معاينة الفاتورة (حسب اختيارك)'
-                                    : 'Live invoice preview',
-                              ),
-                            );
-
                   final stackedHeader = narrow
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9140,12 +9460,7 @@ class _FormCard extends StatelessWidget {
                     children: [
                       stackedHeader,
                       const SizedBox(height: 12),
-                      vatQuestion,
-                      const SizedBox(height: 10),
-                      commissionQuestion,
-                      const SizedBox(height: 12),
                       ppmField,
-                      livePreview,
                     ],
                   );
                 },
@@ -9154,8 +9469,8 @@ class _FormCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   isAr
-                      ? 'سعر المتر = السعر الإجمالي ÷ المساحة (بالم²). يستخدم النظام السعر الأساسي (دون الضريبة) في حسابات الفاتورة.'
-                      : 'Price/m² = total price ÷ area (m²). Invoice calculations use the base price (excluding VAT).',
+                      ? 'سعر المتر = السعر الإجمالي ÷ المساحة (بالم²).'
+                      : 'Price/m² = total price ÷ area (m²).',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -9163,19 +9478,86 @@ class _FormCard extends StatelessWidget {
                   ),
                 ),
               ),
+              ],
+              if (wizardPaneKind != 3) ...[
+              Text(
+                isAr ? 'طريقة التسعير' : 'Pricing mode',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              AbsorbPointer(
+                absorbing: saving || onPriceOnSumChanged == null,
+                child: SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: Text(isAr ? 'سعر محدد' : 'Fixed price'),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(isAr ? 'على السوم' : 'On sum'),
+                    ),
+                  ],
+                  selected: {priceOnSum},
+                  onSelectionChanged: (s) => onPriceOnSumChanged?.call(s.first),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _VatInclusionQuestion(
+                isAr: isAr,
+                saving: saving,
+                value: priceIncludesVat,
+                onChanged: onPriceIncludesVatChanged,
+              ),
+              const SizedBox(height: 10),
+              _CommissionKindQuestion(
+                isAr: isAr,
+                saving: saving,
+                value: commissionKind,
+                onChanged: onCommissionKindChanged,
+                fixedAmountCtrl: commissionFixedCtrl,
+                currencyCode: currency,
+              ),
+              if (price.text.trim().isNotEmpty && priceIncludesVat != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: ListingPricingBreakdown(
+                    invoice: liveInvoice,
+                    isAr: isAr,
+                    title: isAr
+                        ? 'معاينة الفاتورة (حسب اختيارك)'
+                        : 'Live invoice preview',
+                  ),
+                ),
               const SizedBox(height: 12),
 
-              // تمويل عقاري (بيع) — أسلوب Deal
               if (!purpose.toLowerCase().contains('rent')) ...[
-                SwitchListTile(
-                  value: acceptsMortgageFinance,
-                  onChanged: saving ? null : onAcceptsMortgageFinanceChanged,
-                  title: Text(
-                    isAr
-                        ? 'يقبل التمويل العقاري / الرهن'
-                        : 'Accepts mortgage finance',
-                  ),
-                  contentPadding: EdgeInsets.zero,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      isAr
+                          ? 'يقبل التمويل العقاري'
+                          : 'Accepts mortgage finance',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    StableSelectChip(
+                      label: isAr ? 'نعم' : 'Yes',
+                      selected: acceptsMortgageFinance,
+                      enabled: !saving,
+                      onSelected: (_) =>
+                          onAcceptsMortgageFinanceChanged?.call(true),
+                    ),
+                    StableSelectChip(
+                      label: isAr ? 'لا' : 'No',
+                      selected: !acceptsMortgageFinance,
+                      enabled: !saving,
+                      onSelected: (_) =>
+                          onAcceptsMortgageFinanceChanged?.call(false),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
               ],
@@ -9209,11 +9591,28 @@ class _FormCard extends StatelessWidget {
                     decoration: deco(isAr ? 'العملة' : 'Currency'),
                   );
 
-                  final negotiableField = SwitchListTile(
-                    value: negotiable,
-                    onChanged: saving ? null : onNegotiableChanged,
-                    title: Text(isAr ? 'قابل للتفاوض' : 'Negotiable'),
-                    contentPadding: EdgeInsets.zero,
+                  final negotiableField = Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        isAr ? 'قابل للتفاوض' : 'Negotiable',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      StableSelectChip(
+                        label: isAr ? 'نعم' : 'Yes',
+                        selected: negotiable,
+                        enabled: !saving,
+                        onSelected: (_) => onNegotiableChanged(true),
+                      ),
+                      StableSelectChip(
+                        label: isAr ? 'لا' : 'No',
+                        selected: !negotiable,
+                        enabled: !saving,
+                        onSelected: (_) => onNegotiableChanged(false),
+                      ),
+                    ],
                   );
 
                   if (narrow) {
@@ -9238,6 +9637,7 @@ class _FormCard extends StatelessWidget {
               const SizedBox(height: 12),
 
               const SizedBox(height: 12),
+              ],
             ],
             if (slice == AddPropertyFormSlice.details) ...[
               // 13. غرف النوم ودورات المياه — إدخال ذكي (أرقام + قائمة).
@@ -9332,13 +9732,18 @@ class _FormCard extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
 
-              // 15. مفروش
               if (showFurnishedRow && !isWarehouse) ...[
-                SwitchListTile(
-                  value: furnished,
-                  onChanged: saving ? null : onFurnishedChanged,
-                  title: Text(isAr ? 'مفروش' : 'Furnished'),
-                  contentPadding: EdgeInsets.zero,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    StableSelectChip(
+                      label: isAr ? 'مفروش' : 'Furnished',
+                      selected: furnished,
+                      enabled: !saving,
+                      onSelected: (on) => onFurnishedChanged(on),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
               ],
@@ -9354,19 +9759,26 @@ class _FormCard extends StatelessWidget {
                         PropertyTypeCatalog.showsTotalFloorsFieldEffective(
                             type);
 
-                    final floorField = DropdownButtonFormField<int>(
-                      initialValue: floor,
-                      items: _intItems(0, 50),
-                      onChanged: saving ? null : onFloorChanged,
-                      decoration: deco(isAr ? 'الطابق' : 'Floor'),
+                    final floorField = SmartCountField(
+                      label: isAr ? 'الطابق' : 'Floor',
+                      value: floor,
+                      onChanged: saving ? (_) {} : onFloorChanged,
+                      isAr: isAr,
+                      enabled: !saving,
+                      min: 0,
+                      maxPreset: 50,
+                      allowClear: true,
                     );
 
-                    final totalFloorsField = DropdownButtonFormField<int>(
-                      initialValue: totalFloors,
-                      items: _intItems(1, 50),
-                      onChanged: saving ? null : onTotalFloorsChanged,
-                      decoration:
-                          deco(isAr ? 'عدد الطوابق الكلي' : 'Total floors'),
+                    final totalFloorsField = SmartCountField(
+                      label: isAr ? 'عدد الطوابق الكلي' : 'Total floors',
+                      value: totalFloors,
+                      onChanged: saving ? (_) {} : onTotalFloorsChanged,
+                      isAr: isAr,
+                      enabled: !saving,
+                      min: 1,
+                      maxPreset: 50,
+                      allowClear: true,
                     );
 
                     final fields = <Widget>[
@@ -9425,16 +9837,6 @@ class _FormCard extends StatelessWidget {
                 isAr: isAr,
                 enabled: !saving,
                 onToggle: onAmenityToggle,
-              ),
-              const SizedBox(height: 12),
-
-              // 18. الروابط (الفيديو يُضاف من بطاقة الوسائط أعلى الصفحة)
-              AqarTextFormField(
-                controller: virtualTourUrl,
-                enabled: !saving,
-                decoration: deco(isAr
-                    ? 'رابط الجولة الافتراضية (اختياري)'
-                    : 'Virtual tour URL (optional)'),
               ),
               const SizedBox(height: 12),
 

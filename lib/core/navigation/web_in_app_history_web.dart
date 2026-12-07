@@ -108,7 +108,10 @@ void webInAppHistoryRelease() {
 }
 
 /// بعد الخروج: نُثبّت عنوان الدخول ونُعيد مصيدة التاريخ حتى لا يعيد السهم الأيمن الشاشة السابقة.
-void webInAppHistorySealAuth({String hash = '#/login'}) {
+void webInAppHistorySealAuth({
+  String hash = '#/login',
+  bool clearQuery = false,
+}) {
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
   _programmaticBackTarget = null;
@@ -116,7 +119,7 @@ void webInAppHistorySealAuth({String hash = '#/login'}) {
   try {
     final loc = html.window.location;
     final h = hash.startsWith('#') ? hash : '#$hash';
-    final next = '${loc.pathname}${loc.search}$h';
+    final next = '${loc.pathname}${clearQuery ? '' : loc.search}$h';
     final state = html.window.history.state;
     html.window.history.replaceState(_stateWithIndex(state, 0), '', next);
     html.window.history.pushState(
