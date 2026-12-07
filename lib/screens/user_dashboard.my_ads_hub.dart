@@ -631,7 +631,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
   bool _propertyNeedsPhotography(Property p) {
     if (p.needsPhotographerShoot) return true;
     final g = p.listingGuidance;
-    if (g is Map) {
+    if (g != null) {
       final req = g['photography_required'];
       if (req == true || '$req'.toLowerCase() == 'true') return true;
     }
