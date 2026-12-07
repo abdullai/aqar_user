@@ -4725,24 +4725,26 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final res =
+        await MarketingFlowService(_sb).marketerGrant72hOpportunity(reqId);
+    if (!mounted) return;
+    if (res['ok'] != true) {
+      _showNotification(
+        ar ? 'تعذرت إتاحة الفرصة' : 'Could not grant the chance',
+        ListingWorkflowCopy.rpcFailedFriendly(
+          ar,
+          res['error'] ?? 'grant_failed',
+        ),
+        isError: true,
+      );
+      return;
+    }
     final granted = await OpportunityGrantStore.increment(
       userId: uid,
       requestId: reqId,
     );
-    if (granted == null) return;
+    if (granted == null || !mounted) return;
 
-    final offerId = (r['id'] ?? r['offer_id'] ?? '').toString().trim();
-    var ok = false;
-    try {
-      final res =
-          await MarketingFlowService(_sb).marketerGrant72hOpportunity(reqId);
-      ok = res['ok'] == true;
-    } catch (_) {}
-    final svc = MarketingWorkflowAutomationService(Supabase.instance.client);
-    if (offerId.isNotEmpty && RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(offerId)) {
-      final res = await svc.sendLastCall(offerId);
-      ok = ok || res['ok'] == true;
-    }
     r['_hub_inactive_72h'] = false;
     r['_owner_offers_all_expired_by_deadline'] = false;
     r['_hub_opportunity_grant'] = true;
@@ -4752,19 +4754,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         reqId: granted,
       };
     });
-    final exp = DateTime.now().toUtc().add(const Duration(hours: 48));
-    r['expires_at'] = exp.toIso8601String();
-    if (!ok && offerId.isNotEmpty) {
-      try {
-        await _sb.from('listing_offers').update({
-          'expires_at': exp.toIso8601String(),
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('id', offerId);
-        ok = true;
-      } catch (_) {}
-    }
 
-    if (!mounted) return;
     _showNotification(
       ar ? 'تمت إتاحة الفرصة' : 'Chance granted',
       ar

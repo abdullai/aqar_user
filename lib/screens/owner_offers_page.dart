@@ -276,31 +276,73 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return _isAr ? 'المسافة غير متوفرة بعد' : 'Distance not available yet';
   }
 
+  Future<bool> _confirmLegalAcknowledgement({
+    required String titleAr,
+    required String titleEn,
+    required String bodyAr,
+    required String bodyEn,
+    required String confirmAr,
+    required String confirmEn,
+  }) async {
+    var legalAcknowledged = false;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(_isAr ? titleAr : titleEn),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_isAr ? bodyAr : bodyEn),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: legalAcknowledged,
+                onChanged: (value) => setLocal(
+                  () => legalAcknowledged = value ?? false,
+                ),
+                title: Text(
+                  _isAr
+                      ? 'أقر بصحة حالة الطلب والترخيص وأتحمل المسؤولية النظامية عن هذه الخطوة.'
+                      : 'I confirm the request and permit status and accept legal responsibility for this step.',
+                  style: const TextStyle(fontSize: 12, height: 1.3),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(_isAr ? 'إلغاء' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed:
+                  legalAcknowledged ? () => Navigator.pop(ctx, true) : null,
+              child: Text(_isAr ? confirmAr : confirmEn),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok == true && legalAcknowledged;
+  }
+
   Future<void> _grantExclusiveChance(Map<String, dynamic> o) async {
     final reqId = widget.requestId.trim();
     if (reqId.isEmpty) return;
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(_isAr ? 'إتاحة فرصة' : 'Grant another chance'),
-        content: Text(
-          _isAr
-              ? 'يُعاد الطلب إلى السوق العقاري لهذا المسوّق فقط، وتُمسح خطوات التتبع السابقة مع وسم «معادة».'
-              : 'The request returns to the market for this marketer only. Prior tracking steps are cleared and marked Returned.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(_isAr ? 'إتاحة الفرصة' : 'Grant chance'),
-          ),
-        ],
-      ),
+    final ok = await _confirmLegalAcknowledgement(
+      titleAr: 'إتاحة فرصة',
+      titleEn: 'Grant another chance',
+      bodyAr:
+          'يُعاد الطلب إلى السوق العقاري لهذا المسوّق فقط، وتُمسح خطوات التتبع السابقة مع وسم «معادة».',
+      bodyEn:
+          'The request returns to the market for this marketer only. Prior tracking steps are cleared and marked Returned.',
+      confirmAr: 'إتاحة الفرصة',
+      confirmEn: 'Grant chance',
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final res = await MarketingWorkflowAutomationService(
       Supabase.instance.client,
     ).grantExclusiveChance(
@@ -308,7 +350,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       legalAcknowledged: true,
     );
     if (!mounted) return;
-    if (res['ok'] == true || res['ok'] == null) {
+    if (res['ok'] == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -334,28 +376,17 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   Future<void> _excludeSelectedMarketer(Map<String, dynamic> o) async {
     final reqId = widget.requestId.trim();
     if (reqId.isEmpty) return;
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(_isAr ? 'استبعاد المسوّق' : 'Exclude marketer'),
-        content: Text(
-          _isAr
-              ? 'يختفي الطلب من تبويبات هذا المسوّق ما لم يكن منشوراً. يمكنك اختيار مسوّق معلّق آخر أو إعادة الطلب للسوق.'
-              : 'This request leaves that marketer’s tabs unless it is already published. You can pick another pending marketer or return it to the market.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(_isAr ? 'استبعاد' : 'Exclude'),
-          ),
-        ],
-      ),
+    final ok = await _confirmLegalAcknowledgement(
+      titleAr: 'استبعاد المسوّق',
+      titleEn: 'Exclude marketer',
+      bodyAr:
+          'يختفي الطلب من تبويبات هذا المسوّق ما لم يكن منشوراً. يمكنك اختيار مسوّق معلّق آخر أو إعادة الطلب للسوق.',
+      bodyEn:
+          'This request leaves that marketer’s tabs unless it is already published. You can pick another pending marketer or return it to the market.',
+      confirmAr: 'استبعاد',
+      confirmEn: 'Exclude',
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final res = await MarketingWorkflowAutomationService(
       Supabase.instance.client,
     ).returnRequestToMarket(
@@ -364,7 +395,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       legalAcknowledged: true,
     );
     if (!mounted) return;
-    if (res['ok'] == true || res['ok'] == null) {
+    if (res['ok'] == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

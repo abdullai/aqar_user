@@ -850,14 +850,31 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     }
     final prevSelected =
         (row['prev_selected_marketer_id'] ?? '').toString().trim();
-    final allowRetry = row['allow_previous_marketers_retry'] == true ||
-        row['allow_previous_marketers_retry'] == 1 ||
-        (row['allow_previous_marketers_retry'] is String &&
-            const {'true', 't', '1', 'yes'}.contains(
-              (row['allow_previous_marketers_retry'] as String).toLowerCase(),
-            ));
+    final allowRetry = _allowPreviousMarketersRetry(row);
     if (id.isNotEmpty && prevSelected == id && !allowRetry) return false;
+    final exclusive = _exclusiveReopenMarketerId(row);
+    if (exclusive.isNotEmpty && exclusive != id) return false;
     return true;
+  }
+
+  bool _allowPreviousMarketersRetry(Map<String, dynamic> row) {
+    final v = row['allow_previous_marketers_retry'];
+    return v == true ||
+        v == 1 ||
+        (v is String &&
+            const {'true', 't', '1', 'yes'}.contains(v.toLowerCase()));
+  }
+
+  /// فارغ = السوق مفتوح. وإلا يظهر الطلب لهذا المسوّق فقط.
+  String _exclusiveReopenMarketerId(Map<String, dynamic> row) {
+    final direct =
+        (row['exclusive_reopen_marketer_id'] ?? '').toString().trim();
+    if (direct.isNotEmpty) return direct;
+    final fromPayload = (_mergedJsonPayloadForRow(row)['exclusive_reopen_marketer_id'] ??
+            '')
+        .toString()
+        .trim();
+    return fromPayload;
   }
 
   /// المعلن وافق على إظهار جواله من بطاقة السوق قبل اختيار مسوّق.
@@ -3043,14 +3060,10 @@ preview_property_id
         // مسوّق سابق مُستثنى عند إعادة السوق بدون منحه فرصة.
         final prevSelected =
             (req['prev_selected_marketer_id'] ?? '').toString().trim();
-        final allowRetry = req['allow_previous_marketers_retry'] == true ||
-            req['allow_previous_marketers_retry'] == 1 ||
-            (req['allow_previous_marketers_retry'] is String &&
-                const {'true', 't', '1', 'yes'}.contains(
-                  (req['allow_previous_marketers_retry'] as String)
-                      .toLowerCase(),
-                ));
+        final allowRetry = _allowPreviousMarketersRetry(req);
         if (prevSelected == uid && !allowRetry) continue;
+        final exclusive = _exclusiveReopenMarketerId(req);
+        if (exclusive.isNotEmpty && exclusive != uid) continue;
         final roundNo = (req['marketing_round'] as num?)?.toInt() ?? 1;
         if (offeredPairs.contains('$rid#$roundNo')) continue;
 
