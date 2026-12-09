@@ -52,6 +52,7 @@ class LoginKnownUserHero extends StatelessWidget {
     this.showPasswordPrompt = true,
     this.welcomeText,
     this.roleLabel,
+    this.belowWelcome,
   });
 
   final bool isAr;
@@ -62,6 +63,9 @@ class LoginKnownUserHero extends StatelessWidget {
   final String? welcomeText;
   final String? roleLabel;
 
+  /// يوضع مباشرة تحت الترحيب وقبل الاسم (مثل شارة الدخول الآمن).
+  final Widget? belowWelcome;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -69,20 +73,29 @@ class LoginKnownUserHero extends StatelessWidget {
 
     return Column(
       children: [
-        Text(
-          welcomeText ?? (isAr ? 'أهلاً بك' : 'Welcome'),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: compact ? 13 : 14,
-            fontWeight: FontWeight.w800,
-            color: cs.onSurfaceVariant,
-            height: 1.1,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              welcomeText ?? (isAr ? 'أهلاً بك' : 'Welcome'),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: compact ? 13 : 14,
+                fontWeight: FontWeight.w800,
+                color: cs.onSurfaceVariant,
+                height: 1.1,
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 4),
+        if (belowWelcome != null) ...[
+          const SizedBox(height: 8),
+          belowWelcome!,
+        ],
+        const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: FittedBox(
@@ -103,16 +116,22 @@ class LoginKnownUserHero extends StatelessWidget {
         ),
         if ((roleLabel ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(
-            roleLabel!.trim(),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? 11.5 : 12.5,
-              fontWeight: FontWeight.w700,
-              color: cs.primary,
-              height: 1.1,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                roleLabel!.trim(),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: compact ? 11.5 : 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
+                  height: 1.1,
+                ),
+              ),
             ),
           ),
         ],

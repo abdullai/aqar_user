@@ -518,10 +518,11 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
 
     setState(() => _submitting = true);
     try {
-      final resolvedName = _offerNameSource == PublicNameSource.display
-          ? (_offerAliasName.trim().isNotEmpty
-              ? _offerAliasName.trim()
-              : _offerOfficialName.trim())
+      final offerSource = _offerAliasName.trim().isEmpty
+          ? PublicNameSource.official
+          : _offerNameSource;
+      final resolvedName = offerSource == PublicNameSource.display
+          ? _offerAliasName.trim()
           : (_offerOfficialName.trim().isNotEmpty
               ? _offerOfficialName.trim()
               : _offerAliasName.trim());
@@ -529,7 +530,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         requestId: widget.requestId,
         price: total,
         notes: OfferIdentityTag.wrap(
-          source: _offerNameSource,
+          source: offerSource,
           displayName: resolvedName,
           notes: _notes.text.trim(),
         ),
@@ -1019,9 +1020,10 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     } else {
       // عند التضمين داخل صفحة قابلة للتمرير (مثل MarketerRequestDetailsPage)
       // نُعطّل الـScrollView الداخلي لتجنّب التداخل والتعطّل عند السحب.
+      final slack = AppKeyboardInset.scrollContentBottomOf(context);
       final EdgeInsets contentPadding = widget.useInnerScroll
-          ? const EdgeInsets.fromLTRB(20, 0, 20, 28)
-          : EdgeInsets.zero;
+          ? EdgeInsets.fromLTRB(20, 0, 20, 28 + slack)
+          : EdgeInsets.only(bottom: slack);
       final innerContent = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1145,43 +1147,65 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
               ),
             ),
             const SizedBox(height: 8),
-            SegmentedButton<PublicNameSource>(
-              segments: [
-                ButtonSegment(
-                  value: PublicNameSource.official,
-                  label: Text(
-                    widget.isAr ? 'المعتمد' : 'Official',
-                    maxLines: 1,
-                  ),
-                ),
-                ButtonSegment(
-                  value: PublicNameSource.display,
-                  label: Text(
-                    widget.isAr ? 'المستعار' : 'Alias',
-                    maxLines: 1,
-                  ),
-                ),
-              ],
-              selected: {_offerNameSource},
-              onSelectionChanged: (s) {
-                if (s.isEmpty) return;
-                setState(() => _offerNameSource = s.first);
+            Builder(
+              builder: (context) {
+                final hasAlias = _offerAliasName.trim().isNotEmpty;
+                final source = hasAlias
+                    ? _offerNameSource
+                    : PublicNameSource.official;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (hasAlias)
+                      SegmentedButton<PublicNameSource>(
+                        segments: [
+                          ButtonSegment(
+                            value: PublicNameSource.official,
+                            label: Text(
+                              widget.isAr ? 'المعتمد' : 'Official',
+                              maxLines: 1,
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: PublicNameSource.display,
+                            label: Text(
+                              widget.isAr ? 'المستعار' : 'Alias',
+                              maxLines: 1,
+                            ),
+                          ),
+                        ],
+                        selected: {source},
+                        onSelectionChanged: (s) {
+                          if (s.isEmpty) return;
+                          setState(() => _offerNameSource = s.first);
+                        },
+                      )
+                    else
+                      Text(
+                        widget.isAr ? 'المعتمد' : 'Official',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    const SizedBox(height: 6),
+                    Text(
+                      source == PublicNameSource.official
+                          ? (widget.isAr
+                              ? 'سيظهر: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}'
+                              : 'Shows: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}')
+                          : (widget.isAr
+                              ? 'سيظهر: ${_offerAliasName.trim()}'
+                              : 'Shows: ${_offerAliasName.trim()}'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ],
+                );
               },
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _offerNameSource == PublicNameSource.official
-                  ? (widget.isAr
-                      ? 'سيظهر: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}'
-                      : 'Shows: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}')
-                  : (widget.isAr
-                      ? 'سيظهر: ${_offerAliasName.trim().isEmpty ? '—' : _offerAliasName}'
-                      : 'Shows: ${_offerAliasName.trim().isEmpty ? '—' : _offerAliasName}'),
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: cs.primary,
-              ),
             ),
             const SizedBox(height: 18),
             AqarTextField(
@@ -1577,20 +1601,13 @@ Future<void> showMarketingOfferSubmitSheet(
       final mq = MediaQuery.of(ctx);
       final w = mq.size.width;
       final h = mq.size.height;
-      final kb = AppKeyboardInset.bottomOf(ctx);
       final padding = MediaQuery.paddingOf(ctx);
-      // مساحة فعلية مع لوحة المفاتيح (جوال/ويب) حتى لا يُقصّ زر الإرسال.
-      final availableH = (h - kb - padding.vertical).clamp(240.0, 2000.0);
+      final availableH = (h - padding.vertical).clamp(240.0, 2000.0);
       final sidePad = w < 400 ? 10.0 : 20.0;
       final maxW = math.min(560.0, w - sidePad * 2);
-      final maxH = math.min(availableH * 0.94, 820.0);
+      final maxH = math.min(availableH * 0.92, 820.0);
       return Dialog(
-        insetPadding: EdgeInsets.fromLTRB(
-          sidePad,
-          10,
-          sidePad,
-          10 + kb,
-        ),
+        insetPadding: EdgeInsets.fromLTRB(sidePad, 10, sidePad, 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(

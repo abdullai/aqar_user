@@ -20,11 +20,9 @@ import '../core/input/email_domain_catalog.dart';
 import '../l10n/app_localizations.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/input/password_arabic_script_guard.dart';
-import '../widgets/aqar_primary_scroll_scope.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../core/utils/signature_blue_ink.dart';
 import '../core/config/app_config.dart';
-import '../core/platform/viewport_scroll_policy.dart';
 import '../core/utils/date_helper.dart';
 import '../services/commercial_reg_service.dart';
 import '../services/name_translation_service.dart';
@@ -406,16 +404,6 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
   void _focusAndReveal(FocusNode focusNode) {
     if (!mounted) return;
     focusNode.requestFocus();
-    final target = focusNode.context;
-    if (target == null) return;
-    unawaited(
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.2,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      ),
-    );
   }
 
   void _clearAllFields() {
@@ -1304,7 +1292,21 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     } catch (_) {}
   }
 
+  void _maybeAutoVerifyTeamMembership() {
+    if (!_isTeamMemberSignup ||
+        _busy ||
+        _teamVerifyingInvite ||
+        _teamInviteVerified) {
+      return;
+    }
+    final nid = _normalizeDigits(_nidCtrl.text).replaceAll(RegExp(r'\D'), '');
+    final phone = _normalizeSaudiPhoneForInput(_phoneCtrl.text).trim();
+    if (nid.length != 10 || !_isValidPhoneLocal05(phone)) return;
+    unawaited(_verifyTeamInvitation());
+  }
+
   Future<void> _verifyTeamInvitation() async {
+    if (_busy || _teamVerifyingInvite) return;
     final nid = _normalizeDigits(_nidCtrl.text).trim();
     final phoneLocal = _normalizeSaudiPhoneForInput(_phoneCtrl.text).trim();
     if (nid.length != 10) {
@@ -2187,7 +2189,9 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
   }
 
   Widget _fieldFalLicense() {
-    return Column(
+    return AppKeyboardReveal(
+      below: 72,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AqarTextFormField(
@@ -2207,11 +2211,19 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                 : 'FAL license number (10 digits)',
             icon: Icons.verified_user_outlined,
           ),
+          onChanged: (value) {
+            final digits = _normalizeDigits(value).replaceAll(RegExp(r'\D'), '');
+            if (digits.length < 10) return;
+            if (_verifyingFal || _busy || _falVerified) return;
+            unawaited(_verifyFalLicense());
+          },
           onFieldSubmitted: (_) => _verifyFalLicense(),
         ),
-        if (!ViewportScrollPolicy.isCompactTouchLike(context)) ...[
-          const SizedBox(height: 10),
-          _falVerificationButton(),
+        const SizedBox(height: 10),
+        _falVerificationButton(),
+        if (!_falVerified && _err != null) ...[
+          const SizedBox(height: 8),
+          _messageBox(text: _err!, isError: true),
         ],
         if (_falOwnerName != null ||
             _falStatus != null ||
@@ -2276,11 +2288,14 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ),
         ],
       ],
+      ),
     );
   }
 
   Widget _fieldUnifiedCommercialReg() {
-    return Column(
+    return AppKeyboardReveal(
+      below: 72,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
@@ -2311,11 +2326,21 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                 : 'MoC registry number (10 digits) — not the unified national no.',
             icon: Icons.apartment_outlined,
           ),
+          onChanged: (value) {
+            final digits = _normalizeDigits(value).replaceAll(RegExp(r'\D'), '');
+            if (digits.length < 10) return;
+            if (_commercialBusy || _busy || _commercialVerified || !_falVerified) {
+              return;
+            }
+            unawaited(_runCommercialLookup());
+          },
           onFieldSubmitted: (_) => _runCommercialLookup(),
         ),
-        if (!ViewportScrollPolicy.isCompactTouchLike(context)) ...[
-          const SizedBox(height: 10),
-          _commercialLookupButton(),
+        const SizedBox(height: 10),
+        _commercialLookupButton(),
+        if (_falVerified && !_commercialVerified && _err != null) ...[
+          const SizedBox(height: 8),
+          _messageBox(text: _err!, isError: true),
         ],
         if (_commercialSnapshot != null &&
             (_commercialSnapshot!['registry_status_ar'] ?? '')
@@ -2375,6 +2400,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ),
         ],
       ],
+      ),
     );
   }
 
@@ -2440,40 +2466,6 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
     );
   }
 
-  Widget _keyboardVerificationBar(BuildContext context) {
-    if (!ViewportScrollPolicy.isCompactTouchLike(context) ||
-        !_profKycRequired) {
-      return const SizedBox.shrink();
-    }
-
-    final Widget? action = !_falVerified
-        ? _falVerificationButton()
-        : (_needsUnifiedCommercialReg && !_commercialVerified)
-            ? _commercialLookupButton()
-            : null;
-    if (action == null) return const SizedBox.shrink();
-
-    final keyboardInset = AppKeyboardInset.bottomOf(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        8,
-        18,
-        keyboardInset > 48 ? keyboardInset : 8,
-      ),
-      child: SafeArea(
-        top: false,
-        bottom: keyboardInset <= 48,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: action,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _fieldNationalId() {
     final verified = _nafathVerifiedNationalId != null;
     return Column(
@@ -2505,6 +2497,18 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                   )
                 : null,
           ),
+          onChanged: (value) {
+            final digits = _normalizeDigits(value).replaceAll(RegExp(r'\D'), '');
+            if (digits.length < 10 || _busy) return;
+            if (_isTeamMemberSignup) {
+              _maybeAutoVerifyTeamMembership();
+              return;
+            }
+            if (_nafathVerifiedNationalId == digits) return;
+            unawaited(
+              _startNafathRegistrationVerification(fromIdentityButton: true),
+            );
+          },
           onFieldSubmitted: (_) {
             if (_isProfessionalAccount) {
               _unifiedNatFocus.requestFocus();
@@ -3632,6 +3636,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                   ? const Icon(Icons.verified_rounded, color: _bankColor)
                   : null,
             ),
+            onChanged: (_) => _maybeAutoVerifyTeamMembership(),
           ),
           const SizedBox(height: 12),
           if (!_teamInviteVerified)
@@ -3712,7 +3717,11 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
           ],
         ],
         const SizedBox(height: 14),
-        if (_err != null) _messageBox(text: _err!, isError: true),
+        if (_err != null &&
+            (!_isProfessionalAccount ||
+                (_falVerified &&
+                    (!_needsUnifiedCommercialReg || _commercialVerified))))
+          _messageBox(text: _err!, isError: true),
         if (_ok != null) _messageBox(text: _ok!, isError: false),
         const SizedBox(height: 14),
         SizedBox(
@@ -3795,16 +3804,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
 
     final child = Padding(
       padding: const EdgeInsets.all(20),
-      child: SingleChildScrollView(
-        primary: true,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-        physics: const ClampingScrollPhysics(),
-        padding: AppKeyboardInset.scrollViewPadding(
-          context,
-          base: EdgeInsets.zero,
-        ),
-        child: content,
-      ),
+      child: content,
     );
 
     return ConstrainedBox(
@@ -3832,44 +3832,46 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               return Scaffold(
                 resizeToAvoidBottomInset: false,
                 backgroundColor: _pageBg,
-                bottomNavigationBar: Builder(
-                  builder: _keyboardVerificationBar,
-                ),
                 body: AppKeyboardStableScope(
-                  child: AqarPrimaryScrollScope(
-                    child: SafeArea(
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 620),
-                                child:
-                                    const AuthTopChrome(appearanceOnly: true),
-                              ),
+                  child: SafeArea(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 620),
+                              child: const AuthTopChrome(appearanceOnly: true),
                             ),
                           ),
-                          Expanded(
-                            child: AppKeyboardPad(
-                              child: LayoutBuilder(
-                                builder: (context, c) {
-                                  final w = c.maxWidth;
-                                  final maxWidth = (w >= 780) ? 620.0 : 640.0;
-
-                                  return Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(18),
-                                      child: _card(maxWidth: maxWidth),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
+                        ),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, c) {
+                              final w = c.maxWidth;
+                              final maxWidth = (w >= 780) ? 620.0 : 640.0;
+                              return SingleChildScrollView(
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.manual,
+                                physics: const ClampingScrollPhysics(),
+                                padding: EdgeInsets.fromLTRB(
+                                  18,
+                                  8,
+                                  18,
+                                  24 +
+                                      AppKeyboardInset.scrollContentBottomOf(
+                                        context,
+                                      ),
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: _card(maxWidth: maxWidth),
+                                ),
+                              );
+                            },
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

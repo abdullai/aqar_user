@@ -52,15 +52,15 @@ class AuthTopChrome extends StatelessWidget {
       builder: (context, _) {
         final t = AppLocalizations.of(context);
         return LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth;
-            final iconOnly = w < 340;
-            final short = w < 540;
-            final h = w < 360 ? 42.0 : 46.0;
-            final iconSize = iconOnly ? 22.0 : (short ? 18.0 : 19.0);
-            final fontSize = short ? 11.4 : 12.6;
+          builder: (context, _) {
+            final screen = MediaQuery.sizeOf(context);
+            final wide = screen.shortestSide >= 600 && screen.width >= 840;
+            final iconOnly = !wide;
+            final h = wide ? 48.0 : 44.0;
+            final iconSize = wide ? 20.0 : 22.0;
+            final fontSize = wide ? 13.0 : 12.0;
 
-            final langLabel = langNotifier.value == 'en' ? 'EN' : 'AR';
+            final langLabel = wide ? (_isAr ? 'اللغة' : 'Language') : '';
             final themeLabel = iconOnly
                 ? ''
                 : switch (themeModeNotifier.value) {
@@ -72,14 +72,9 @@ class AuthTopChrome extends StatelessWidget {
                   };
             final methodLabel = appearanceOnly || iconOnly
                 ? ''
-                : (short
-                    ? (_isAr ? 'طريقة' : 'Method')
-                    : (_isAr ? 'طريقة الدخول' : 'Sign-in'));
-            final supportLabel = iconOnly
-                ? ''
-                : (short
-                    ? (_isAr ? 'الدعم' : 'Help')
-                    : (_isAr ? 'الدعم الفني' : 'Support'));
+                : (_isAr ? 'طريقة الدخول' : 'Sign-in');
+            final supportLabel =
+                iconOnly ? '' : (_isAr ? 'الدعم الفني' : 'Support');
 
             return Semantics(
               container: true,
@@ -115,7 +110,7 @@ class AuthTopChrome extends StatelessWidget {
                           label: langLabel,
                           iconSize: iconSize,
                           fontSize: fontSize,
-                          iconOnly: false,
+                          iconOnly: iconOnly,
                           onTap: busy
                               ? null
                               : () => _showLanguageSheet(context, t: t),

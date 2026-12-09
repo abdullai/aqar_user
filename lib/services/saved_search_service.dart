@@ -50,6 +50,28 @@ class SavedSearchService {
 
   static SupabaseClient get _sb => Supabase.instance.client;
 
+  /// كلمات التثبيت: بقايا العبارة، أو كلمات الجملة إن لم يبقَ شيء بعد فهم النوع والسعر.
+  static List<String> _pinKeywords(ArabicSearchIntent intent, String query) {
+    final fromIntent = intent.keywords
+        .map((e) => e.trim())
+        .where((e) => e.length >= 2)
+        .take(8)
+        .toList();
+    if (fromIntent.isNotEmpty &&
+        !(fromIntent.length == 1 && fromIntent.first.contains(' '))) {
+      return fromIntent;
+    }
+    final tokens = query
+        .split(RegExp(r'\s+'))
+        .map((e) => e.trim())
+        .where((e) => e.length >= 2)
+        .take(8)
+        .toList();
+    if (tokens.isNotEmpty) return tokens;
+    final q = query.trim();
+    return q.isEmpty ? const [] : [q];
+  }
+
   /// يعيد null عند النجاح، أو رمز الخطأ: not_signed_in | limit | empty | failed.
   /// [workLat]/[workLng] تُرسل فقط بعد موافقة المستخدم، وتُقرَّب في الخادم إلى ≈1 كم.
   static Future<String?> save(
@@ -73,7 +95,7 @@ class SavedSearchService {
         'price_min': intent.priceMin,
         'price_max': intent.priceMax,
         'bedrooms_min': intent.bedroomsMin,
-        'keywords': intent.isStructured ? intent.keywords : [q],
+        'keywords': _pinKeywords(intent, q),
         if (withWork) 'work_lat': workLat,
         if (withWork) 'work_lng': workLng,
         if (withWork) 'work_radius_km': (workRadiusKm ?? 10).clamp(1, 100),

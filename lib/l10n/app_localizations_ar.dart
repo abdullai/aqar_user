@@ -46,7 +46,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'افتح القفل برمز الجهاز أو البصمة أو الوجه إن فعّلت ذلك من الإعدادات.';
 
   @override
-  String get forgotUsernameOrPassword => 'نسيت اسم المستخدم أو كلمة المرور؟';
+  String get forgotUsernameOrPassword => 'نسيت بيانات الدخول';
 
   @override
   String get theme => 'المظهر';
@@ -793,25 +793,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get supportTicketResolvedCta => 'تم الحل';
 
   @override
-  String get supportTicketUnresolvedCta => 'لم يتم الحل';
+  String get supportTicketUnresolvedCta => 'الحل لم يتم';
 
   @override
   String get supportTicketEscalateHint =>
-      'يظهر التصعيد بعد مرور 24 ساعة على الرفع إذا لم تُحل التذكرة.';
+      'يظهر التصعيد بعد 72 ساعة إذا لم تستلم الإدارة التذكرة.';
 
   @override
   String get supportTicketEscalateReady =>
-      'انتهت مهلة 24 ساعة وما زالت التذكرة بلا حل. يمكنك التصعيد للإدارة.';
+      'مرّت 72 ساعة ولم تُستلم التذكرة. يمكنك تصعيدها للإدارة.';
 
   @override
   String get supportTicketUnresolvedLocked =>
-      '«لم يتم الحل» و«تم الحل» يظهران بعد رد الإدارة فقط.';
+      '«الحل لم يتم» يظهر بعد رد الإدارة أو إغلاق التذكرة، ثم يختفي 72 ساعة بعد كل إرسال.';
 
   @override
-  String get supportTicketUnresolvedOk => 'التذكرة ما زالت مفتوحة.';
+  String get supportTicketUnresolvedOk => 'أُعيد فتح التذكرة للإدارة.';
 
   @override
-  String get supportTicketSlaHours => 'مهلة التصعيد: 24 ساعة من وقت الرفع.';
+  String get supportTicketSlaHours =>
+      'مهلة التصعيد: 72 ساعة من وقت الرفع إذا لم تُستلم.';
 
   @override
   String get supportTicketRateTitle => 'تقييم الحل';
@@ -852,10 +853,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get opsDeskTicketEscalationSection => 'التصعيد';
 
   @override
-  String get opsDeskSlaOverdue => 'تجاوزت مهلة 24 ساعة — بانتظار رد أو تصعيد';
+  String get opsDeskSlaOverdue =>
+      'تجاوزت مهلة 72 ساعة — بانتظار الاستلام أو التصعيد';
 
   @override
-  String get opsDeskSlaWaiting => 'ضمن مهلة 24 ساعة';
+  String get opsDeskSlaWaiting => 'ضمن مهلة 72 ساعة';
 
   @override
   String get opsDeskTicketNoStaffReply => 'لا يوجد رد إدارة بعد';
@@ -871,18 +873,42 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا توجد إعلانات أو طلبات سوق منشورة منك بعد.';
 
   @override
-  String get cartMarketOffersSectionTitle => 'صفقات قدّمتها';
+  String get cartMarketOffersSectionTitle => 'طلبات عقارية';
 
   @override
   String get cartMarketOffersEmptyHint =>
-      'عندما يقدّم أحدهم إتمام صفقة على إعلانك أو طلبك يظهر في تبويب العروض الواردة.';
+      'عروض الآخرين على إعلانك أو طلبك تظهر في «إعلاناتي وطلباتي».';
 
   @override
-  String get cartTabIncoming => 'عروض واردة';
+  String get cartTabIncoming => 'إعلاناتي وطلباتي';
 
   @override
-  String get cartIncomingEmpty =>
-      'لا توجد عروض إتمام صفقة على إعلاناتك أو طلباتك بعد.';
+  String get cartIncomingEmpty => 'لا توجد عروض على إعلاناتك أو طلباتك بعد.';
+
+  @override
+  String get cartPaneMineHint =>
+      'اضغط العرض ثم أتمّ الصفقة. المالك يرى الصفقة بعد سماحه أو سماح المسوّق.';
+
+  @override
+  String get cartPaneOffersHint =>
+      'سحب العرض يعيده للرئيسية فوراً. بعد الموافقة السحب من الإدارة فقط.';
+
+  @override
+  String get cartWatchOnlyMarketer =>
+      'متابعة فقط حتى الإتمام. الأزرار عند المسوّق الناشر.';
+
+  @override
+  String get ownerRequestDealView => 'طلب الاطلاع على صفقات هذا الإعلان';
+
+  @override
+  String get cartWithdrawBlockedAfterAccept =>
+      'بعد موافقة المالك لا يُسحب العرض إلا من الإدارة.';
+
+  @override
+  String get cartPreviouslyOffered => 'سبق أن قدّمت عرضاً';
+
+  @override
+  String get cartMyListingOffersSection => 'إعلانات عقارية';
 
   @override
   String get cartIncomingSectionRequests => 'على طلباتي';
@@ -950,7 +976,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cartOutgoingEmptyHint =>
-      'عندما تقدّم إتمام صفقة من الرئيسية تظهر هنا للمتابعة.';
+      'عندما تطلب إتمام صفقة من الرئيسية يظهر عرضك هنا. سحبه يعيد الطلب أو الإعلان للرئيسية فوراً.';
 
   @override
   String cartApplicantCount(int used, int max) {
@@ -1027,7 +1053,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get cartTabActive => 'صفقات جارية';
+  String get cartTabActive => 'عروضي';
 
   @override
   String get cartTabCompleted => 'منتهية';
@@ -1052,7 +1078,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String cartIncomingTapHint(int count) {
-    return '$count عرض — اضغط سطراً للتفاصيل';
+    return '$count عرض — اضغط لاختياره وإتمام الصفقة';
   }
 
   @override
@@ -1724,8 +1750,128 @@ class AppLocalizationsAr extends AppLocalizations {
       'إعلاناتك وطلبات التسويق والعروض والعقود—منظّمة هنا وفق دورك كمسوّق أو منشأة.';
 
   @override
+  String get onboardingMyAdsBodyMarketer =>
+      'هذه صفحتك كمسوّق: السوق والعروض والتصريح والنشر. سنمر على تبويباتها قبل أن ننتقل.';
+
+  @override
+  String get onboardingMyAdsBodyOffice =>
+      'هذه صفحة المكتب أو المؤسسة أو الشركة: السوق والعروض والتصريح والنشر حسب دور المنشأة.';
+
+  @override
   String get onboardingMyAdsBodyOwner =>
-      'أدر إعلاناتك وطلباتك كمالك عقار من هذا التبويب.';
+      'هذه صفحتك كمالك: طلبات التسويق والعروض والتصريح وإعلاناتك. سنمر على تبويباتها قبل أن ننتقل.';
+
+  @override
+  String get onboardingOwnerTabWaitingTitle => 'بانتظار عروض المسوقين';
+
+  @override
+  String get onboardingOwnerTabWaitingBody =>
+      'طلباتك التي تنتظر عرض مسوّق تظهر هنا حتى يصل أول عرض.';
+
+  @override
+  String get onboardingOwnerTabOffersTitle => 'العروض المقدمة';
+
+  @override
+  String get onboardingOwnerTabOffersBody =>
+      'هنا العروض التي وصلت. افتح الطلب لتراجعها وتختار المسوّق.';
+
+  @override
+  String get onboardingOwnerTabPermitTitle => 'بانتظار التصريح';
+
+  @override
+  String get onboardingOwnerTabPermitBody =>
+      'بعد اختيار المسوّق تبقى المعاملة هنا حتى يصدر التصريح.';
+
+  @override
+  String get onboardingOwnerTabInactiveTitle => 'لم يتخذ إجراء 72 ساعة';
+
+  @override
+  String get onboardingOwnerTabInactiveBody =>
+      'ما توقف دون إجراء خلال 72 ساعة يظهر هنا لتراجعه.';
+
+  @override
+  String get onboardingOwnerTabCancelledTitle => 'مفسوخ / ملغى';
+
+  @override
+  String get onboardingOwnerTabCancelledBody =>
+      'الطلبات والإعلانات المفسوخة أو الملغاة تبقى هنا للمراجعة.';
+
+  @override
+  String get onboardingOwnerTabReservedTitle => 'العقارات المحجوزة';
+
+  @override
+  String get onboardingOwnerTabReservedBody =>
+      'إعلاناتك المحجوزة ضمن صفقة تظهر في هذا التبويب.';
+
+  @override
+  String get onboardingOwnerTabCompletedTitle => 'صفقات مكتملة';
+
+  @override
+  String get onboardingOwnerTabCompletedBody =>
+      'الصفقات التي اكتملت من إعلاناتك أو طلباتك تُحفظ هنا.';
+
+  @override
+  String get onboardingOwnerTabListingsTitle => 'إعلاناتي';
+
+  @override
+  String get onboardingOwnerTabListingsBody =>
+      'إعلاناتك المنشورة كمالك تجدها هنا وتفتح البطاقة للتفاصيل.';
+
+  @override
+  String get onboardingMarketerTabMarketTitle => 'السوق العقاري';
+
+  @override
+  String get onboardingMarketerTabMarketBody =>
+      'طلبات الملاك المتاحة لك كمسوّق أو منشأة. افتح الطلب لتقديم عرض.';
+
+  @override
+  String get onboardingMarketerTabOffersTitle => 'عروضي';
+
+  @override
+  String get onboardingMarketerTabOffersBody =>
+      'العروض التي قدّمتها من صفحتي تبقى هنا حتى يرد المالك.';
+
+  @override
+  String get onboardingMarketerTabPermitTitle => 'إصدار التصريح';
+
+  @override
+  String get onboardingMarketerTabPermitBody =>
+      'بعد موافقة المالك تنتقل المعاملة إلى إصدار التصريح.';
+
+  @override
+  String get onboardingMarketerTabPermit72Title => 'التصريح 72 ساعة';
+
+  @override
+  String get onboardingMarketerTabPermit72Body =>
+      'مهلة التصريح خلال 72 ساعة. أكمل الإجراء قبل انتهاء المهلة.';
+
+  @override
+  String get onboardingMarketerTabInactiveTitle => 'بدون إجراء 72';
+
+  @override
+  String get onboardingMarketerTabInactiveBody =>
+      'ما توقف دون إجراء خلال 72 ساعة يظهر هنا للمتابعة.';
+
+  @override
+  String get onboardingMarketerTabPublishedTitle => 'منشور / محجوز';
+
+  @override
+  String get onboardingMarketerTabPublishedBody =>
+      'الإعلانات التي نشرتها أو حُجزت ضمن صفقة تظهر هنا.';
+
+  @override
+  String get onboardingMarketerTabTerminatedTitle => 'مفسوخ / ملغى';
+
+  @override
+  String get onboardingMarketerTabTerminatedBody =>
+      'المعاملات المفسوخة أو الملغاة تبقى هنا للرجوع إليها.';
+
+  @override
+  String get onboardingSavedSearchTitle => 'البحث المحفوظ';
+
+  @override
+  String get onboardingSavedSearchBody =>
+      'من هذه الأيقونة تكتب ما تبحث عنه وتثبّته. عند ظهور إعلان أو طلب مطابق يصلك تنبيه وصوت، والرقم على الرمز يختفي عند فتح النافذة.';
 
   @override
   String get onboardingFavoritesTitle => 'المفضلة';
@@ -1742,18 +1888,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'إعلاناتك العقارية وطلبات السوق التي قدّمتها تظهر كبطاقات مثل الرئيسية — افتحها من تبويب «طلباتي/إعلاناتي».';
 
   @override
-  String get onboardingQuickBrowseTitle => 'استكشاف سريع';
+  String get onboardingQuickBrowseTitle => 'التصفح السريع';
 
   @override
   String get onboardingQuickBrowseBody =>
-      'يفتح لك مقاطع عقارية قصيرة للتصفّح السريع. مرّر بين المقاطع، واضغط ما يلفت انتباهك لمعرفة المزيد.';
+      'يفتح مقاطع الشورت للتصفح السريع. مرّر بين المقاطع، واضغط ما يلفت انتباهك لفتح البطاقة.';
 
   @override
   String get onboardingCartTitle => 'صفقاتي';
 
   @override
   String get onboardingCartBody =>
-      'تابع العقارات التي أضفتها إلى صفقاتك، وارجع إليها لمراجعة تفاصيلها قبل المتابعة.';
+      'في «عروضي» عروضك التي قدّمتها من الرئيسية. في «إعلاناتي وطلباتي» العروض التي وصلت على إعلانك أو طلبك. اختر العرض ثم أتمم الصفقة.';
 
   @override
   String get onboardingChatTitle => 'الدردشة';

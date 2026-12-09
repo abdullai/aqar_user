@@ -21,6 +21,7 @@ class PublisherIdentityOptionsCard extends StatelessWidget {
     this.enabled = true,
     this.hidePhoneOptions = false,
     this.marketContactLocked = false,
+    this.allowAlias = true,
   });
 
   final bool isAr;
@@ -43,13 +44,20 @@ class PublisherIdentityOptionsCard extends StatelessWidget {
   /// نص نظامي: التواصل يُكشف بعد موافقة المالك على عرض مسوّق.
   final bool marketContactLocked;
 
+  /// الاسم المستعار خيار فقط بعد حفظه من الإعدادات، وفي الإجراءات التي تسمح به.
+  final bool allowAlias;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 420;
-    final alias = displayAlias.trim().isEmpty
-        ? (isAr ? '— غير مضبوط —' : '— not set —')
-        : displayAlias.trim();
+    final aliasSaved = displayAlias.trim().isNotEmpty;
+    final showAlias = allowAlias && aliasSaved;
+    final shownSource =
+        showAlias ? nameSource : PublicNameSource.official;
+    final alias = aliasSaved
+        ? displayAlias.trim()
+        : (isAr ? '— غير مضبوط —' : '— not set —');
     final official = officialName.trim().isEmpty
         ? (isAr ? '— غير متوفر —' : '— unavailable —')
         : officialName.trim();
@@ -107,51 +115,66 @@ class PublisherIdentityOptionsCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            _labeledBlock(
-              context,
-              label: isAr ? 'الاسم الظاهر' : 'Visible name',
-              child: SegmentedButton<PublicNameSource>(
-                segments: [
-                  ButtonSegment(
-                    value: PublicNameSource.official,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        isAr ? 'المعتمد' : 'Official',
-                        maxLines: 1,
+            if (showAlias)
+              _labeledBlock(
+                context,
+                label: isAr ? 'الاسم الظاهر' : 'Visible name',
+                child: SegmentedButton<PublicNameSource>(
+                  segments: [
+                    ButtonSegment(
+                      value: PublicNameSource.official,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          isAr ? 'المعتمد' : 'Official',
+                          maxLines: 1,
+                        ),
                       ),
+                      tooltip: official,
                     ),
-                    tooltip: official,
-                  ),
-                  ButtonSegment(
-                    value: PublicNameSource.display,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        isAr ? 'المستعار' : 'Alias',
-                        maxLines: 1,
+                    ButtonSegment(
+                      value: PublicNameSource.display,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          isAr ? 'المستعار' : 'Alias',
+                          maxLines: 1,
+                        ),
                       ),
+                      tooltip: alias,
                     ),
-                    tooltip: alias,
+                  ],
+                  selected: {shownSource},
+                  onSelectionChanged: !enabled || onNameSourceChanged == null
+                      ? null
+                      : (s) {
+                          if (s.isEmpty) return;
+                          onNameSourceChanged!(s.first);
+                        },
+                  style: ButtonStyle(
+                    visualDensity: narrow
+                        ? VisualDensity.compact
+                        : VisualDensity.standard,
                   ),
-                ],
-                selected: {nameSource},
-                onSelectionChanged: !enabled || onNameSourceChanged == null
-                    ? null
-                    : (s) {
-                        if (s.isEmpty) return;
-                        onNameSourceChanged!(s.first);
-                      },
-                style: ButtonStyle(
-                  visualDensity: narrow
-                      ? VisualDensity.compact
-                      : VisualDensity.standard,
+                ),
+              )
+            else
+              _labeledBlock(
+                context,
+                label: isAr ? 'الاسم الظاهر' : 'Visible name',
+                child: Text(
+                  isAr ? 'المعتمد: $official' : 'Official: $official',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 6),
             Text(
-              nameSource == PublicNameSource.official
+              shownSource == PublicNameSource.official
                   ? (isAr ? 'سيظهر: $official' : 'Shows: $official')
                   : (isAr ? 'سيظهر: $alias' : 'Shows: $alias'),
               maxLines: 2,

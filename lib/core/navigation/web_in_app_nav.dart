@@ -281,11 +281,17 @@ class WebInAppNavObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute == null) return;
     WebInAppNav.notePush(route, nested: nested);
+    if (!nested && DashboardReturnMemory.tracks(route)) {
+      DashboardReturnMemory.remember();
+    }
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     WebInAppNav.notePop(route, nested: nested);
+    if (!nested && DashboardReturnMemory.tracks(route)) {
+      DashboardReturnMemory.restore();
+    }
   }
 }
 

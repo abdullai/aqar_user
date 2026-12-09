@@ -3,12 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../main.dart' show langNotifier, themeModeNotifier;
 import '../core/session/user_appearance_session.dart';
 import '../core/session/return_after_auth.dart';
+import '../core/session/app_session.dart';
 import '../services/auth_service.dart';
 import '../services/fast_login_service.dart';
 import '../services/account_completion_service.dart';
@@ -21,6 +23,7 @@ import '../services/session_tracking_service.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/theme/app_text_scale.dart';
 import '../widgets/auth_top_chrome.dart';
+import '../widgets/foreign_lock_keep_dialog.dart';
 import '../widgets/login_known_user_hero.dart';
 import '../widgets/nafath_login_sheet.dart';
 import '../widgets/caps_aware_password_field.dart';
@@ -49,6 +52,9 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   bool _busy = false;
   bool _err = false;
   bool _showBio = false;
+  bool _bioFaceOn = false;
+  bool _bioFingerOn = false;
+  bool _bioKeyIsFingerprint = false;
   bool _pinEnabled = true;
   bool _passwordMode = false;
   FastUnlockMode _unlockMode = FastUnlockMode.password;
@@ -105,16 +111,19 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       if (!mounted) return;
       final hasSession = Supabase.instance.client.auth.currentSession != null;
       if (!hasSession) {
-        if (kIsWeb) {
-          Navigator.pushReplacementNamed(context, '/login');
-          return;
-        }
-        final stay = InactivityAuthLanding.isActive ||
-            await FastLoginService.canSoftLockSession();
-        if (!stay) {
-          if (!mounted) return;
-          Navigator.pushReplacementNamed(context, '/login');
-          return;
+        final retained = await FastLoginService.hasRetainedForeignLock();
+        if (!retained) {
+          if (kIsWeb) {
+            Navigator.pushReplacementNamed(context, '/login');
+            return;
+          }
+          final stay = InactivityAuthLanding.isActive ||
+              await FastLoginService.canSoftLockSession();
+          if (!stay) {
+            if (!mounted) return;
+            Navigator.pushReplacementNamed(context, '/login');
+            return;
+          }
         }
       }
 
@@ -194,6 +203,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       if (!mounted) return;
       setState(() {
         _showBio = false;
+        _bioKeyIsFingerprint = false;
         _unlockMode =
             _pinEnabled ? FastUnlockMode.pinOnly : FastUnlockMode.password;
         if (!_pinEnabled) _passwordMode = true;
@@ -208,11 +218,16 @@ class _FastLoginScreenState extends State<FastLoginScreen>
           mode == FastUnlockMode.biometricOnly ||
           mode == FastUnlockMode.pinWithBiometric;
       final preferPassword = await FastLoginService.preferPasswordSurface();
+      final faceOn = await FastLoginService.isFaceLoginPreferred();
+      final fingerprintOn = await FastLoginService.isFingerprintLoginPreferred();
 
       if (!mounted) return;
       setState(() {
         _unlockMode = mode;
         _showBio = enabled;
+        _bioFaceOn = faceOn;
+        _bioFingerOn = fingerprintOn;
+        _bioKeyIsFingerprint = fingerprintOn && !faceOn;
         if (preferPassword) {
           _passwordMode = true;
         } else if (mode == FastUnlockMode.faceOnly ||
@@ -301,6 +316,43 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   }
 
   Future<void> _goUnlockedHome({required String loginMethod}) async {
+    var restoredOwner = false;
+    if (loginMethod != 'password_unlock' &&
+        !await FastLoginService.sessionMatchesDeviceLock()) {
+      restoredOwner = await FastLoginService.restoreRetainedOwnerSession();
+      if (!restoredOwner ||
+          !await FastLoginService.sessionMatchesDeviceLock()) {
+        if (!mounted) return;
+        await showAppDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(
+              _isAr ? 'قفل حساب آخر' : 'Another account’s lock',
+            ),
+            content: Text(
+              _isAr
+                  ? 'الدخول السريع والبصمة على هذا الجهاز لحساب آخر، ولا يفتحان الجلسة الحالية.'
+                  : 'Quick sign-in and biometrics on this device belong to another account and do not open the current session.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(_isAr ? 'حسناً' : 'OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
+    if (restoredOwner && mounted) {
+      final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+      if (uid.isNotEmpty) {
+        try {
+          await context.read<AppSession>().setUser(uid);
+        } catch (_) {}
+      }
+    }
     final confirmed = await AuthChallengeService.confirmTrustedNativeUnlock();
     if (!confirmed.fullyAuthenticated) {
       InactivityAuthLanding.release();
@@ -406,6 +458,10 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       _err = false;
     });
 
+    try {
+      await FastLoginService.stageCurrentLockSession();
+    } catch (_) {}
+
     final result = await AuthService.login(
       username: username,
       password: password,
@@ -416,8 +472,26 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     setState(() => _busy = false);
 
     if (result.ok) {
+      final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+      if (uid.isNotEmpty) {
+        final kept = await settleForeignDeviceLock(
+          context,
+          isAr: _isAr,
+          uid: uid,
+        );
+        if (!kept) {
+          try {
+            await FastLoginService.saveUserContext(uid: uid);
+            await FastLoginService.markTrustedInstall(uid: uid);
+          } catch (_) {}
+        }
+      }
+      if (!mounted) return;
       await _goUnlockedHome(loginMethod: 'password_unlock');
     } else {
+      try {
+        await FastLoginService.dropStagedLockSession();
+      } catch (_) {}
       setState(() => _err = true);
       _triggerErrorFeedback();
     }
@@ -563,6 +637,181 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     }
   }
 
+  Widget _quickPinKeypad() {
+    final enabled = !_busy && _pinLockSec == 0;
+    void pushDigit(String digit) {
+      if (!enabled) return;
+      final next = FastLoginService.normalizeDigits(_pin + digit);
+      if (next.length > _pinLen) return;
+      _pin = next;
+      _pinController.text = next;
+      if (_err) setState(() => _err = false);
+      if (next.length == _pinLen) unawaited(_submitPin());
+    }
+
+    void backspace() {
+      if (!enabled || _pin.isEmpty) return;
+      _pin = _pin.substring(0, _pin.length - 1);
+      _pinController.text = _pin;
+      if (_err) setState(() => _err = false);
+    }
+
+    final bothBio = _showBio && _bioFaceOn && _bioFingerOn;
+    final bioIcon = !_showBio || bothBio
+        ? null
+        : (_bioKeyIsFingerprint
+            ? Icons.fingerprint_rounded
+            : Icons.face_retouching_natural_rounded);
+
+    Widget bothMark() {
+      final w = MediaQuery.sizeOf(context).width;
+      final compact = w < 380;
+      final iconSize = compact ? 16.0 : (w >= 520 ? 20.0 : 18.0);
+      final icons = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.face_retouching_natural_rounded,
+            size: iconSize,
+            color: _brand,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              '/',
+              style: TextStyle(
+                fontSize: compact ? 12 : 14,
+                fontWeight: FontWeight.w800,
+                color: _brand,
+              ),
+            ),
+          ),
+          Icon(Icons.fingerprint_rounded, size: iconSize, color: _brand),
+        ],
+      );
+      final mark = compact
+          ? icons
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icons,
+                Text(
+                  _isAr ? 'وجه/إصبع' : 'Face/Finger',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: w >= 520 ? 11 : 9,
+                    fontWeight: FontWeight.w800,
+                    color: _brand,
+                  ),
+                ),
+              ],
+            );
+      return Semantics(
+        button: true,
+        label: _isAr ? 'الوجه أو الإصبع' : 'Face or fingerprint',
+        child: mark,
+      );
+    }
+
+  Widget key(
+    String label,
+    VoidCallback? onTap, {
+    IconData? icon,
+    Widget? mark,
+  }) {
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Material(
+            color: _brand.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: SizedBox(
+                height: mark != null && MediaQuery.sizeOf(context).width >= 380
+                    ? 58
+                    : 52,
+                child: Center(
+                  child: mark ??
+                      (icon != null
+                          ? Icon(icon, color: _brand, size: 26)
+                          : Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            )),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget row(List<Widget> children) {
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(children: children),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Column(
+        children: [
+          row([
+            key('1', enabled ? () => pushDigit('1') : null),
+            key('2', enabled ? () => pushDigit('2') : null),
+            key('3', enabled ? () => pushDigit('3') : null),
+          ]),
+          row([
+            key('4', enabled ? () => pushDigit('4') : null),
+            key('5', enabled ? () => pushDigit('5') : null),
+            key('6', enabled ? () => pushDigit('6') : null),
+          ]),
+          row([
+            key('7', enabled ? () => pushDigit('7') : null),
+            key('8', enabled ? () => pushDigit('8') : null),
+            key('9', enabled ? () => pushDigit('9') : null),
+          ]),
+          row([
+            bioIcon == null
+                ? (bothBio
+                    ? key(
+                        '',
+                        enabled && _showBio
+                            ? () => unawaited(_tryBiometric(fromAuto: false))
+                            : null,
+                        mark: bothMark(),
+                      )
+                    : const Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: SizedBox(height: 52),
+                        ),
+                      ))
+                : key(
+                    '',
+                    enabled && _showBio
+                        ? () => unawaited(_tryBiometric(fromAuto: false))
+                        : null,
+                    icon: bioIcon,
+                  ),
+            key('0', enabled ? () => pushDigit('0') : null),
+            key(
+              '',
+              enabled ? backspace : null,
+              icon: Icons.backspace_outlined,
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
   String _bioHint() {
     switch (_unlockMode) {
       case FastUnlockMode.faceOnly:
@@ -619,13 +868,12 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                         label: _isAr ? 'رمز الدخول السريع' : 'Quick PIN',
                         labelTextAlign: TextAlign.center,
                         enabled: !_busy && _pinLockSec == 0,
-                        autofocus: _pinLockSec == 0,
+                        autofocus: false,
+                        hideSystemKeyboard: true,
                         onChanged: (value) {
                           if (!mounted) return;
-                          setState(() {
-                            _pin = value;
-                            _err = false;
-                          });
+                          _pin = value;
+                          if (_err) setState(() => _err = false);
                           if (value.length == _pinLen &&
                               !_busy &&
                               _pinLockSec == 0) {
@@ -819,7 +1067,9 @@ class _FastLoginScreenState extends State<FastLoginScreen>
               )
             : const SizedBox(height: 6);
 
-        return UnscaledTextScope(
+        return PopScope(
+          canPop: false,
+          child: UnscaledTextScope(
           child: Directionality(
             textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
             child: ScrollConfiguration(
@@ -865,7 +1115,9 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                         ),
                         Expanded(
                           child: AppKeyboardPad(
-                            child: SingleChildScrollView(
+                            child: LayoutBuilder(
+                            builder: (context, constraints) {
+                            return SingleChildScrollView(
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
                             padding: EdgeInsets.fromLTRB(
@@ -874,10 +1126,16 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                               hPad,
                               20 + bottomInset,
                             ),
-                            child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
+                                maxWidth: maxCard,
+                              ),
+                              child: Center(
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(maxWidth: maxCard),
                                 child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     const LoginBrandHero(),
                                     const SizedBox(height: 12),
@@ -888,8 +1146,43 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                       compact: isNarrow,
                                       showPasswordPrompt: _passwordMode,
                                       welcomeText: _isAr
-                                          ? 'أهلاً بك في تطبيق ${AppBranding.displayNameForContext(context, isAr: true)}'
+                                          ? 'أهلاً بك في ${AppBranding.displayNameForContext(context, isAr: true)}'
                                           : 'Welcome to ${AppBranding.displayNameForContext(context, isAr: false)}',
+                                      belowWelcome: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 7,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _brand.withValues(alpha: 0.09),
+                                          borderRadius:
+                                              BorderRadius.circular(99),
+                                          border: Border.all(
+                                            color: _brand.withValues(alpha: 0.2),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.verified_user_rounded,
+                                              size: 16,
+                                              color: _brand,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              _isAr
+                                                  ? 'تسجيل دخول آمن'
+                                                  : 'Secure sign-in',
+                                              style: const TextStyle(
+                                                color: _brand,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                       roleLabel: _accountType.isEmpty
                                           ? null
                                           : ChatPeerService.accountTypeLabel(
@@ -897,47 +1190,14 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                               _isAr,
                                             ),
                                     ),
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _brand.withValues(alpha: 0.09),
-                                        borderRadius: BorderRadius.circular(99),
-                                        border: Border.all(
-                                          color: _brand.withValues(alpha: 0.2),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            Icons.verified_user_rounded,
-                                            size: 16,
-                                            color: _brand,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            _isAr
-                                                ? 'تسجيل دخول آمن'
-                                                : 'Secure sign-in',
-                                            style: const TextStyle(
-                                              color: _brand,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                     busyBar,
                                     const SizedBox(height: 14),
                                     if (_passwordMode) ...[
                                       passwordBlock,
                                     ] else if (_pinEnabled) ...[
                                       pinFields,
+                                      const SizedBox(height: 14),
+                                      _quickPinKeypad(),
                                     ] else ...[
                                       bioOnlyBlock,
                                     ],
@@ -965,7 +1225,10 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                   ],
                                 ),
                               ),
+                              ),
                             ),
+                            );
+                            },
                             ),
                           ),
                         ),
@@ -975,6 +1238,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                 ),
               ),
             ),
+          ),
           ),
         );
       },

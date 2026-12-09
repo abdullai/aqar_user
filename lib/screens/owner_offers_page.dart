@@ -20,7 +20,7 @@ import '../core/marketing/marketing_offer_fee.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_ui_context.dart';
 import '../core/haptics/app_haptics.dart';
-import '../core/notifications/app_sound_coordinator.dart';
+import '../core/notifications/in_app_notification_sound.dart';
 import '../core/notifications/hub_workflow_sound.dart';
 import '../core/listing/listing_media_hydration.dart';
 import '../services/chat_peer_service.dart';
@@ -671,11 +671,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
         );
       }
       if (!mounted) return;
-      if (_isAr) {
-        await AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/in_app_chime.wav',
-        );
-      }
+      playInAppNotificationChime(kind: 'success');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

@@ -119,6 +119,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   List<Map<String, dynamic>> _directory = const [];
   List<Map<String, dynamic>> _team = const [];
   List<Map<String, dynamic>> _audit = const [];
+  List<Map<String, dynamic>> _roleChanges = const [];
   List<AdItem> _ads = const [];
   Set<String> _seenTicketIds = {};
   Set<String> _seenReportIds = {};
@@ -182,7 +183,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     }
     _userQ.addListener(_onUserQueryChanged);
     unawaited(_load());
-    _poll = Timer.periodic(const Duration(seconds: 22), (_) {
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) {
       if (_isStaff) unawaited(_load(quiet: true));
     });
   }
@@ -237,6 +238,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     var team = <Map<String, dynamic>>[];
     var ads = <AdItem>[];
     var audit = <Map<String, dynamic>>[];
+    var roleChanges = <Map<String, dynamic>>[];
     var promos = <Map<String, dynamic>>[];
     var campaigns = <Map<String, dynamic>>[];
     var intel = <String, dynamic>{};
@@ -262,6 +264,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           filter: _userFilter,
         );
         audit = await _acct.listAudit();
+        try {
+          final raw = await Supabase.instance.client
+              .from('account_role_changes')
+              .select(
+                'id,display_name,username,from_type,to_type,direction,listing_count,subscription_carried,subscription_ends_at,credit_halala,difference_halala,created_at',
+              )
+              .order('created_at', ascending: false)
+              .limit(30);
+          roleChanges = (raw as List)
+              .map((row) => Map<String, dynamic>.from(row as Map))
+              .toList();
+        } catch (_) {
+          roleChanges = const [];
+        }
         promos = await _acct.listPromos();
         campaigns = await _acct.listCampaigns();
         await _acct.runDueCampaigns();
@@ -275,6 +291,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         ads = _ads;
         directory = _directory;
         audit = _audit;
+        roleChanges = _roleChanges;
         promos = _promos;
         campaigns = _campaigns;
       }
@@ -288,7 +305,10 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final isNew = _chimeReady &&
         (ids.any((id) => !_seenTicketIds.contains(id)) ||
             reportIds.any((id) => !_seenReportIds.contains(id)));
-    if (isNew) playInAppNotificationChime();
+    if (isNew) {
+      final newTicket = ids.any((id) => !_seenTicketIds.contains(id));
+      playInAppNotificationChime(kind: newTicket ? 'support' : 'alert');
+    }
     setState(() {
       _profile = p;
       _marketRow = market;
@@ -297,6 +317,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       _team = team;
       _ads = ads;
       _audit = audit;
+      _roleChanges = roleChanges;
       _promos = promos;
       _campaigns = campaigns;
       _intel = intel;
@@ -617,6 +638,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Future<void> _reply(SupportTicketRow row) async {
     final l10n = AppLocalizations.of(context)!;
     await _tickets.staffOpenTicket(row.id);
+    await _tickets.dismissTicketNotice(row.shortRef);
     await _load();
     if (!mounted) return;
     var latest = row;
@@ -2111,6 +2133,88 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     );
   }
 
+  String _roleWord(String raw) {
+    return switch (raw.trim().toLowerCase()) {
+      'individual_seller' ||
+      'owner_individual' ||
+      'individual' ||
+      'user' ||
+      'owner' =>
+        _isAr ? 'مالك فرد' : 'Individual owner',
+      'marketer' => _isAr ? 'مسوّق' : 'Marketer',
+      'office' || 'agency' => _isAr ? 'مكتب' : 'Office',
+      'institution' => _isAr ? 'مؤسسة' : 'Institution',
+      'company' => _isAr ? 'شركة عقارية' : 'Company',
+      'photographer' => _isAr ? 'مصور' : 'Photographer',
+      _ => raw,
+    };
+  }
+
+  Widget _roleChangeLog() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _isAr ? 'سجل تغيير نوع الحساب' : 'Account type changes',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        if (_roleChanges.isEmpty)
+          Text(
+            _isAr
+                ? 'لا توجد ترقيات أو تنزيلات مسجّلة بعد.'
+                : 'No upgrades or downgrades are recorded yet.',
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 220),
+            child: ListView(
+              shrinkWrap: true,
+              children: _roleChanges.map(_roleChangeTile).toList(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _roleChangeTile(Map<String, dynamic> row) {
+            final direction = '${row['direction'] ?? ''}';
+            final directionLabel = switch (direction) {
+              'upgrade' => _isAr ? 'ترقية' : 'Upgrade',
+              'downgrade' => _isAr ? 'تنزيل' : 'Downgrade',
+              _ => _isAr ? 'تحويل' : 'Switch',
+            };
+            final display = '${row['display_name'] ?? ''}'.trim();
+            final username = '${row['username'] ?? ''}'.trim();
+            final name = display.isNotEmpty ? display : username;
+            final carried = row['subscription_carried'] == true;
+            final creditHalala = int.tryParse('${row['credit_halala'] ?? 0}') ?? 0;
+            final diffHalala = int.tryParse('${row['difference_halala'] ?? 0}') ?? 0;
+            final moneyLine = creditHalala == 0 && diffHalala == 0
+                ? ''
+                : '\n${_isAr ? 'المتبقى بالهللة' : 'Remaining halala'}: $creditHalala'
+                    ' · ${_isAr ? 'الفرق' : 'Difference'}: $diffHalala';
+            return Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              child: ListTile(
+                dense: true,
+                title: Text(
+                  name.isEmpty ? (_isAr ? 'مستخدم' : 'User') : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '$directionLabel · ${_roleWord('${row['from_type'] ?? ''}')} → ${_roleWord('${row['to_type'] ?? ''}')}\n'
+                  '${_isAr ? 'إعلانات' : 'Listings'}: ${row['listing_count'] ?? 0}'
+                  ' · ${carried ? (_isAr ? 'نُقلت القيمة المتبقية' : 'Remaining value moved') : (_isAr ? 'بلا نقل اشتراك' : 'No subscription move')}'
+                  '$moneyLine'
+                  '\n${DateHelper.fmtCivilDateTimeRaw(row['created_at'], isAr: _isAr)}',
+                ),
+                isThreeLine: true,
+              ),
+            );
+  }
+
   Widget _usersTab(AppLocalizations l10n) {
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -2133,6 +2237,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             l10n.opsDeskUsersHint,
             style: const TextStyle(height: 1.4, fontWeight: FontWeight.w600),
           ),
+          const SizedBox(height: 8),
+          _roleChangeLog(),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,

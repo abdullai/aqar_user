@@ -16,6 +16,47 @@ class SubscriptionAdminReportService {
 
   final SupabaseClient _sb;
 
+  static String lifecycleEventLabel(String raw, {required bool isAr}) {
+    final key = raw.trim().toLowerCase().replaceAll(' ', '_');
+    const ar = <String, String>{
+      'created': 'إنشاء الاشتراك',
+      'renewed': 'تجديد',
+      'renewal': 'تجديد',
+      'auto_renew': 'تجديد تلقائي',
+      'auto_renewed': 'تجديد تلقائي',
+      'canceled': 'إلغاء',
+      'cancelled': 'إلغاء',
+      'expired': 'انتهى',
+      'payment_failed': 'فشل الدفع',
+      'past_due': 'متأخر السداد',
+      'trial_started': 'بدء التجربة',
+      'upgraded': 'ترقية',
+      'downgraded': 'تخفيض',
+      'paused': 'إيقاف مؤقت',
+      'resumed': 'استئناف',
+    };
+    const en = <String, String>{
+      'created': 'Subscription created',
+      'renewed': 'Renewed',
+      'renewal': 'Renewal',
+      'auto_renew': 'Auto-renew',
+      'auto_renewed': 'Auto-renewed',
+      'canceled': 'Canceled',
+      'cancelled': 'Canceled',
+      'expired': 'Expired',
+      'payment_failed': 'Payment failed',
+      'past_due': 'Past due',
+      'trial_started': 'Trial started',
+      'upgraded': 'Upgraded',
+      'downgraded': 'Downgraded',
+      'paused': 'Paused',
+      'resumed': 'Resumed',
+    };
+    if (key.isEmpty) return isAr ? 'حدث' : 'Event';
+    if (isAr) return ar[key] ?? raw.trim();
+    return en[key] ?? raw.trim();
+  }
+
   Future<bool> isPlatformStaff() async {
     try {
       final r = await _sb.rpc('is_platform_staff');
@@ -112,16 +153,16 @@ class SubscriptionAdminReportService {
             'تاريخ العملية',
           ]
         : [
-            'id',
-            'user_id',
-            'amount',
-            'currency',
-            'payment_method',
-            'status',
-            'purpose',
-            'gateway_transaction_id',
-            'subscription_id',
-            'transaction_date',
+            'ID',
+            'User',
+            'Amount',
+            'Currency',
+            'Payment method',
+            'Status',
+            'Purpose',
+            'Gateway reference',
+            'Subscription',
+            'Transaction date',
           ];
     sheet.appendRow(headers.map(TextCellValue.new).toList());
     for (final r in rows) {
@@ -129,11 +170,11 @@ class SubscriptionAdminReportService {
         TextCellValue('${r['id'] ?? ''}'),
         TextCellValue('${r['user_id'] ?? ''}'),
         TextCellValue(
-          excelAmountCell(_amount(r), isAr: isAr),
+          AppMoney.formatNumber(_amount(r), isAr: isAr, maxFractionDigits: 2),
         ),
         TextCellValue(
           (r['currency'] ?? 'SAR').toString().trim().toUpperCase() == 'SAR'
-              ? AppMoney.sarUiSuffix(isAr: isAr)
+              ? (isAr ? AppMoney.saudiRiyalSignUnicode : 'SAR')
               : '${r['currency'] ?? 'SAR'}'.trim().toUpperCase(),
         ),
         TextCellValue(
@@ -177,12 +218,12 @@ class SubscriptionAdminReportService {
     final headers = isAr
         ? ['المعرف', 'المستخدم', 'الاشتراك', 'الحدث', 'الحمولة', 'الوقت']
         : [
-            'id',
-            'user_id',
-            'subscription_id',
-            'event_type',
-            'payload',
-            'created_at',
+            'ID',
+            'User',
+            'Subscription',
+            'Event',
+            'Details',
+            'Time',
           ];
     sheet.appendRow(headers.map(TextCellValue.new).toList());
     for (final r in rows) {
@@ -190,7 +231,12 @@ class SubscriptionAdminReportService {
         TextCellValue('${r['id'] ?? ''}'),
         TextCellValue('${r['user_id'] ?? ''}'),
         TextCellValue('${r['subscription_id'] ?? ''}'),
-        TextCellValue('${r['event_type'] ?? ''}'),
+        TextCellValue(
+          SubscriptionAdminReportService.lifecycleEventLabel(
+            '${r['event_type'] ?? ''}',
+            isAr: isAr,
+          ),
+        ),
         TextCellValue('${r['payload'] ?? ''}'),
         TextCellValue(_fmt(r['created_at'], isAr: isAr)),
       ]);

@@ -283,6 +283,11 @@ class InAppNotificationRouter {
       return;
     }
 
+    if (typeLower == 'support_ticket' || deepRoute == 'support') {
+      await _goDashboard(context, enriched, lang);
+      return;
+    }
+
     if (deepRoute == InAppDeepRoutes.subscriptionsHub ||
         deepRoute == 'subscriptions_hub' ||
         typeLower == InAppNotifTypes.billingPaymentSuccess) {

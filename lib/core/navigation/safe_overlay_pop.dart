@@ -18,6 +18,9 @@ abstract final class SafeOverlayPop {
   /// يُحقَن من [UserDashboard] — يفحص جسم اللوحة دون تنفيذ عملية إغلاق.
   static bool Function()? canPopNested;
 
+  /// ملاح جسم اللوحة. إغلاق صفحة فوقه يمر من [popNested] ليعيد التبويب السابق.
+  static GlobalKey<NavigatorState>? nestedNavigatorKey;
+
   /// يحدد إن كان هناك مسار ظاهر يمكن إغلاقه دون إسقاط هيكل التطبيق.
   /// يستخدمه شريط الصفحة حتى لا يعرض زر X لا يملك عملية إغلاق حقيقية.
   static bool canPop({
@@ -123,8 +126,22 @@ abstract final class SafeOverlayPop {
     try {
       final route = ModalRoute.of(context);
       final local = Navigator.of(context);
-      if (local.canPop() &&
-          (route is PopupRoute || (route != null && !isShellRoute(route)))) {
+      if (route is PopupRoute && local.canPop()) {
+        _pop(local, result);
+        return true;
+      }
+      final nested = nestedNavigatorKey?.currentState;
+      if (nested != null &&
+          identical(local, nested) &&
+          route != null &&
+          !isShellRoute(route) &&
+          popNested != null &&
+          (canPopNested?.call() ?? nested.canPop())) {
+        var popped = false;
+        ProgrammaticPopGuard.run(() => popped = popNested!());
+        if (popped) return true;
+      }
+      if (local.canPop() && route != null && !isShellRoute(route)) {
         _pop(local, result);
         return true;
       }
@@ -144,5 +161,30 @@ abstract final class SafeOverlayPop {
       if (root.canPop() && popIfOverlay(root, result)) return true;
     } catch (_) {}
     return false;
+  }
+}
+
+/// يتذكّر تبويب اللوحة عند فتح أي صفحة ويعيده عند إغلاقها.
+abstract final class DashboardReturnMemory {
+  static int? Function()? readTab;
+  static void Function(int tab)? writeTab;
+  static final List<int> _tabs = <int>[];
+
+  static bool tracks(Route<dynamic> route) {
+    if (route is PopupRoute<dynamic>) return false;
+    if (route is! PageRoute<dynamic>) return false;
+    return !SafeOverlayPop.isShellRoute(route);
+  }
+
+  static void remember() {
+    final tab = readTab?.call();
+    if (tab == null) return;
+    _tabs.add(tab);
+  }
+
+  static void restore() {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs.removeLast();
+    writeTab?.call(tab);
   }
 }

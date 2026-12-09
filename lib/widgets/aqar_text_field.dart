@@ -18,12 +18,8 @@ void _advanceOrUnfocus(BuildContext context) {
   }
 }
 
-/// هامش سفلي يكفي لإبقاء الحقل فوق الكيبورد مع بقاء التمرير في الخلفية.
-EdgeInsets aqarFieldScrollPadding(BuildContext context) {
-  final extra = AppKeyboardInset.scrollContentBottomOf(context);
-  final bottom = extra > 0 ? (extra * 0.35).clamp(24.0, 80.0) : 10.0;
-  return EdgeInsets.fromLTRB(8, 10, 8, bottom);
-}
+/// صفر حتى لا يرفع Flutter الحقل إلى أعلى الشاشة عند التركيز.
+EdgeInsets aqarFieldScrollPadding(BuildContext context) => EdgeInsets.zero;
 
 /// تحديد كامل للنص عند النقر المزدوج — بدون اعتراض إيماءات التحديد الجزئي.
 void aqarSelectAllText(TextEditingController? controller) {

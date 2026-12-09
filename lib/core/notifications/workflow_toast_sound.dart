@@ -65,5 +65,10 @@ void playWorkflowToastSound(String notificationType) {
     return;
   }
 
+  if (t.contains('support')) {
+    playInAppNotificationChime(kind: 'support');
+    return;
+  }
+
   playInAppNotificationChime();
 }

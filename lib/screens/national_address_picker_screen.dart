@@ -617,8 +617,7 @@ class _NationalAddressPickerScreenState
                 ),
               ),
             ),
-          if (!keyboardOpen)
-            Align(
+          Align(
               alignment: Alignment.bottomCenter,
               child: Material(
                 color: cs.surface,

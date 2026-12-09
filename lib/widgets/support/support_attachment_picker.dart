@@ -13,11 +13,13 @@ class SupportAttachmentPicker extends StatelessWidget {
     required this.files,
     required this.onChanged,
     this.enabled = true,
+    this.allowVideo = false,
   });
 
   final List<SupportLocalAttachment> files;
   final ValueChanged<List<SupportLocalAttachment>> onChanged;
   final bool enabled;
+  final bool allowVideo;
 
   bool get _isMobileFamily =>
       defaultTargetPlatform == TargetPlatform.android ||
@@ -41,16 +43,18 @@ class SupportAttachmentPicker extends StatelessWidget {
       final res = await FilePicker.platform.pickFiles(
         allowMultiple: true,
         withData: true,
-        type: FileType.custom,
-        allowedExtensions: const [
-          'jpg',
-          'jpeg',
-          'png',
-          'webp',
-          'gif',
-          'pdf',
-          'heic',
-        ],
+        type: allowVideo ? FileType.any : FileType.custom,
+        allowedExtensions: allowVideo
+            ? null
+            : const [
+                'jpg',
+                'jpeg',
+                'png',
+                'webp',
+                'gif',
+                'pdf',
+                'heic',
+              ],
       );
       if (res == null) return;
       final next = [...files];
@@ -102,6 +106,28 @@ class SupportAttachmentPicker extends StatelessWidget {
     }
   }
 
+  Future<void> _pickVideo(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final picker = ImagePicker();
+      final x = await picker.pickVideo(source: ImageSource.gallery);
+      if (x == null) return;
+      final b = await x.readAsBytes();
+      await _addBytes(
+        name: x.name.isNotEmpty
+            ? x.name
+            : 'video_${DateTime.now().millisecondsSinceEpoch}.mp4',
+        bytes: b,
+        mime: 'video/mp4',
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.supportAttachFailed)),
+      );
+    }
+  }
+
   Future<void> _pickCamera(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     try {
@@ -134,7 +160,17 @@ class SupportAttachmentPicker extends StatelessWidget {
     if (n.endsWith('.gif')) return 'image/gif';
     if (n.endsWith('.pdf')) return 'application/pdf';
     if (n.endsWith('.heic')) return 'image/heic';
-    return 'image/jpeg';
+    if (n.endsWith('.mp4')) return 'video/mp4';
+    if (n.endsWith('.mov')) return 'video/quicktime';
+    if (n.endsWith('.webm')) return 'video/webm';
+    if (n.endsWith('.m4v')) return 'video/mp4';
+    if (n.endsWith('.txt')) return 'text/plain';
+    if (n.endsWith('.doc')) return 'application/msword';
+    if (n.endsWith('.docx')) {
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+    if (n.endsWith('.zip')) return 'application/zip';
+    return 'application/octet-stream';
   }
 
   @override
@@ -179,6 +215,16 @@ class SupportAttachmentPicker extends StatelessWidget {
                 icon: const Icon(Icons.photo_camera_outlined, size: 18),
                 label: Text(l10n.supportAttachCamera),
               ),
+              if (allowVideo)
+                OutlinedButton.icon(
+                  onPressed: enabled ? () => _pickVideo(context) : null,
+                  icon: const Icon(Icons.videocam_outlined, size: 18),
+                  label: Text(
+                    Localizations.localeOf(context).languageCode == 'en'
+                        ? 'Video'
+                        : 'فيديو',
+                  ),
+                ),
             ],
           ],
         ),
@@ -189,7 +235,9 @@ class SupportAttachmentPicker extends StatelessWidget {
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: Icon(
-                files[i].mime.contains('pdf')
+                files[i].mime.startsWith('video')
+                    ? Icons.videocam_outlined
+                    : files[i].mime.contains('pdf')
                     ? Icons.picture_as_pdf_outlined
                     : Icons.image_outlined,
                 color: cs.primary,

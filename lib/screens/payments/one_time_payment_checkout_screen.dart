@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/gestures/app_keyboard_inset.dart';
 import '../../core/gestures/app_keyboard_popups.dart';
 import '../../core/navigation/payment_overlay_route.dart';
+import '../../core/navigation/safe_overlay_pop.dart';
 import '../../core/payment/moyasar_web_3ds.dart';
 import '../../core/payment/checkout_journey.dart';
 import '../../core/payment/invoice_document.dart';
@@ -427,7 +428,10 @@ class _OneTimePaymentCheckoutScreenState
   void _hideProcessingOverlay() {
     if (!_processingOverlay || !mounted) return;
     _processingOverlay = false;
-    Navigator.of(context, rootNavigator: true).pop();
+    final root = Navigator.of(context, rootNavigator: true);
+    if (SafeOverlayPop.peekTop(root) is PopupRoute) {
+      root.pop();
+    }
   }
 
   String _paymentErrorMessage(String? code, {String? detail}) {

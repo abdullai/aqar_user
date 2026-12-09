@@ -290,6 +290,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   // =========================
 
   Future<void> _requestResetByUsername() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _err = null;
@@ -775,7 +776,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           ? SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
               padding: EdgeInsets.only(
-                bottom: AppKeyboardInset.layoutPadBottomOf(context),
+                bottom: AppKeyboardInset.scrollContentBottomOf(context),
               ),
               child: content,
             )
@@ -904,6 +905,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       ],
       maxLength: 10,
       textInputAction: TextInputAction.done,
+      onChanged: (value) {
+        final digits = AuthService.normalizeNumbers(value)
+            .replaceAll(RegExp(r'\D'), '');
+        if (digits.length == 10 && !_busy) {
+          unawaited(_requestResetByUsername());
+        }
+      },
       onSubmitted: (_) => _requestResetByUsername(),
       style: TextStyle(
         color: _textPrimary,

@@ -21,7 +21,7 @@ void playHubWorkflowSound(HubWorkflowSoundKind kind) {
     case HubWorkflowSoundKind.newOffer:
       unawaited(
         AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/chat_incoming.wav',
+          assetPath: 'sounds/chat_tone.wav',
           volume: 0.58,
         ),
       );
@@ -29,7 +29,7 @@ void playHubWorkflowSound(HubWorkflowSoundKind kind) {
     case HubWorkflowSoundKind.contractSuccess:
       unawaited(
         AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/in_app_chime.wav',
+          assetPath: 'sounds/success_tone.wav',
           volume: 0.68,
         ),
       );
@@ -37,7 +37,7 @@ void playHubWorkflowSound(HubWorkflowSoundKind kind) {
     case HubWorkflowSoundKind.permitWarning:
       unawaited(
         AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/otp_chime.wav',
+          assetPath: 'sounds/alert_tone.wav',
           volume: 0.52,
         ),
       );

@@ -845,7 +845,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
                         ),
                         AppPageCloseButton(
                           tooltip: widget.isAr ? 'إغلاق' : 'Close',
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => Navigator.pop(ctx, 'closed'),
                         ),
                       ],
                     ),
@@ -920,7 +920,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   Future<void> _guestOpenCenterPlusFlow() async {
     final choice = await _showPlusComposerChoices(guest: true);
-    if (!mounted || choice == null) return;
+    if (!mounted || choice == null || choice == 'closed') return;
     if (choice == 'deal') {
       _showLoginDialog();
       return;
@@ -1038,7 +1038,10 @@ extension _UserDashboardStateActions on _UserDashboardState {
       photographerRequestCount: _plusComposerPhotographerRequestCount,
     );
 
-    if (!mounted || choice == null) return;
+    if (!mounted || choice == null || choice == 'closed') {
+      await _afterPlusComposerClosed('closed');
+      return;
+    }
 
     _rememberPlusOriginTab();
     final selected = choice;
@@ -1798,8 +1801,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
       _showNotification(
         widget.isAr ? 'تمت إضافة الإعلان إلى صفقاتك' : 'Added to My deals',
         widget.isAr
-            ? 'يمكنك متابعة إتمام الصفقة من تبويب «صفقاتي» (72 ساعة).'
-            : 'Continue the deal from the My deals tab (72 hours).',
+            ? 'العرض في «صفقاتي» ← «عروضي». سحبه يعيد الإعلان للرئيسية فوراً.'
+            : 'The offer is in My deals → My offers. Withdrawing it returns the listing to Home immediately.',
+        playSound: true,
       );
 
       _ss(() {
@@ -1924,11 +1928,12 @@ extension _UserDashboardStateActions on _UserDashboardState {
         widget.isAr ? 'تمت إضافة الطلب إلى صفقاتك' : 'Added to My deals',
         added
             ? (widget.isAr
-                ? 'تابع إتمام الصفقة من تبويب «صفقاتي».'
-                : 'Continue the deal from the My deals tab.')
+                ? 'العرض في «صفقاتي» ← «عروضي». سحبه يعيد الطلب للرئيسية فوراً.'
+                : 'The offer is in My deals → My offers. Withdrawing it returns the request to Home immediately.')
             : (widget.isAr
                 ? 'الطلب موجود بالفعل في «صفقاتي».'
                 : 'This request is already in My deals.'),
+        playSound: true,
       );
 
       _ss(() {
@@ -2223,7 +2228,14 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadMyMarketRequestOfferTracking(),
       ]);
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 1);
+      _ss(() => _cartPaneIndex = 0);
+      _showNotification(
+        widget.isAr ? 'تم اختيار العرض' : 'Offer selected',
+        widget.isAr
+            ? 'اضغط العرض ثم «إتمام الصفقة».'
+            : 'Open the offer, then tap Complete deal.',
+        playSound: true,
+      );
     } catch (e) {
       if (!mounted) return;
       _showNotification(
@@ -2289,6 +2301,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
         widget.isAr
             ? 'تم نقل مقدم الصفقة إلى قائمة المستبعدين.'
             : 'The applicant was moved to the excluded list.',
+        playSound: true,
       );
     } catch (e) {
       if (!mounted) return;
@@ -2341,7 +2354,14 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadMineAndOffers(force: true),
       ]);
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 1);
+      _ss(() => _cartPaneIndex = 0);
+      _showNotification(
+        widget.isAr ? 'تم اختيار العرض' : 'Offer selected',
+        widget.isAr
+            ? 'اضغط العرض ثم «إتمام الصفقة».'
+            : 'Open the offer, then tap Complete deal.',
+        playSound: true,
+      );
     } catch (e) {
       if (!mounted) return;
       _showNotification(
@@ -2400,6 +2420,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
           widget.isAr
               ? 'تم نقل مقدم الصفقة إلى المستبعدين.'
               : 'Applicant moved to excluded.',
+          playSound: true,
         );
       }
     } catch (e) {
@@ -2475,28 +2496,67 @@ extension _UserDashboardStateActions on _UserDashboardState {
   Future<void> _cancelReservationFromCart(Map<String, dynamic> r) async {
     final id = (r['id'] ?? '').toString();
     if (id.isEmpty) return;
+    final st = (r['status'] ?? '').toString();
+    if (DealMessagingGate.reservationApprovedByOwner(st)) {
+      final blocked = AppLocalizations.of(context)?.cartWithdrawBlockedAfterAccept;
+      _showNotification(
+        widget.isAr ? 'لا يمكن السحب' : 'Cannot withdraw',
+        blocked ??
+            (widget.isAr
+                ? 'بعد موافقة المالك لا يُسحب العرض إلا من الإدارة.'
+                : 'After the owner accepts, only admin can withdraw this offer.'),
+        isError: true,
+      );
+      return;
+    }
+
+    final previousCart = List<Map<String, dynamic>>.from(_cart);
+    final previousCount = _cartCount;
+    final propertyId = (r['property_id'] ?? '').toString().trim();
+    final previousHold = propertyId.isEmpty
+        ? null
+        : _activeReservationByPropertyId[propertyId];
+    _ss(() {
+      _cart = _cart
+          .where((row) => (row['id'] ?? '').toString() != id)
+          .toList();
+      _cartCount = _cart.length;
+      if (propertyId.isNotEmpty) {
+        _activeReservationByPropertyId.remove(propertyId);
+      }
+      _tabIndex = 0;
+    });
 
     try {
       await ReservationsService.cancelReservation(id);
-
       _propertyCache.clear();
-      await Future.wait([
+      unawaited(Future.wait([
         _loadCart(force: true),
         _loadHome(force: true),
         _loadMineAndOffers(force: true),
-      ]);
-
+      ]));
       if (!mounted) return;
-
       _showNotification(
-        widget.isAr ? 'عاد العقار للنشر' : 'Property published again',
-        widget.isAr ? 'تم إنهاء الحجز بنجاح' : 'Reservation ended successfully',
+        widget.isAr ? 'عاد الإعلان إلى الرئيسية' : 'Listing returned to Home',
+        widget.isAr
+            ? 'تم سحب عرضك فوراً.'
+            : 'Your offer was withdrawn immediately.',
+        playSound: true,
       );
     } catch (e) {
-      final msg = e.toString();
+      if (!mounted) return;
+      _ss(() {
+        _cart = previousCart;
+        _cartCount = previousCount;
+        if (propertyId.isNotEmpty && previousHold != null) {
+          _activeReservationByPropertyId[propertyId] = previousHold;
+        }
+        _tabIndex = 3;
+        _cartPaneIndex = 1;
+      });
       _showNotification(
         widget.isAr ? 'فشل الإلغاء' : 'Cancel Failed',
-        widget.isAr ? 'فشل الإلغاء: $msg' : 'Cancel failed: $msg',
+        RpcUserMessage.of(e, isAr: widget.isAr),
         isError: true,
       );
     }
@@ -2633,7 +2693,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
       final code = (res['error'] ?? '').toString();
       _showNotification(
         ar ? 'تعذّر سحب العرض' : 'Could not withdraw',
-        ar ? individualOfferShortReasonAr(code) : 'Server error: $code',
+        ar
+            ? individualOfferShortReasonAr(code)
+            : individualOfferShortReasonEn(code),
       );
       return;
     }
@@ -2672,6 +2734,13 @@ extension _UserDashboardStateActions on _UserDashboardState {
       _marketRequestIdsWithMyPendingOffer = {
         ..._marketRequestIdsWithMyPendingOffer,
       }..remove(rid);
+      if (!isFinal) {
+        _marketRequestIdsPreviouslyOffered = {
+          ..._marketRequestIdsPreviouslyOffered,
+          rid,
+        };
+      }
+      _tabIndex = 0;
     });
 
     unawaited(_loadMyMarketRequestOfferTracking());
@@ -2686,6 +2755,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
           : (ar
               ? 'تم سحب عرضك وأُعيد الطلب إلى الرئيسية.'
               : 'Offer withdrawn and the request was restored to Home.'),
+      playSound: true,
     );
   }
 

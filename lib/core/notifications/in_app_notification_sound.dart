@@ -28,21 +28,23 @@ abstract final class InAppNotificationSoundPrefs {
   }
 }
 
-/// **الويب:** نغمة من أصول التطبيق عبر [AppSoundCoordinator] (لا يوجد درج إشعارات كالجوال).
-/// **غير الويب (جوال/سطح مكتب):** اهتزاز خفيف + صوت نظام قصير — بدون ملفات WAV
-/// حتى لا تتعارض مع نغمات قنوات الإشعارات التي يضبطها المستخدم على الجهاز.
-void playInAppNotificationChime() {
+/// نغمة مميزة لكل نوع، على الويب والجوال وسطح المكتب.
+void playInAppNotificationChime({String kind = 'notice'}) {
   if (!InAppNotificationSoundPrefs.isEnabled) return;
-  if (kIsWeb) {
-    unawaited(
-      AppSoundCoordinator.playUiEffect(
-        assetPath: 'sounds/in_app_chime.wav',
-        volume: 0.74,
-      ),
-    );
-    return;
-  }
-  unawaited(_nativeInAppBannerFeedback());
+  final asset = switch (kind) {
+    'support' => 'sounds/support_tone.wav',
+    'alert' => 'sounds/alert_tone.wav',
+    'success' => 'sounds/success_tone.wav',
+    'chat' => 'sounds/chat_tone.wav',
+    _ => 'sounds/notice_tone.wav',
+  };
+  unawaited(
+    AppSoundCoordinator.playUiEffect(
+      assetPath: asset,
+      volume: 0.72,
+    ),
+  );
+  if (!kIsWeb) unawaited(_nativeInAppBannerFeedback());
 }
 
 Future<void> _nativeInAppBannerFeedback() async {
@@ -53,6 +55,6 @@ Future<void> _nativeInAppBannerFeedback() async {
     }
   } catch (_) {}
   try {
-    SystemSound.play(SystemSoundType.alert);
+    SystemSound.play(SystemSoundType.click);
   } catch (_) {}
 }

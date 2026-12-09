@@ -153,8 +153,7 @@ void main() {
 
     expect(start, isNonNegative);
     expect(end, greaterThan(start));
-    expect(
-        handler.contains('_dashboardBodyNavKey.currentState?.pop();'), isTrue);
+    expect(handler.contains('_popDashboardBodyRoute()'), isTrue);
     expect(handler.contains('_tabIndex = 0'), isFalse);
     expect(handler.contains('_webVisitedTabs.add(0)'), isFalse);
   });

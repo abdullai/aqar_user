@@ -66,10 +66,23 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
       }
       final inv = await _svc.fetchTeamInventory(oid);
       if (!mounted) return;
+      final listings = _uniqueInventory(inv.listings);
+      final listingIds = {
+        for (final r in listings) '${r['id'] ?? ''}'.trim(),
+      }..remove('');
+      final marketing = _uniqueInventory(
+        inv.marketingRequests,
+        skipIds: listingIds,
+      );
+      final used = {
+        ...listingIds,
+        for (final r in marketing) '${r['id'] ?? ''}'.trim(),
+      }..remove('');
+      final market = _uniqueInventory(inv.marketRequests, skipIds: used);
       setState(() {
-        _listings = inv.listings;
-        _marketing = inv.marketingRequests;
-        _market = inv.marketRequests;
+        _listings = listings;
+        _marketing = marketing;
+        _market = market;
         _names = inv.memberNames;
         _loading = false;
       });
@@ -80,6 +93,20 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
         _loading = false;
       });
     }
+  }
+
+  List<Map<String, dynamic>> _uniqueInventory(
+    List<Map<String, dynamic>> rows, {
+    Set<String> skipIds = const {},
+  }) {
+    final seen = <String>{};
+    final out = <Map<String, dynamic>>[];
+    for (final r in rows) {
+      final id = '${r['id'] ?? r['property_id'] ?? ''}'.trim();
+      if (id.isNotEmpty && (skipIds.contains(id) || !seen.add(id))) continue;
+      out.add(r);
+    }
+    return out;
   }
 
   List<Map<String, dynamic>> get _visible {
@@ -97,35 +124,39 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: AppLogoLoading());
-
     return RefreshIndicator(
       onRefresh: _load,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            child: Row(
               children: [
-                _chip(
-                  cs,
-                  l10n.deskTabTeamInventoryListings,
-                  _TeamInventoryFilter.listings,
-                  _listings.length,
+                Expanded(
+                  child: _chip(
+                    cs,
+                    l10n.deskTabTeamInventoryListings,
+                    _TeamInventoryFilter.listings,
+                    _listings.length,
+                  ),
                 ),
-                _chip(
-                  cs,
-                  l10n.deskTabTeamInventoryMarketingRequests,
-                  _TeamInventoryFilter.marketing,
-                  _marketing.length,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _chip(
+                    cs,
+                    l10n.deskTabTeamInventoryMarketingRequests,
+                    _TeamInventoryFilter.marketing,
+                    _marketing.length,
+                  ),
                 ),
-                _chip(
-                  cs,
-                  l10n.deskTabTeamInventoryMarketRequests,
-                  _TeamInventoryFilter.market,
-                  _market.length,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _chip(
+                    cs,
+                    l10n.deskTabTeamInventoryMarketRequests,
+                    _TeamInventoryFilter.market,
+                    _market.length,
+                  ),
                 ),
               ],
             ),
@@ -143,14 +174,44 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
     int count,
   ) {
     final selected = _filter == value;
-    return FilterChip(
-      selected: selected,
-      label: Text('$label ($count)'),
-      onSelected: (_) => setState(() => _filter = value),
+    final narrow = MediaQuery.sizeOf(context).width < 420;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelWidth = (constraints.maxWidth - 48).clamp(24.0, 220.0);
+        return FilterChip(
+          selected: selected,
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          labelPadding: EdgeInsets.symmetric(horizontal: narrow ? 2 : 6),
+          label: SizedBox(
+            width: labelWidth,
+            child: Text(
+              '$label ($count)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: narrow ? 11 : 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          onSelected: (_) => setState(() => _filter = value),
+        );
+      },
     );
   }
 
   Widget _body(ColorScheme cs, AppLocalizations l10n) {
+    if (_loading) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: const [
+          SizedBox(height: 48),
+          Center(child: AppLogoLoading()),
+        ],
+      );
+    }
     if (_failed) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -201,6 +262,42 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
     );
   }
 
+  String _inventoryStatusLabel(String raw) {
+    final key = raw.trim().toLowerCase().replaceAll(' ', '_');
+    const ar = <String, String>{
+      'waiting_marketers': 'بانتظار المسوقين',
+      'added_by_owner': 'أضافه المالك',
+      'published': 'منشور',
+      'reserved': 'محجوز',
+      'cancelled': 'ملغى',
+      'canceled': 'ملغى',
+      'open': 'مفتوح',
+      'closed': 'مغلق',
+      'pending': 'قيد الانتظار',
+      'active': 'نشط',
+      'sold': 'مباع',
+      'completed': 'مكتمل',
+    };
+    const en = <String, String>{
+      'waiting_marketers': 'Awaiting marketers',
+      'added_by_owner': 'Added by owner',
+      'published': 'Published',
+      'reserved': 'Reserved',
+      'cancelled': 'Cancelled',
+      'canceled': 'Cancelled',
+      'open': 'Open',
+      'closed': 'Closed',
+      'pending': 'Pending',
+      'active': 'Active',
+      'sold': 'Sold',
+      'completed': 'Completed',
+    };
+    if (key.isEmpty) return '';
+    final mapped = _isAr ? ar[key] : en[key];
+    if (mapped != null) return mapped;
+    return LocaleContent.forUi(raw, isAr: _isAr);
+  }
+
   Widget _tile(
     ColorScheme cs,
     AppLocalizations l10n,
@@ -210,9 +307,8 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
     final title = rawTitle.isEmpty
         ? l10n.deskTabTeamInventoryUntitled
         : LocaleContent.forUi(rawTitle, isAr: _isAr);
-    final status = LocaleContent.forUi(
+    final status = _inventoryStatusLabel(
       (r['status'] ?? r['workflow_stage'] ?? '').toString(),
-      isAr: _isAr,
     );
     final city = LocaleContent.forUi(
       (r['city'] ?? '').toString(),
@@ -235,10 +331,11 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
       if (typeLabel.isNotEmpty) typeLabel,
       if (city.isNotEmpty) city,
       if (status.isNotEmpty) status,
-      if (price != null && price > 0)
-        AppMoney.sarPhrase(price.toStringAsFixed(0), isAr: _isAr),
       if (created != null) DateHelper.timeAgo(created, isAr: _isAr),
     ].join(' · ');
+    final priceText = price == null || price <= 0
+        ? ''
+        : AppMoney.formatNumber(price, isAr: _isAr, maxFractionDigits: 0);
     return Card(
       margin: EdgeInsets.zero,
       child: ListTile(
@@ -253,11 +350,24 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-        subtitle: Text(
-          subtitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (subtitle.isNotEmpty)
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            if (priceText.isNotEmpty)
+              AppMoneyInline(
+                amountText: priceText,
+                isAr: _isAr,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
         ),
+        isThreeLine: subtitle.isNotEmpty && priceText.isNotEmpty,
         trailing: views == null
             ? null
             : Column(

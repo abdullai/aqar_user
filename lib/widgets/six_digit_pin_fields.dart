@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../core/input/saudi_input_formatters.dart';
 
+/// خانات الرمز على حقل واحد حتى يظهر الرقم فوراً دون نقل التركيز بين الخانات.
 class SixDigitPinFields extends StatefulWidget {
   const SixDigitPinFields({
     super.key,
@@ -11,6 +11,7 @@ class SixDigitPinFields extends StatefulWidget {
     this.length = 6,
     this.enabled = true,
     this.autofocus = false,
+    this.hideSystemKeyboard = false,
     this.onChanged,
     this.labelTextAlign = TextAlign.start,
   }) : assert(length > 0);
@@ -20,6 +21,9 @@ class SixDigitPinFields extends StatefulWidget {
   final int length;
   final bool enabled;
   final bool autofocus;
+
+  /// لوحة أرقام داخل الشاشة تتولى الإدخال، بلا لوحة النظام.
+  final bool hideSystemKeyboard;
   final ValueChanged<String>? onChanged;
   final TextAlign labelTextAlign;
 
@@ -28,140 +32,50 @@ class SixDigitPinFields extends StatefulWidget {
 }
 
 class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
-  late List<TextEditingController> _fields;
-  late List<FocusNode> _focusNodes;
-  late List<String> _digits;
-  String _lastPublished = '';
+  late final FocusNode _focus;
 
   @override
   void initState() {
     super.initState();
-    _createFields();
-    widget.controller.addListener(_syncFromParent);
-    _syncFromParent();
+    _focus = FocusNode();
+    widget.controller.addListener(_repaint);
+    _focus.addListener(_repaint);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.enabled) _focus.requestFocus();
+      });
+    }
+  }
+
+  void _repaint() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didUpdateWidget(covariant SixDigitPinFields oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_syncFromParent);
-      widget.controller.addListener(_syncFromParent);
-      _syncFromParent();
+      oldWidget.controller.removeListener(_repaint);
+      widget.controller.addListener(_repaint);
     }
-    if (oldWidget.length != widget.length) {
-      _disposeFields();
-      _createFields();
-      _syncFromParent();
-    }
-  }
-
-  void _createFields() {
-    _digits = List<String>.filled(widget.length, '');
-    _fields = List<TextEditingController>.generate(
-      widget.length,
-      (_) => TextEditingController(),
-    );
-    _focusNodes = List<FocusNode>.generate(
-      widget.length,
-      (_) => FocusNode(),
-    );
-  }
-
-  void _disposeFields() {
-    for (final field in _fields) {
-      field.dispose();
-    }
-    for (final focusNode in _focusNodes) {
-      focusNode.dispose();
-    }
-  }
-
-  String _asciiDigits(String value) {
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    final result = StringBuffer();
-    for (final rune in value.runes) {
-      final char = String.fromCharCode(rune);
-      final arabicIndex = arabic.indexOf(char);
-      final persianIndex = persian.indexOf(char);
-      if (arabicIndex >= 0) {
-        result.write(arabicIndex);
-      } else if (persianIndex >= 0) {
-        result.write(persianIndex);
-      } else if (char.codeUnitAt(0) >= 48 && char.codeUnitAt(0) <= 57) {
-        result.write(char);
-      }
-    }
-    return result.toString();
-  }
-
-  void _syncFromParent() {
-    final incoming = _asciiDigits(widget.controller.text);
-    if (incoming == _lastPublished) return;
-    _lastPublished = incoming;
-    for (var i = 0; i < widget.length; i++) {
-      final value = i < incoming.length ? incoming[i] : '';
-      _digits[i] = value;
-      _setFieldValue(i, value);
-    }
-  }
-
-  void _setFieldValue(int index, String value) {
-    if (_fields[index].text == value) return;
-    _fields[index].value = TextEditingValue(
-      text: value,
-      selection: TextSelection.collapsed(offset: value.length),
-    );
-  }
-
-  void _publish() {
-    final value = _digits.join();
-    _lastPublished = value;
-    if (widget.controller.text != value) {
-      widget.controller.value = TextEditingValue(
-        text: value,
-        selection: TextSelection.collapsed(offset: value.length),
-      );
-    }
-    widget.onChanged?.call(value);
-  }
-
-  void _onFieldChanged(int index, String rawValue) {
-    final value = _asciiDigits(rawValue);
-    if (value.isEmpty) {
-      final wasEmpty = _digits[index].isEmpty;
-      _digits[index] = '';
-      _publish();
-      if (wasEmpty && index > 0) _focusNodes[index - 1].requestFocus();
-      return;
-    }
-
-    final pasteAtStart = value.length >= widget.length;
-    final start = pasteAtStart ? 0 : index;
-    for (var i = 0; i < value.length && start + i < widget.length; i++) {
-      _digits[start + i] = value[i];
-      _setFieldValue(start + i, value[i]);
-    }
-    _publish();
-
-    final next = start + value.length;
-    if (next < widget.length) {
-      _focusNodes[next].requestFocus();
-    } else {
-      _focusNodes[widget.length - 1].requestFocus();
+    if (!oldWidget.autofocus && widget.autofocus && widget.enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.enabled) _focus.requestFocus();
+      });
     }
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_syncFromParent);
-    _disposeFields();
+    widget.controller.removeListener(_repaint);
+    _focus.removeListener(_repaint);
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -171,50 +85,93 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(
-            children: List.generate(
-              widget.length,
-              (index) => Expanded(
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    end: index == widget.length - 1 ? 0 : 6,
-                  ),
-                  child: TextField(
-                    controller: _fields[index],
-                    focusNode: _focusNodes[index],
-                    enabled: widget.enabled,
-                    autofocus: widget.autofocus && index == 0,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    textInputAction: index == widget.length - 1
-                        ? TextInputAction.done
-                        : TextInputAction.next,
-                    textAlign: TextAlign.center,
-                    inputFormatters: [
-                      const ArabicDigitsToLatinFormatter(),
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
-                    onChanged: (value) => _onFieldChanged(index, value),
-                    onSubmitted: (_) {
-                      if (index < widget.length - 1) {
-                        _focusNodes[index + 1].requestFocus();
-                      } else {
-                        FocusScope.of(context).unfocus();
-                      }
-                    },
-                    decoration: InputDecoration(
-                      counterText: '',
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                    ),
-                  ),
+        SizedBox(
+          height: 52,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Builder(
+                builder: (context) {
+                  final digits = arabicAndPersianDigitsToLatin(
+                    widget.controller.text,
+                  ).replaceAll(RegExp(r'[^0-9]'), '');
+                  final active = digits.length.clamp(0, widget.length - 1);
+                  return Row(
+                    children: List.generate(widget.length, (index) {
+                      final filled = index < digits.length;
+                      final focused = _focus.hasFocus && index == active &&
+                          digits.length < widget.length;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            end: index == widget.length - 1 ? 0 : 6,
+                          ),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: focused
+                                    ? scheme.primary
+                                    : scheme.outline,
+                                width: focused ? 1.6 : 1,
+                              ),
+                            ),
+                            child: SizedBox(
+                              height: 52,
+                              child: Center(
+                                child: filled
+                                    ? Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: scheme.onSurface,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  );
+                },
+              ),
+              Positioned.fill(
+                child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                enabled: widget.enabled,
+                readOnly: widget.hideSystemKeyboard,
+                showCursor: false,
+                autofocus: widget.hideSystemKeyboard ? false : widget.autofocus,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                textAlign: TextAlign.center,
+                enableSuggestions: false,
+                autocorrect: false,
+                enableInteractiveSelection: false,
+                smartDashesType: SmartDashesType.disabled,
+                smartQuotesType: SmartQuotesType.disabled,
+                style: const TextStyle(color: Colors.transparent, height: 1),
+                cursorColor: Colors.transparent,
+                inputFormatters: [
+                  LatinDigitsOnlyFormatter(maxLength: widget.length),
+                ],
+                onChanged: widget.onChanged,
+                decoration: const InputDecoration(
+                  counterText: '',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  isCollapsed: true,
                 ),
               ),
-            ),
+              ),
+            ],
           ),
         ),
       ],

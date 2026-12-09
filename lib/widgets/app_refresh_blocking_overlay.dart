@@ -2,8 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'app_logo_loading.dart';
 
-/// حاجز تحديث عام: يظلّل الشاشة ويجمّد اللمس حتى ينتهي التحديث.
+/// علامة تحديث: تُظلّل المحتوى دون حجب الشريط العلوي أو التبويبات أو القوائم.
 abstract final class AppRefreshBlockingOverlay {
+  static OverlayEntry? _entry;
+
+  /// يزيل العلامة فوراً عند الانتقال لتبويب أو اختيار من القائمة.
+  static void dismiss() {
+    final entry = _entry;
+    _entry = null;
+    entry?.remove();
+  }
+
   static Future<T> run<T>(
     BuildContext context, {
     required bool isAr,
@@ -12,10 +21,11 @@ abstract final class AppRefreshBlockingOverlay {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return task();
 
+    dismiss();
     final entry = OverlayEntry(
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
-        return AbsorbPointer(
+        return IgnorePointer(
           child: ColoredBox(
             color: Colors.black.withValues(alpha: 0.48),
             child: Center(
@@ -39,19 +49,6 @@ abstract final class AppRefreshBlockingOverlay {
                           fontSize: 16,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isAr
-                            ? 'لا يمكن استخدام الشاشة حتى تكتمل النتائج.'
-                            : 'The screen stays locked until results finish.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -63,10 +60,11 @@ abstract final class AppRefreshBlockingOverlay {
     );
 
     overlay.insert(entry);
+    _entry = entry;
     try {
       return await task();
     } finally {
-      entry.remove();
+      if (identical(_entry, entry)) dismiss();
     }
   }
 }

@@ -482,7 +482,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       final code = (res['error'] ?? '').toString();
       _toast(widget.isAr
           ? individualOfferShortReasonAr(code)
-          : 'Could not withdraw: $code');
+          : individualOfferShortReasonEn(code));
       return;
     }
     widget.onDidChange?.call();
@@ -531,9 +531,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         return AlertDialog(
           insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           title: Text(widget.isAr ? 'إتمام الصفقة' : 'Complete deal'),
-          content: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-            child: Column(
+          content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 AqarTextField(
@@ -576,7 +574,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
                 ),
               ],
             ),
-          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dCtx, false),

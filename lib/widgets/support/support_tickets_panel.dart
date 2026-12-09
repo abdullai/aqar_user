@@ -14,7 +14,9 @@ import '../../core/utils/rpc_user_message.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/support_ticket_service.dart';
 import '../../widgets/aqar_text_field.dart';
+import 'support_attachment_picker.dart';
 import 'support_labeled_table.dart';
+import 'support_ticket_slip.dart';
 
 /// تبويب التذاكر — عرض ومتابعة الشكاوى والاقتراحات.
 class SupportTicketsPanel extends StatefulWidget {
@@ -160,7 +162,15 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
     final left = SupportTicketPolicy.slaRemaining(t);
     if (left == null) return '—';
     if (left == Duration.zero) return l10n.supportTicketEscalateReady;
-    return l10n.supportSlaCountdownHours(left.inHours, left.inMinutes % 60);
+    return _hms(left);
+  }
+
+  String _hms(Duration left) {
+    final h = left.inHours.toString().padLeft(2, '0');
+    final m = (left.inMinutes % 60).toString().padLeft(2, '0');
+    final s = (left.inSeconds % 60).toString().padLeft(2, '0');
+    if (widget.isAr) return '$h س  $m د  $s ث';
+    return '$h:$m:$s';
   }
 
   Future<void> _showRatingDialog(SupportTicketRow t) async {
@@ -274,6 +284,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
   }
 
   Future<void> _openTicketDetail(SupportTicketRow t) async {
+    unawaited(_service.dismissTicketNotice(t.shortRef));
     final l10n = AppLocalizations.of(context)!;
     await showAppModalBottomSheet<void>(
       context: context,
@@ -493,7 +504,9 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                           label: l10n.supportTicketEscalateAvailableAt,
                           child: _bodyText(ctx, _fmtWhen(availableAt)),
                         ),
-                        if (!canEscalate)
+                        if (!SupportTicketPolicy.wasReceived(t) &&
+                            !canEscalate &&
+                            !SupportTicketPolicy.isResolved(t))
                           SupportLabeledRow(
                             label: l10n.supportTicketEscalateRemaining,
                             child: _SupportSlaClock(
@@ -513,7 +526,40 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                   label: Text(l10n.supportTicketCopySnapshot),
                 ),
                 const SizedBox(height: 8),
-                if (!hasStaff)
+                SupportTicketToolRow(
+                  slip: SupportTicketSlip(
+                    publicRef: t.shortRef,
+                    subject: t.subject,
+                    body: t.body,
+                    statusLabel: _statusLabel(l10n, t),
+                    openedAt: t.createdAt,
+                    isAr: widget.isAr,
+                    followNote: widget.isAr
+                        ? 'هذه تذكرة حسابك. من خارج المنصة تُفتح برقمك ورمز جوالك، ولا تظهر تذاكر غيرك.'
+                        : 'This is your account ticket. Outside the platform it opens with your number and mobile code. Other tickets stay hidden.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (SupportTicketPolicy.unresolvedCoolingDown(t))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _SupportSlaClock(
+                      ticket: t,
+                      isAr: widget.isAr,
+                      labelOf: (row) {
+                        final until = SupportTicketPolicy.unresolvedLockedUntil(row);
+                        if (until == null) return '—';
+                        final left = until.difference(DateTime.now());
+                        if (left.isNegative) {
+                          return widget.isAr ? 'متاح الآن' : 'Available now';
+                        }
+                        return widget.isAr
+                            ? 'يعود «الحل لم يتم» بعد ${_hms(left)}'
+                            : '“Solution not done” returns in ${_hms(left)}';
+                      },
+                    ),
+                  ),
+                if (!hasStaff && !canUnresolved)
                   Text(
                     l10n.supportTicketUnresolvedLocked,
                     style: TextStyle(
@@ -540,11 +586,105 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                         OutlinedButton(
                           onPressed: () async {
                             Navigator.pop(ctx);
-                            await _runFeedback(
-                              ticketId: t.id,
-                              action: 'unresolved',
+                            final noteCtrl = TextEditingController();
+                            final files = <SupportLocalAttachment>[];
+                            final sent = await showAppDialog<bool>(
+                              context: context,
+                              builder: (dialogCtx) => StatefulBuilder(
+                                builder: (dialogCtx, setLocal) => AlertDialog(
+                                  title: Text(l10n.supportTicketUnresolvedCta),
+                                  content: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        AqarTextField(
+                                          controller: noteCtrl,
+                                          minLines: 3,
+                                          maxLines: 6,
+                                          keyboardType: TextInputType.multiline,
+                                          textInputAction: TextInputAction.newline,
+                                          autofocus: true,
+                                          decoration: InputDecoration(
+                                            labelText: widget.isAr
+                                                ? 'اكتب المشكلة من جديد'
+                                                : 'Rewrite the problem',
+                                            border: const OutlineInputBorder(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        SupportAttachmentPicker(
+                                          files: files,
+                                          allowVideo: true,
+                                          onChanged: (v) => setLocal(() {
+                                            files
+                                              ..clear()
+                                              ..addAll(v);
+                                          }),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogCtx, false),
+                                      child: Text(widget.isAr ? 'إلغاء' : 'Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(dialogCtx, true),
+                                      child: Text(widget.isAr ? 'إرسال' : 'Send'),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             );
-                            if (mounted) {
+                            final note = noteCtrl.text.trim();
+                            final picked = List<SupportLocalAttachment>.from(files);
+                            noteCtrl.dispose();
+                            if (sent != true || note.length < 10) return;
+                            var ok = false;
+                            if (picked.isEmpty) {
+                              try {
+                                await _service.userFeedback(
+                                  ticketId: t.id,
+                                  action: 'unresolved',
+                                  feedback: note,
+                                );
+                                ok = true;
+                                if (mounted) await _reload();
+                              } catch (e) {
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      RpcUserMessage.of(e, isAr: widget.isAr),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } else {
+                              final result = await _service.reopenMine(
+                                ticketId: t.id,
+                                note: note,
+                                attachments: picked,
+                              );
+                              ok = result.ok;
+                              if (!mounted) return;
+                              if (ok) {
+                                await _reload();
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      widget.isAr
+                                          ? 'تعذر إرسال المتابعة.'
+                                          : 'Could not send the follow-up.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
+                            if (ok && mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(l10n.supportTicketUnresolvedOk),
@@ -666,7 +806,7 @@ class _SupportSlaClockState extends State<_SupportSlaClock> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }

@@ -173,6 +173,75 @@ void main() {
       );
       expect(snap.showPin, isTrue);
     });
+
+    test('enabled methods stay listed on the password surface', () {
+      const snap = LoginMethodSnapshot(
+        host: LoginHostKind.nativeMobile,
+        trustedThisInstall: true,
+        firstPasswordDone: true,
+        hasSession: true,
+        hasKnownUser: true,
+        pinEnabled: true,
+        faceEnabled: false,
+        fingerprintEnabled: true,
+        preferPassword: true,
+        unlockMode: FastUnlockMode.pinWithBiometric,
+        serverTrusted: true,
+      );
+      expect(snap.showPin, isTrue);
+      expect(snap.showFace, isFalse);
+      expect(snap.showFingerprint, isTrue);
+      expect(snap.visibleMethods, contains(LoginMethodKind.pin));
+      expect(snap.visibleMethods, contains(LoginMethodKind.fingerprint));
+      expect(snap.visibleMethods, isNot(contains(LoginMethodKind.face)));
+      expect(snap.autoOpenFastLogin, isFalse);
+    });
+
+    test('a kept lock stays available before the new account signs in', () {
+      const snap = LoginMethodSnapshot(
+        host: LoginHostKind.nativeMobile,
+        trustedThisInstall: true,
+        firstPasswordDone: true,
+        hasSession: false,
+        hasKnownUser: true,
+        pinEnabled: true,
+        faceEnabled: true,
+        fingerprintEnabled: true,
+        preferPassword: true,
+        unlockMode: FastUnlockMode.pinWithBiometric,
+        retainedForeignLock: true,
+      );
+      expect(snap.showPin, isTrue);
+      expect(snap.showFace, isTrue);
+      expect(snap.showFingerprint, isTrue);
+      expect(snap.autoOpenFastLogin, isFalse);
+      expect(snap.visibleMethods, contains(LoginMethodKind.pin));
+      expect(snap.visibleMethods, contains(LoginMethodKind.face));
+      expect(snap.visibleMethods, contains(LoginMethodKind.fingerprint));
+    });
+
+    test('quick methods stay hidden until the user enables them', () {
+      const snap = LoginMethodSnapshot(
+        host: LoginHostKind.nativeMobile,
+        trustedThisInstall: true,
+        firstPasswordDone: true,
+        hasSession: true,
+        hasKnownUser: true,
+        pinEnabled: false,
+        faceEnabled: false,
+        fingerprintEnabled: false,
+        preferPassword: false,
+        unlockMode: FastUnlockMode.password,
+        serverTrusted: true,
+      );
+      expect(snap.showAnyQuickUnlock, isFalse);
+      expect(snap.visibleMethods, isNot(contains(LoginMethodKind.pin)));
+      expect(snap.visibleMethods, isNot(contains(LoginMethodKind.face)));
+      expect(
+        snap.visibleMethods,
+        isNot(contains(LoginMethodKind.fingerprint)),
+      );
+    });
   });
 
   test('OTP length is 6 digits', () {

@@ -240,7 +240,16 @@ class _SubscriptionStaffReportsPanelState
                       rows: _billing.take(40).map((r) {
                         return DataRow(
                           cells: [
-                            DataCell(Text(_amountLabel(r))),
+                            DataCell(
+                              AppMoneyInline(
+                                amountText: AppMoney.formatNumber(
+                                  _amt(r),
+                                  isAr: widget.isAr,
+                                  maxFractionDigits: 2,
+                                ),
+                                isAr: widget.isAr,
+                              ),
+                            ),
                             DataCell(
                               Text(
                                 InvoiceCopy.methodLabel(
@@ -297,7 +306,14 @@ class _SubscriptionStaffReportsPanelState
                   rows: _lifecycle.take(25).map((r) {
                     return DataRow(
                       cells: [
-                        DataCell(Text('${r['event_type'] ?? ''}')),
+                        DataCell(
+                          Text(
+                            SubscriptionAdminReportService.lifecycleEventLabel(
+                              '${r['event_type'] ?? ''}',
+                              isAr: widget.isAr,
+                            ),
+                          ),
+                        ),
                         DataCell(
                           Text(
                             DateHelper.fmtCivilDateTimeRaw(

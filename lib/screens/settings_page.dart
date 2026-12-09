@@ -88,10 +88,12 @@ import 'profile_enrollment_gate_screen.dart';
 import 'regulatory_operator_checklist_screen.dart';
 import 'session_history_screen.dart';
 import 'switch_account_screen.dart';
+import '../widgets/account_upgrade_card.dart';
 
 /// أقسام الإعدادات — ويب: تبويب لكل قسم، جوال: صف يفتح الشاشة الفرعية.
 enum _SettingsSection {
   profile,
+  upgrade,
   accountHub,
   security,
   organization,
@@ -498,15 +500,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _keyboardAwareDialogBody(Widget child) {
     return Builder(
       builder: (ctx) {
-        final inset = AppKeyboardInset.bottomOf(ctx);
-        return AnimatedPadding(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.only(bottom: inset > 0 ? inset * 0.35 : 0),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.zero,
-            child: child,
-          ),
+        final slack = AppKeyboardInset.scrollContentBottomOf(ctx);
+        return SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+          padding: EdgeInsets.only(bottom: slack),
+          child: child,
         );
       },
     );
@@ -4716,10 +4714,33 @@ class _SettingsPageState extends State<SettingsPage> {
   // Layout: web tabs + mobile hub
   // =========================
 
+  bool get _canChangeAccountRole {
+    final raw = _accountTypeRaw.trim().toLowerCase();
+    return const {
+      'user',
+      'individual',
+      'individual_seller',
+      'owner_individual',
+      'owner',
+      'seller',
+      'buyer',
+      'customer',
+      'public_user',
+      'publicuser',
+      'marketer',
+      'office',
+      'agency',
+      'institution',
+      'company',
+      'photographer',
+    }.contains(raw);
+  }
+
   List<_SettingsSection> _visibleSettingsSections() {
     // تبويبات مدمجة بلا تكرار — «المؤسسة» تُدار من «إدارتي».
     final out = <_SettingsSection>[
       _SettingsSection.profile,
+      if (_canChangeAccountRole) _SettingsSection.upgrade,
       _SettingsSection.security,
       _SettingsSection.devices, // يشمل الجلسات في المحتوى
       _SettingsSection.appDevice, // يشمل الصلاحيات
@@ -4736,6 +4757,8 @@ class _SettingsPageState extends State<SettingsPage> {
     switch (s) {
       case _SettingsSection.profile:
         return _isAr ? 'الملف الشخصي' : 'Profile';
+      case _SettingsSection.upgrade:
+        return _isAr ? 'تغيير نوع الحساب' : 'Change account type';
       case _SettingsSection.accountHub:
         return t?.settingsSectionAccountHub ??
             (_isAr ? 'الحساب والجولة التعريفية' : 'Account & guided tour');
@@ -4770,6 +4793,8 @@ class _SettingsPageState extends State<SettingsPage> {
     switch (s) {
       case _SettingsSection.profile:
         return _isAr ? 'الملف' : 'Profile';
+      case _SettingsSection.upgrade:
+        return _isAr ? 'تغيير' : 'Change';
       case _SettingsSection.accountHub:
         return _isAr ? 'حساب' : 'Account';
       case _SettingsSection.security:
@@ -4801,6 +4826,8 @@ class _SettingsPageState extends State<SettingsPage> {
     switch (s) {
       case _SettingsSection.profile:
         return Icons.person_outline_rounded;
+      case _SettingsSection.upgrade:
+        return Icons.upgrade_rounded;
       case _SettingsSection.accountHub:
         return Icons.hub_outlined;
       case _SettingsSection.security:
@@ -4876,6 +4903,18 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 12),
           _accountHubCard(),
         ];
+      case _SettingsSection.upgrade:
+        return [
+          AccountUpgradeCard(
+            isAr: _isAr,
+            currentAccountType: _accountTypeRaw,
+            onUpgraded: () async {
+              await _loadUser();
+              if (!mounted) return;
+              Navigator.of(context).pop(true);
+            },
+          ),
+        ];
       case _SettingsSection.accountHub:
         return [_accountHubCard()];
       case _SettingsSection.security:
@@ -4924,7 +4963,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final compact = _useCompactSettingsHub;
     final children = _settingsSectionContent(s);
     final list = ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        14,
+        16,
+        28 + AppKeyboardInset.scrollContentBottomOf(context),
+      ),
       children: [
         ...children,
       ],

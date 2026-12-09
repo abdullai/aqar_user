@@ -27,10 +27,17 @@ class _CustomReportBuilderScreenState extends State<CustomReportBuilderScreen> {
   @override
   void initState() {
     super.initState();
+    final isAr = (widget.lang ?? langNotifier.value).toLowerCase() != 'en';
     final i = widget.initialConfig;
-    _title = TextEditingController(text: i?.title ?? 'Custom report');
+    _title = TextEditingController(
+      text: i?.title ?? (isAr ? 'تقرير مخصص' : 'Custom report'),
+    );
     _cols = TextEditingController(
-      text: i == null ? 'Col A, Col B' : i.columns.join(', '),
+      text: i == null
+          ? (isAr
+              ? 'العنوان، المبلغ، التاريخ، الحالة'
+              : 'Title, Amount, Date, Status')
+          : i.columns.join(', '),
     );
     _filters = TextEditingController(text: i?.filtersDescription ?? '');
   }
@@ -51,8 +58,10 @@ class _CustomReportBuilderScreenState extends State<CustomReportBuilderScreen> {
         .toList();
     return ReportConfig(
       id: 'custom',
-      title: _title.text.trim().isEmpty ? 'Report' : _title.text.trim(),
-      columns: parts.isEmpty ? ['Column'] : parts,
+      title: _title.text.trim().isEmpty
+          ? (_isAr ? 'تقرير' : 'Report')
+          : _title.text.trim(),
+      columns: parts.isEmpty ? [_isAr ? 'العمود' : 'Column'] : parts,
       rows: widget.initialConfig?.rows ?? const [],
       filtersDescription: _filters.text.trim(),
     );
@@ -111,8 +120,8 @@ class _CustomReportBuilderScreenState extends State<CustomReportBuilderScreen> {
           const SizedBox(height: 24),
           Text(
             _isAr
-                ? 'يُربط لاحقاً باستعلامات خادم عند تفعيل view_reports / view_analytics.'
-                : 'Wire server queries when analytics permissions are enabled.',
+                ? 'أعمدة يمكنك إضافتها: العنوان، المبلغ، التاريخ، الحالة، المدينة، النوع، المعلن، رقم الطلب. افصلها بفاصلة.'
+                : 'Columns you can add: Title, Amount, Date, Status, City, Type, Advertiser, Request number. Separate them with commas.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),

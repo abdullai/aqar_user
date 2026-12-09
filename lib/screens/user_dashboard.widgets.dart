@@ -1420,6 +1420,7 @@ class _HomeMixedTimeline extends StatelessWidget {
     this.dealSubscriptionBlocked = false,
     this.onSubscribeForDeal,
     this.marketRequestApplicantCount,
+    this.previouslyOfferedRequest,
   });
 
   final List<HomeMixedFeedEntry> entries;
@@ -1472,6 +1473,7 @@ class _HomeMixedTimeline extends StatelessWidget {
   final bool dealSubscriptionBlocked;
   final VoidCallback? onSubscribeForDeal;
   final int Function(String requestId)? marketRequestApplicantCount;
+  final bool Function(String requestId)? previouslyOfferedRequest;
 
   /// عند `true` (تبويب «إعلاناتي/طلباتي»): تُغلَّف كل بطاقة إعلان وصلت لمرحلة
   /// النشر العام (`published` أو `reserved`) بشارة «منشور» صغيرة في الزاوية
@@ -1583,6 +1585,7 @@ class _HomeMixedTimeline extends StatelessWidget {
       onCopyMarketRequestWebLink: onCopyMarketRequestWebLink,
       onShareMarketRequestFromCard: onShareMarketRequestFromCard,
       dealApplicantCount: marketRequestApplicantCount?.call(r.id) ?? 0,
+      previouslyOffered: previouslyOfferedRequest?.call(r.id) ?? false,
     );
   }
 
@@ -1713,6 +1716,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
     this.dealSubscriptionBlocked = false,
     this.onSubscribeForDeal,
     this.dealApplicantCount = 0,
+    this.previouslyOffered = false,
   });
 
   final MarketPropertyRequestRow request;
@@ -1738,6 +1742,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
   final bool dealSubscriptionBlocked;
   final VoidCallback? onSubscribeForDeal;
   final int dealApplicantCount;
+  final bool previouslyOffered;
 
   /// رقم الطلب العقاري من الخادم فقط ([MarketPropertyRequestRow.requestPublicCode])؛ لا يُشتق من UUID.
   static String? _requestPublicTenDigit(MarketPropertyRequestRow r) {
@@ -1999,6 +2004,29 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
       dateCaption: isAr ? 'تاريخ الطلب' : 'Requested',
       presence: null,
       leadingExtras: [
+        if (previouslyOffered)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: cs.tertiaryContainer,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text(
+                  AppLocalizations.of(context)?.cartPreviouslyOffered ??
+                      (isAr ? 'سبق أن قدّمت عرضاً' : 'You previously offered'),
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: cs.onTertiaryContainer,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (InstantMarketRequestBadge.showsFor(r.requestPriority)) ...[
           InstantMarketRequestFeatureStrip(isAr: isAr),
         ],
@@ -3238,6 +3266,15 @@ class _RealEstateCard extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: PopupMenuButton<String>(
                 padding: EdgeInsets.zero,
+                useRootNavigator: true,
+                requestFocus: false,
+                position: PopupMenuPosition.under,
+                popUpAnimationStyle: const AnimationStyle(
+                  duration: Duration(milliseconds: 180),
+                  reverseDuration: Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  reverseCurve: Curves.easeInCubic,
+                ),
                 constraints: const BoxConstraints.tightFor(
                   width: 36,
                   height: 36,
@@ -3246,7 +3283,7 @@ class _RealEstateCard extends StatelessWidget {
                 icon:
                     const Icon(Icons.more_vert, color: Colors.white, size: 20),
                 color: cs.surface,
-                elevation: 2,
+                elevation: 8,
                 onSelected: (v) {
                   if (v == 'edit') onEditProperty?.call();
                   if (v == 'delete') onDeleteProperty?.call();
@@ -3259,6 +3296,7 @@ class _RealEstateCard extends StatelessWidget {
                 itemBuilder: (ctx) => [
                   if (onEditProperty != null)
                     PopupMenuItem(
+                      height: 48,
                       value: 'edit',
                       child: Row(
                         children: [
@@ -3268,7 +3306,7 @@ class _RealEstateCard extends StatelessWidget {
                             child: Text(
                               isAr ? 'تعديل' : 'Edit',
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                         ],
@@ -3276,6 +3314,7 @@ class _RealEstateCard extends StatelessWidget {
                     ),
                   if (onDeleteProperty != null)
                     PopupMenuItem(
+                      height: 48,
                       value: 'delete',
                       child: Row(
                         children: [
@@ -3285,7 +3324,8 @@ class _RealEstateCard extends StatelessWidget {
                             child: Text(
                               isAr ? 'حذف' : 'Delete',
                               style: TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
                                 color: cs.error,
                               ),
                             ),
@@ -3295,6 +3335,7 @@ class _RealEstateCard extends StatelessWidget {
                     ),
                   if (hasCopy)
                     PopupMenuItem(
+                      height: 48,
                       value: 'copy',
                       child: Row(
                         children: [
@@ -3304,7 +3345,7 @@ class _RealEstateCard extends StatelessWidget {
                             child: Text(
                               isAr ? 'نسخ الرابط' : 'Copy link',
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                         ],
@@ -3312,6 +3353,7 @@ class _RealEstateCard extends StatelessWidget {
                     ),
                   if (hasShare)
                     PopupMenuItem(
+                      height: 48,
                       value: 'share',
                       child: Row(
                         children: [
@@ -3322,7 +3364,7 @@ class _RealEstateCard extends StatelessWidget {
                             child: Text(
                               isAr ? 'مشاركة' : 'Share',
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                         ],
@@ -3330,6 +3372,7 @@ class _RealEstateCard extends StatelessWidget {
                     ),
                   if (onViewsPillTap != null)
                     PopupMenuItem(
+                      height: 48,
                       value: 'views',
                       child: Row(
                         children: [
@@ -3340,7 +3383,7 @@ class _RealEstateCard extends StatelessWidget {
                             child: Text(
                               isAr ? 'المشاهدات' : 'Views',
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                         ],

@@ -18,27 +18,26 @@ void main() {
     expect(next.text, 'SAVE153');
   });
 
-  test('numeric formatters preserve active IME composing text', () {
+  test('numeric formatters latinize digits even while IME is composing', () {
     const value = TextEditingValue(
       text: '١٢٫٥',
       selection: TextSelection.collapsed(offset: 4),
       composing: TextRange(start: 0, end: 4),
     );
 
-    expect(
-      const ArabicDigitsToLatinFormatter().formatEditUpdate(
-        TextEditingValue.empty,
-        value,
-      ),
+    final arabic = const ArabicDigitsToLatinFormatter().formatEditUpdate(
+      TextEditingValue.empty,
       value,
     );
-    expect(
-      const LatinDecimalNumberFormatter().formatEditUpdate(
-        TextEditingValue.empty,
-        value,
-      ),
+    expect(arabic.text, '12٫5');
+    expect(arabic.composing, TextRange.empty);
+
+    final decimal = const LatinDecimalNumberFormatter().formatEditUpdate(
+      TextEditingValue.empty,
       value,
     );
+    expect(decimal.text, '12.5');
+    expect(decimal.composing, TextRange.empty);
   });
 
   testWidgets(
@@ -102,8 +101,29 @@ void main() {
         ),
       ),
     );
-    expect(slack, greaterThanOrEqualTo(80));
-    expect(slack, lessThanOrEqualTo(240));
+    expect(slack, closeTo(320, 1));
+  });
+
+  testWidgets('dialog lane still keeps scroll slack for covered fields',
+      (tester) async {
+    late double slack;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(390, 800)),
+        child: AppKeyboardScope(
+          inset: 320,
+          child: AppKeyboardLaneScope(
+            child: Builder(
+              builder: (context) {
+                slack = AppKeyboardInset.scrollContentBottomOf(context);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(slack, closeTo(320, 1));
   });
 
   test('visible field is left in place before the keyboard opens', () {
@@ -162,6 +182,48 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  testWidgets('page footer stays at the bottom while the keyboard is open',
+      (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 800)),
+        child: AppKeyboardScope(
+          inset: 320,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: AppKeyboardPad(
+              child: Column(
+                children: [
+                  Expanded(child: SizedBox()),
+                  Text('next-bar'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final bar = tester.getRect(find.text('next-bar'));
+    final surface =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(bar.bottom, closeTo(surface, 2));
+  });
+
+  test('covered tall field stays at the top of the lane', () {
+    const fieldTop = 100.0;
+    const visibleTop = 24.0;
+    final delta = AppKeyboardFieldLane.scrollDelta(
+      fieldTop: fieldTop,
+      fieldHeight: 500,
+      visibleTop: visibleTop,
+      visibleBottom: 400,
+    );
+
+    expect(delta, isNotNull);
+    expect(fieldTop - delta!, visibleTop);
   });
 
   test('tall field aligns to the top when it cannot fit in the lane', () {

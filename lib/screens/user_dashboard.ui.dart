@@ -83,6 +83,26 @@ class _UserDashboardState extends State<UserDashboard>
     },
   );
 
+  /// بعد اختيار المستخدم تبويباً: لا يخطفه إغلاق مسار قديم إلى الرئيسية.
+  DateTime? _tabUserLockUntil;
+
+  void _applyReturnedDashboardTab(int saved) {
+    if (!mounted || _userChoseDashboardTab) return;
+    final lock = _tabUserLockUntil;
+    if (lock != null &&
+        DateTime.now().isBefore(lock) &&
+        saved != _tabIndex) {
+      return;
+    }
+    if (_tabIndex == saved) return;
+    _suppressFeedReloadUntil = DateTime.now().add(const Duration(seconds: 2));
+    _ss(() {
+      _tabIndex = saved.clamp(0, _kDashboardTabCount - 1);
+      _bottomNavTransientIndex = null;
+      if (kIsWeb) _webVisitedTabs.add(_tabIndex);
+    });
+  }
+
   /// عناوين المسارات المضمّنة تحت التحية (إدارتي / إعدادات / …).
   final List<String?> _nestedTitleStack = <String?>[];
 
@@ -107,6 +127,7 @@ class _UserDashboardState extends State<UserDashboard>
   Timer? _homeFeedRealtimeDebounce;
   bool _didInitialLoad = false;
   bool _shortsRouteOpen = false;
+  int? _tabBeforeShorts;
   bool _dashboardMapRouteOpen = false;
   bool _resumeQuickBrowseHandled = false;
   bool _reloading = false;
@@ -200,6 +221,7 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   bool _showDashboardOnboarding = false;
+  bool _savedSearchesOpen = false;
 
   /// إعادة الجولة من الإعدادات فقط — بعدها يُعرض اختيار الألوان مرة.
   bool _offerAccentAfterTourReplay = false;
@@ -221,6 +243,8 @@ class _UserDashboardState extends State<UserDashboard>
       GlobalKey(debugLabel: 'tour-support-destination');
   final GlobalKey _tourFiltersTargetKey =
       GlobalKey(debugLabel: 'tour-home-search-filters');
+  final GlobalKey _tourSavedSearchTargetKey =
+      GlobalKey(debugLabel: 'tour-saved-search');
   final GlobalKey _tourMapTargetKey =
       GlobalKey(debugLabel: 'tour-listings-map');
   final GlobalKey _tourAudienceTargetKey =
@@ -749,18 +773,6 @@ class _UserDashboardState extends State<UserDashboard>
     return _keepCurrentTab(
       () => Navigator.of(context, rootNavigator: true).push<T>(route),
     );
-  }
-
-  Object? _captureOverlayNavMemory() => _tabIndex;
-
-  void _restoreOverlayNavMemory(Object? snap) {
-    if (snap is! int || !mounted || _userChoseDashboardTab) return;
-    if (_tabIndex == snap) return;
-    _ss(() {
-      _tabIndex = snap.clamp(0, _kDashboardTabCount - 1);
-      _bottomNavTransientIndex = null;
-      if (kIsWeb) _webVisitedTabs.add(_tabIndex);
-    });
   }
 
   void _jumpMyPageHubTabs({int? ownerTabIndex, int? marketerTabIndex}) {
@@ -1339,6 +1351,118 @@ class _UserDashboardState extends State<UserDashboard>
     }
   }
 
+  List<SavedSearchMatchItem> _visibleSavedSearchMatches() {
+    final out = <SavedSearchMatchItem>[];
+    for (final row in _notifications) {
+      final type = (row['type'] ?? '').toString().toLowerCase();
+      if (type != 'saved_search_match') continue;
+      final data = _notifDataMap(row);
+      if (data['archived'] == true) continue;
+      final title = (row['title'] ?? data['title_ar'] ?? '').toString().trim();
+      out.add(
+        SavedSearchMatchItem(
+          notificationId: (row['id'] ?? '').toString(),
+          title: title.isEmpty
+              ? (_isArabic ? 'نتيجة مطابقة' : 'Matching result')
+              : title,
+          propertyId: (data['property_id'] ?? data['preview_property_id'] ?? '')
+              .toString(),
+          requestId: (data['market_request_id'] ?? '').toString(),
+          savedSearchId: (data['saved_search_id'] ?? '').toString(),
+        ),
+      );
+    }
+    return out;
+  }
+
+  int get _savedSearchUnreadCount {
+    var n = 0;
+    for (final row in _notifications) {
+      if ((row['type'] ?? '').toString().toLowerCase() !=
+          'saved_search_match') {
+        continue;
+      }
+      if (row['is_read'] == true) continue;
+      if (_notifDataMap(row)['archived'] == true) continue;
+      n++;
+    }
+    return n;
+  }
+
+  Future<void> _openSavedSearchesPopover() async {
+    if (_isGuest || !mounted || _savedSearchesOpen) return;
+    if (_tabIndex != 0) {
+      _ss(() {
+        _tabIndex = 0;
+        _bottomNavTransientIndex = null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    final ctx = _tourSavedSearchTargetKey.currentContext;
+    if (ctx == null) return;
+    final matches = _visibleSavedSearchMatches();
+    final unreadIds = <String>[
+      for (final row in _notifications)
+        if ((row['type'] ?? '').toString().toLowerCase() ==
+                'saved_search_match' &&
+            row['is_read'] != true)
+          (row['id'] ?? '').toString(),
+    ].where((id) => id.isNotEmpty).toList();
+    try {
+      await showSavedSearchesSheet(
+        ctx,
+        arabic: _isArabic,
+        matches: matches,
+        onOpened: () async {
+          if (mounted) {
+            _ss(() {
+              _savedSearchesOpen = true;
+              for (final row in _notifications) {
+                if (unreadIds.contains((row['id'] ?? '').toString())) {
+                  row['is_read'] = true;
+                }
+              }
+            });
+          }
+          for (final id in unreadIds) {
+            try {
+              await MarketingFlowService(_sb).markNotificationRead(id);
+            } catch (_) {}
+          }
+          if (mounted) unawaited(_loadNotifications());
+        },
+        onApply: (q) {
+          _inlineSearchCtrl.text = q;
+          _setSearchQuery(q);
+        },
+        onOpenMatch: (item) async {
+          if (item.requestId.trim().isNotEmpty) {
+            await _openMarketRequestDetailById(item.requestId);
+            return;
+          }
+          await _openPropertyFromNotification(item.propertyId);
+        },
+        onHideMatch: (item) async {
+          try {
+            await MarketingFlowService(_sb)
+                .archiveInAppNotification(item.notificationId);
+          } catch (_) {}
+          if (mounted) unawaited(_loadNotifications());
+        },
+        onDeleteMatch: (item) async {
+          try {
+            await MarketingFlowService(_sb)
+                .deleteInAppNotification(item.notificationId);
+          } catch (_) {}
+          if (mounted) unawaited(_loadNotifications());
+        },
+      );
+    } finally {
+      if (mounted) _ss(() => _savedSearchesOpen = false);
+    }
+  }
+
   Future<void> _onNotificationTap(Map<String, dynamic> notif) async {
     final data = _notifDataMap(notif);
 
@@ -1371,6 +1495,24 @@ class _UserDashboardState extends State<UserDashboard>
     final requestId = from([WorkflowNotificationKeys.requestId, 'request_id']);
 
     final notificationType = (notif['type'] ?? '').toString().toLowerCase();
+    if (notificationType == 'saved_search_match' ||
+        deepRoute == 'saved_searches') {
+      await _markInAppNotifReadAndRefresh(notif);
+      if (!mounted) return;
+      await _openSavedSearchesPopover();
+      return;
+    }
+    if (notificationType == 'support_ticket' || deepRoute == 'support') {
+      await _markInAppNotifReadAndRefresh(notif);
+      final ticketRef = from(['public_ref']);
+      if (ticketRef.isNotEmpty) {
+        unawaited(SupportTicketService(_sb).dismissTicketNotice(ticketRef));
+      }
+      if (!mounted) return;
+      _supportHubRefreshToken++;
+      await _openSupportHubOverlay();
+      return;
+    }
     if (deepRoute == InAppDeepRoutes.photographerHub ||
         const {
           InAppNotifTypes.photoShootRequested,
@@ -1684,6 +1826,8 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   Set<String> _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
+  /// سحب مرة واحدة: الطلب يعود للرئيسية مع علامة «سبق أن قدّمت عرضاً».
+  Set<String> _marketRequestIdsPreviouslyOffered = <String>{};
   Set<String> _hiddenCartMarketOfferIds = <String>{};
   List<MarketPropertyRequestRow> _myMarketSubmissions =
       <MarketPropertyRequestRow>[];
@@ -1723,6 +1867,11 @@ class _UserDashboardState extends State<UserDashboard>
   int _offersCount = 0;
   int _unreadNotificationsCount = 0;
   int _chatUnreadTotal = 0;
+  bool _chatUnreadPrimed = false;
+  RealtimeChannel? _chatBadgeChannel;
+  final Set<String> _seenNotificationIds = <String>{};
+  bool _notificationWatchReady = false;
+  Timer? _notificationPoll;
 
   final Set<String> _favoriteIds = <String>{};
   bool _favoritesLoaded = false;
@@ -1816,6 +1965,58 @@ class _UserDashboardState extends State<UserDashboard>
     if (_purposeFilter == next) return;
     _markDashboardFeedDirty();
     setState(() => _purposeFilter = next);
+  }
+
+  Widget _instantFilterBar({
+    required String selected,
+    required List<({String value, String label})> items,
+    required ValueChanged<String> onSelect,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: _brandPrimary.withValues(alpha: _op(22)),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: Material(
+                color: selected == item.value
+                    ? _brandPrimary
+                    : Colors.transparent,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (_) => onSelect(item.value),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: selected == item.value
+                              ? Colors.white
+                              : cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   void _setHomeFeedKind(HomeFeedKind value) {
@@ -3790,63 +3991,212 @@ class _UserDashboardState extends State<UserDashboard>
     } catch (_) {}
   }
 
+  void _tourFocusMyPage({int? ownerTab, int? marketerTab}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctrl = marketerTab != null ? _marketerTabsCtrl : _ownerTabsCtrl;
+      final index = marketerTab ?? ownerTab;
+      if (ctrl == null || index == null) return;
+      if (index < 0 || index >= ctrl.length) return;
+      ctrl.animateTo(index);
+    });
+  }
+
   List<DashboardOnboardingStepData> _buildDashboardOnboardingSteps(
     AppLocalizations l10n,
   ) {
     const isWeb = kIsWeb;
     final steps = <DashboardOnboardingStepData>[];
 
-    // ترحيب في الوسط
-    steps.add(
-      DashboardOnboardingStepData(
-        title: isWeb
-            ? l10n.onboardingWelcomeTitleWeb
-            : l10n.onboardingWelcomeTitleApp,
-        body: isWeb
-            ? l10n.onboardingWelcomeBodyWeb
-            : l10n.onboardingWelcomeBodyApp,
-        tabIndex: 0,
-        arrow: DashboardCoachArrow.none,
-      ),
+    void homeStep({
+      required String title,
+      required String body,
+      GlobalKey? targetKey,
+      bool compact = false,
+      DashboardCoachArrow arrow = DashboardCoachArrow.down,
+    }) {
+      steps.add(
+        DashboardOnboardingStepData(
+          title: title,
+          body: body,
+          tabIndex: 0,
+          targetKey: targetKey,
+          compactTarget: compact,
+          arrow: arrow,
+        ),
+      );
+    }
+
+    homeStep(
+      title: isWeb
+          ? l10n.onboardingWelcomeTitleWeb
+          : l10n.onboardingWelcomeTitleApp,
+      body: isWeb
+          ? l10n.onboardingWelcomeBodyWeb
+          : l10n.onboardingWelcomeBodyApp,
+      arrow: DashboardCoachArrow.none,
+    );
+    homeStep(
+      title: l10n.onboardingHomeTitle,
+      body: l10n.onboardingHomeBody,
+      targetKey: _tourHomeTargetKey,
+      compact: true,
+    );
+    homeStep(
+      title: l10n.onboardingFiltersTitle,
+      body: l10n.onboardingFiltersBody,
+      targetKey: _tourFiltersTargetKey,
+    );
+    if (!_isGuest) {
+      homeStep(
+        title: l10n.onboardingSavedSearchTitle,
+        body: l10n.onboardingSavedSearchBody,
+        targetKey: _tourSavedSearchTargetKey,
+        compact: true,
+      );
+    }
+    homeStep(
+      title: l10n.onboardingMapTitle,
+      body: l10n.onboardingMapBody,
+      targetKey: _tourMapTargetKey,
+      arrow: DashboardCoachArrow.up,
+    );
+    homeStep(
+      title: l10n.onboardingAudienceTitle,
+      body: l10n.onboardingAudienceBody,
+      targetKey: _tourAudienceTargetKey,
+      arrow: DashboardCoachArrow.up,
+    );
+    homeStep(
+      title: l10n.onboardingCommunicationsTitle,
+      body: l10n.onboardingCommunicationsBody,
+      targetKey: _tourNotificationsTargetKey,
+      arrow: DashboardCoachArrow.up,
+    );
+    homeStep(
+      title: l10n.onboardingOptionsTitle,
+      body: l10n.onboardingOptionsBody,
+      targetKey: _tourActionsTargetKey,
+      arrow: DashboardCoachArrow.up,
+    );
+    homeStep(
+      title: l10n.onboardingQuickBrowseTitle,
+      body: l10n.onboardingQuickBrowseBody,
+      targetKey: AppLayout.useDashboardSideNavigation(context)
+          ? _tourQuickBrowseRailTargetKey
+          : _tourQuickBrowseTargetKey,
+      compact: true,
     );
 
-    // تبويبات الشريط: كل تلميح يحدد العنصر الذي يصفه فعلياً.
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingHomeTitle,
-        body: l10n.onboardingHomeBody,
-        tabIndex: 0,
-        targetKey: _tourHomeTargetKey,
-        compactTarget: true,
-        arrow: DashboardCoachArrow.down,
-      ),
-    );
+    void myPageStep({
+      required String title,
+      required String body,
+      int? ownerTab,
+      int? marketerTab,
+    }) {
+      steps.add(
+        DashboardOnboardingStepData(
+          title: title,
+          body: body,
+          tabIndex: 1,
+          targetKey: _tourMyAdsTargetKey,
+          compactTarget: true,
+          arrow: DashboardCoachArrow.down,
+          onShow: () => _tourFocusMyPage(
+            ownerTab: ownerTab,
+            marketerTab: marketerTab,
+          ),
+        ),
+      );
+    }
 
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingFiltersTitle,
-        body: l10n.onboardingFiltersBody,
-        tabIndex: 0,
-        targetKey: _tourFiltersTargetKey,
-        arrow: DashboardCoachArrow.down,
-      ),
-    );
-
-    // صفحتي
-    steps.add(
-      DashboardOnboardingStepData(
+    if (_isMarketingAccountType) {
+      final intro = AppRoleHelper.isOrgEntity(_accountType)
+          ? l10n.onboardingMyAdsBodyOffice
+          : l10n.onboardingMyAdsBodyMarketer;
+      myPageStep(title: l10n.onboardingMyAdsTitle, body: intro);
+      myPageStep(
+        title: l10n.onboardingMarketerTabMarketTitle,
+        body: l10n.onboardingMarketerTabMarketBody,
+        marketerTab: 0,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabOffersTitle,
+        body: l10n.onboardingMarketerTabOffersBody,
+        marketerTab: 1,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabPermitTitle,
+        body: l10n.onboardingMarketerTabPermitBody,
+        marketerTab: 2,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabPermit72Title,
+        body: l10n.onboardingMarketerTabPermit72Body,
+        marketerTab: 3,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabPublishedTitle,
+        body: l10n.onboardingMarketerTabPublishedBody,
+        marketerTab: 4,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabInactiveTitle,
+        body: l10n.onboardingMarketerTabInactiveBody,
+        marketerTab: 5,
+      );
+      myPageStep(
+        title: l10n.onboardingMarketerTabTerminatedTitle,
+        body: l10n.onboardingMarketerTabTerminatedBody,
+        marketerTab: 6,
+      );
+    } else {
+      myPageStep(
         title: l10n.onboardingMyAdsTitle,
-        body: _isMarketingAccountType
-            ? l10n.onboardingMyAdsBodyMarketing
-            : l10n.onboardingMyAdsBodyOwner,
-        tabIndex: 1,
-        targetKey: _tourMyAdsTargetKey,
-        compactTarget: true,
-        arrow: DashboardCoachArrow.down,
-      ),
-    );
+        body: l10n.onboardingMyAdsBodyOwner,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabWaitingTitle,
+        body: l10n.onboardingOwnerTabWaitingBody,
+        ownerTab: 0,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabOffersTitle,
+        body: l10n.onboardingOwnerTabOffersBody,
+        ownerTab: 1,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabPermitTitle,
+        body: l10n.onboardingOwnerTabPermitBody,
+        ownerTab: 2,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabInactiveTitle,
+        body: l10n.onboardingOwnerTabInactiveBody,
+        ownerTab: 3,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabCancelledTitle,
+        body: l10n.onboardingOwnerTabCancelledBody,
+        ownerTab: 4,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabReservedTitle,
+        body: l10n.onboardingOwnerTabReservedBody,
+        ownerTab: 5,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabCompletedTitle,
+        body: l10n.onboardingOwnerTabCompletedBody,
+        ownerTab: 6,
+      );
+      myPageStep(
+        title: l10n.onboardingOwnerTabListingsTitle,
+        body: l10n.onboardingOwnerTabListingsBody,
+        ownerTab: 7,
+      );
+    }
 
-    // طلباتي/إعلاناتي
     steps.add(
       DashboardOnboardingStepData(
         title: l10n.onboardingMySubmissionsTitle,
@@ -3858,18 +4208,18 @@ class _UserDashboardState extends State<UserDashboard>
       ),
     );
 
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingQuickBrowseTitle,
-        body: l10n.onboardingQuickBrowseBody,
-        tabIndex: null,
-        targetKey: AppLayout.useDashboardSideNavigation(context)
-            ? _tourQuickBrowseRailTargetKey
-            : _tourQuickBrowseTargetKey,
-        compactTarget: true,
-        arrow: DashboardCoachArrow.down,
-      ),
-    );
+    if (!_isGuest && _cartReservationFeaturesEnabled) {
+      steps.add(
+        DashboardOnboardingStepData(
+          title: l10n.onboardingCartTitle,
+          body: l10n.onboardingCartBody,
+          tabIndex: 3,
+          targetKey: _tourDealsTargetKey,
+          compactTarget: true,
+          arrow: DashboardCoachArrow.down,
+        ),
+      );
+    }
 
     if (_showBottomNavMyDeskSlot) {
       final deskBody = _isMarketingAccountType
@@ -3889,68 +4239,14 @@ class _UserDashboardState extends State<UserDashboard>
       );
     }
 
-    if (!_isGuest && _cartReservationFeaturesEnabled) {
-      steps.add(
-        DashboardOnboardingStepData(
-          title: l10n.onboardingCartTitle,
-          body: l10n.onboardingCartBody,
-          tabIndex: 3,
-          targetKey: _tourDealsTargetKey,
-          compactTarget: true,
-          arrow: DashboardCoachArrow.down,
-        ),
-      );
-    }
-
     steps.add(
       DashboardOnboardingStepData(
         title: l10n.onboardingSupportTitle,
         body: l10n.onboardingSupportBody,
-        tabIndex: 0,
+        tabIndex: 4,
         targetKey: _tourSupportTargetKey,
         compactTarget: true,
         arrow: DashboardCoachArrow.down,
-      ),
-    );
-
-    // أزرار الشريط العلوي — تبقى لوحة التحكم على الرئيسية حتى تظهر.
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingMapTitle,
-        body: l10n.onboardingMapBody,
-        tabIndex: 0,
-        targetKey: _tourMapTargetKey,
-        arrow: DashboardCoachArrow.up,
-      ),
-    );
-
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingAudienceTitle,
-        body: l10n.onboardingAudienceBody,
-        tabIndex: 0,
-        targetKey: _tourAudienceTargetKey,
-        arrow: DashboardCoachArrow.up,
-      ),
-    );
-
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingCommunicationsTitle,
-        body: l10n.onboardingCommunicationsBody,
-        tabIndex: 0,
-        targetKey: _tourNotificationsTargetKey,
-        arrow: DashboardCoachArrow.up,
-      ),
-    );
-
-    steps.add(
-      DashboardOnboardingStepData(
-        title: l10n.onboardingOptionsTitle,
-        body: l10n.onboardingOptionsBody,
-        tabIndex: 0,
-        targetKey: _tourActionsTargetKey,
-        arrow: DashboardCoachArrow.up,
       ),
     );
 
@@ -3994,6 +4290,9 @@ class _UserDashboardState extends State<UserDashboard>
     final previousUid = _lastAuthUserId;
     _lastAuthUserId = uid;
     final reloadEpoch = ++_dashboardAccountEpoch;
+    _notificationWatchReady = false;
+    _seenNotificationIds.clear();
+    _chatUnreadPrimed = false;
 
     if (!mounted) return;
     if (!_didInitialLoad) return;
@@ -4103,6 +4402,7 @@ class _UserDashboardState extends State<UserDashboard>
         _homeRequestApplicantCounts = <String, int>{};
         _marketRequestIdsWithMyPendingOffer = <String>{};
         _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
+        _marketRequestIdsPreviouslyOffered = <String>{};
         _hiddenCartMarketOfferIds = <String>{};
         _myPendingMarketOffersForCart = <Map<String, dynamic>>[];
         _myArchivedMarketOffersForCart = <Map<String, dynamic>>[];
@@ -4194,6 +4494,7 @@ class _UserDashboardState extends State<UserDashboard>
       unawaited(() async {
         if (_isMarketerRole) {
           await _loadMarketerBuckets(force: true);
+          await _loadOwnerRequestsBuckets(force: true, silent: true);
         } else if (!_isGuest) {
           await _loadOwnerRequestsBuckets(force: true);
         }
@@ -4239,6 +4540,7 @@ class _UserDashboardState extends State<UserDashboard>
         bindEq('listing_offers', 'marketer_id');
         bindEq('listing_contracts', 'marketer_id');
         bindEq('listing_permits', 'marketer_id');
+        bindEq('listing_requests', 'owner_id');
       } else {
         ch.onPostgresChanges(
           event: PostgresChangeEvent.all,
@@ -4390,6 +4692,9 @@ class _UserDashboardState extends State<UserDashboard>
 
     WebInAppNav.nestedNavigatorKey = _dashboardBodyNavKey;
     WebInAppNav.popNested = _popDashboardBodyRoute;
+    DashboardReturnMemory.readTab = () => mounted ? _tabIndex : null;
+    DashboardReturnMemory.writeTab = _applyReturnedDashboardTab;
+    SafeOverlayPop.nestedNavigatorKey = _dashboardBodyNavKey;
     SafeOverlayPop.popNested = _popDashboardBodyRoute;
     SafeOverlayPop.canPopNested =
         () => _dashboardBodyNavKey.currentState?.canPop() ?? false;
@@ -4424,9 +4729,20 @@ class _UserDashboardState extends State<UserDashboard>
     InAppNotificationHub.onInboxInvalidate = () {
       if (!mounted) return;
       unawaited(_loadNotifications());
+      if (!_isGuest) {
+        unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
+      }
     };
 
     InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
+    if (kIsWeb) {
+      _notificationPoll ??= Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!mounted || _isGuest || _uid.isEmpty) return;
+        unawaited(_loadNotifications());
+      });
+    } else {
+      _ensureChatBadgeRealtime();
+    }
 
     MarketingWorkflowHub.bucketsRevision
         .addListener(_onMarketingWorkflowBucketsRevision);
@@ -4510,9 +4826,20 @@ class _UserDashboardState extends State<UserDashboard>
     InAppNotificationHub.onInboxInvalidate = () {
       if (!mounted) return;
       unawaited(_loadNotifications());
+      if (!_isGuest) {
+        unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
+      }
     };
 
     InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
+    if (kIsWeb) {
+      _notificationPoll ??= Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!mounted || _isGuest || _uid.isEmpty) return;
+        unawaited(_loadNotifications());
+      });
+    } else {
+      _ensureChatBadgeRealtime();
+    }
 
     MarketingWorkflowHub.bucketsRevision
         .addListener(_onMarketingWorkflowBucketsRevision);
@@ -4618,6 +4945,7 @@ class _UserDashboardState extends State<UserDashboard>
       _homeFeedDataEpoch,
       _homeRevealOwnPropertyId,
       _homeRevealOwnMarketRequestId,
+      _marketRequestIdsPreviouslyOffered.length,
       _homeShowHiddenOnly,
       _paidPriorityOnlyFilter,
       homeItems.isEmpty ? 0 : identityHashCode(homeItems.first),
@@ -4667,6 +4995,13 @@ class _UserDashboardState extends State<UserDashboard>
         _areaMaxFilter,
         _sortBy,
         _paidPriorityOnlyFilter,
+        _myPageAdvancedFilters.photoFilter,
+        _myPageAdvancedFilters.homeKind,
+        _myPageAdvancedFilters.city,
+        _myPageAdvancedFilters.type,
+        _myPageAdvancedFilters.purpose,
+        _marketerPhotographyMarketFilter,
+        _myPageRoleKind,
       ),
     );
     final hubChanged = _webTabChildrenHubSig != hubSig;
@@ -4714,11 +5049,14 @@ class _UserDashboardState extends State<UserDashboard>
         default:
           return _webTabSlot(
             i,
-            _buildHomeBody(
+            KeyedSubtree(
+              key: ValueKey(_homeFeedKind),
+              child: _buildHomeBody(
               homeItems,
               homeRequestsFiltered,
               loadedPropertyRows: homeLoadedPropertyRows,
               loadedRequestRows: _marketHomeRequests.length,
+              ),
             ),
           );
       }
@@ -4880,12 +5218,13 @@ class _UserDashboardState extends State<UserDashboard>
     if (!mounted) return;
     final canPop = _dashboardBodyNavKey.currentState?.canPop() ?? false;
     if (!canPop) {
-      if (_nestedTitleStack.isNotEmpty) _nestedTitleStack.clear();
-      if (_nestedRouteNameStack.isNotEmpty) _nestedRouteNameStack.clear();
-      if (_nestedShellTitle != null) {
+      final hadChrome = _nestedShellTitle != null ||
+          _nestedTitleStack.isNotEmpty ||
+          _nestedRouteNameStack.isNotEmpty;
+      _nestedTitleStack.clear();
+      _nestedRouteNameStack.clear();
+      if (hadChrome) {
         setState(() => _nestedShellTitle = null);
-      } else {
-        setState(() {});
       }
       return;
     }
@@ -4964,13 +5303,9 @@ class _UserDashboardState extends State<UserDashboard>
   bool _popDashboardBodyRoute() {
     final bodyNav = _dashboardBodyNavKey.currentState;
     if (bodyNav == null || !bodyNav.canPop()) return false;
-    final snap = _captureOverlayNavMemory();
     bodyNav.pop();
     if (mounted) {
       _showDashboardChromeImmediately();
-      if (!_userChoseDashboardTab) {
-        _restoreOverlayNavMemory(snap);
-      }
     }
     return true;
   }
@@ -5082,6 +5417,7 @@ class _UserDashboardState extends State<UserDashboard>
   Future<void> _openHomeShortsFeed({int? slotsIndex}) async {
     if (_shortsRouteOpen) return;
     _shortsRouteOpen = true;
+    _tabBeforeShorts = _tabIndex;
     ShortsFeedPrefs.clearUserClosed();
     unawaited(ShortsFeedPrefs.setSessionActive(
       true,
@@ -5091,6 +5427,7 @@ class _UserDashboardState extends State<UserDashboard>
     final mineIds = _collectShortsMineIds();
     if (!mounted) {
       _shortsRouteOpen = false;
+      _tabBeforeShorts = null;
       return;
     }
     if (slotsIndex != null) {
@@ -5159,7 +5496,17 @@ class _UserDashboardState extends State<UserDashboard>
       );
     } finally {
       _shortsRouteOpen = false;
-      if (mounted) setState(() => _bottomNavTransientIndex = null);
+      final back = _tabBeforeShorts;
+      _tabBeforeShorts = null;
+      if (mounted) {
+        setState(() {
+          _bottomNavTransientIndex = null;
+          if (back != null) {
+            _tabIndex = back;
+            _webVisitedTabs.add(back);
+          }
+        });
+      }
     }
   }
 
@@ -5277,6 +5624,11 @@ class _UserDashboardState extends State<UserDashboard>
     if (identical(SafeOverlayPop.popNested, _popDashboardBodyRoute)) {
       SafeOverlayPop.popNested = null;
       SafeOverlayPop.canPopNested = null;
+      SafeOverlayPop.nestedNavigatorKey = null;
+    }
+    if (identical(DashboardReturnMemory.writeTab, _applyReturnedDashboardTab)) {
+      DashboardReturnMemory.readTab = null;
+      DashboardReturnMemory.writeTab = null;
     }
     langNotifier.removeListener(_onLiveAppearanceChanged);
     themeModeNotifier.removeListener(_onLiveAppearanceChanged);
@@ -5288,6 +5640,9 @@ class _UserDashboardState extends State<UserDashboard>
     _disposeHomeFeedRealtimeChannel();
     InAppNotificationHub.onInboxInvalidate = null;
     InAppDashboardDeepLink.pending.removeListener(_onDashboardDeepLinkPending);
+    _notificationPoll?.cancel();
+    _chatBadgeChannel?.unsubscribe();
+    _chatBadgeChannel = null;
     _debounce?.cancel();
     _feedCacheRebuildDebounce?.cancel();
     _advancedSearchDraftTimer?.cancel();
@@ -5339,8 +5694,20 @@ class _UserDashboardState extends State<UserDashboard>
                     onRefresh: () async {
                       if (_tabIndex == 1) {
                         await _refreshCurrentMyPageRole();
+                      } else if (_tabIndex == 2) {
+                        await Future.wait([
+                          _loadMineAndOffers(force: true, silent: true),
+                          _loadMyMarketSubmissions(force: true, silent: true),
+                        ]);
                       } else {
-                        await _reloadAll();
+                        await Future.wait([
+                          _loadHome(
+                            force: true,
+                            silent: true,
+                            userInitiated: true,
+                          ),
+                          _loadMarketHomeRequests(force: true, silent: true),
+                        ]);
                       }
                     },
                     showResultCount: _tabIndex == 0,
@@ -5523,8 +5890,18 @@ class _UserDashboardState extends State<UserDashboard>
   Widget _dashboardActionsMenu(AppLocalizations l10n, ColorScheme cs) {
     return PopupMenuButton<String>(
       tooltip: _isArabic ? 'الخيارات' : 'Options',
+      useRootNavigator: true,
+      requestFocus: false,
+      position: PopupMenuPosition.under,
+      popUpAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 180),
+        reverseDuration: Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
       icon: Icon(Icons.more_vert_rounded, color: cs.primary),
       onSelected: (value) {
+        AppRefreshBlockingOverlay.dismiss();
         AppHaptics.light();
         switch (value) {
           case 'about_app':
@@ -6138,6 +6515,7 @@ class _UserDashboardState extends State<UserDashboard>
                 ),
               ),
             Expanded(
+              key: const ValueKey('dashboard-body-nav'),
               child: NotificationListener<ScrollNotification>(
                   onNotification: _onDashboardScrollForBottomNav,
                   child: Navigator(
@@ -6163,8 +6541,13 @@ class _UserDashboardState extends State<UserDashboard>
         ),
       ),
       floatingActionButton: _showBottomNavAddSlot &&
-              !isMyPageRoot &&
-              _bottomNavSlideVisible
+              _bottomNavSlideVisible &&
+              !_showDashboardOnboarding &&
+              !_savedSearchesOpen &&
+              !_shortsRouteOpen &&
+              !_dashboardMapRouteOpen &&
+              !bodyNavCanPop &&
+              (_tabIndex == 0 || _tabIndex == 1 || _tabIndex == 2)
           ? Builder(
               builder: (fabCtx) {
                 final isWide = MediaQuery.sizeOf(fabCtx).width >= 720;
@@ -6487,7 +6870,9 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   void _onDashboardBottomNavSelected(List<DashboardBottomSlot> slots, int i) {
+    AppRefreshBlockingOverlay.dismiss();
     _userChoseDashboardTab = true;
+    _tabUserLockUntil = DateTime.now().add(const Duration(seconds: 3));
     final tabBeforeSelection = _tabIndex;
     final previousTabBeforeSelection = _previousDashboardTabIndex;
     // ويب: لا unfocus متزامن على شجرة ضخمة — كان يزيد تأخير النقرة.
@@ -6526,19 +6911,23 @@ class _UserDashboardState extends State<UserDashboard>
       setState(() => _bottomNavTransientIndex = i);
     }
 
-    // أغلق مسارات الجسم (إضافة إعلان…) مع حارس النموذج — لا popUntil أعمى يعلّق عند canPop=false.
+    // الشورتز طبقة فوق المكان الحالي. تبديل التبويب فقط يغلق مسارات الجسم.
     unawaited(() async {
-      final ok = await _popBodyRoutesWithFormGuard();
-      if (!ok || !mounted) {
-        if (mounted) {
-          setState(() {
-            _tabIndex = tabBeforeSelection;
-            _previousDashboardTabIndex = previousTabBeforeSelection;
-            _bottomNavTransientIndex = null;
-            _userChoseDashboardTab = false;
-          });
+      final opensShorts = slot == DashboardBottomSlot.shorts ||
+          slot == DashboardBottomSlot.addListing;
+      if (!opensShorts) {
+        final ok = await _popBodyRoutesWithFormGuard();
+        if (!ok || !mounted) {
+          if (mounted) {
+            setState(() {
+              _tabIndex = tabBeforeSelection;
+              _previousDashboardTabIndex = previousTabBeforeSelection;
+              _bottomNavTransientIndex = null;
+              _userChoseDashboardTab = false;
+            });
+          }
+          return;
         }
-        return;
       }
       _applyDashboardBottomNavSelection(slots, i);
       if (mounted) _userChoseDashboardTab = false;
@@ -6785,11 +7174,17 @@ class _UserDashboardState extends State<UserDashboard>
             icon: wrap(
               _BadgeIcon(
                 icon: Icons.handshake_outlined,
-                badge: _isGuest ? 0 : _cartCount,
-                color: _cartCount > 0 ? cartCs.error : _brandPrimary,
+                badge: _dealsAttentionCount,
+                color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
               ),
             ),
-            selectedIcon: wrap(const Icon(Icons.handshake)),
+            selectedIcon: wrap(
+              _BadgeIcon(
+                icon: Icons.handshake,
+                badge: _dealsAttentionCount,
+                color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
+              ),
+            ),
             label: lab(l10n.navCart),
             tooltip: noTip,
           );
@@ -7110,12 +7505,18 @@ class _UserDashboardState extends State<UserDashboard>
   Future<void> _openSettings() async {
     if (!mounted) return;
 
-    await _pushBody<void>(
-      MaterialPageRoute<void>(
+    final upgraded = await _pushBody<bool>(
+      MaterialPageRoute<bool>(
         settings: const RouteSettings(name: '/dashboard/settings'),
         builder: (_) => const SettingsPage(embedAppBar: false),
       ),
     );
+    if (!mounted || upgraded != true) return;
+    SubscriptionService.invalidateSubscriptionCache();
+    await _loadAccountRole();
+    unawaited(_refreshPhotographerPlanFlag());
+    unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
+    unawaited(_loadMarketerBuckets(force: true));
   }
 
   Future<void> _openMarketInsights() async {
@@ -7327,16 +7728,18 @@ class _UserDashboardState extends State<UserDashboard>
                 children: [
                   if (!_isGuest && _tabIndex == 0)
                     IconButton(
+                      key: _tourSavedSearchTargetKey,
                       tooltip: _isArabic ? 'عمليات بحثي' : 'Saved searches',
-                      onPressed: () => showSavedSearchesSheet(
-                        context,
-                        arabic: _isArabic,
-                        onApply: (q) {
-                          _inlineSearchCtrl.text = q;
-                          _setSearchQuery(q);
-                        },
+                      onPressed: () => unawaited(_openSavedSearchesPopover()),
+                      icon: Badge(
+                        isLabelVisible: _savedSearchUnreadCount > 0,
+                        label: Text(
+                          _savedSearchUnreadCount > 99
+                              ? '99+'
+                              : '$_savedSearchUnreadCount',
+                        ),
+                        child: const Icon(Icons.bookmarks_outlined),
                       ),
-                      icon: const Icon(Icons.bookmarks_outlined),
                     ),
                   if (hasDraft)
                     IconButton(
@@ -7423,8 +7826,9 @@ class _UserDashboardState extends State<UserDashboard>
                     color: _homeFeedKind == items[i].kind
                         ? _brandPrimary
                         : Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _setHomeFeedKind(items[i].kind),
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (_) => _setHomeFeedKind(items[i].kind),
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: compact ? 4 : 8,
@@ -7765,6 +8169,8 @@ class _UserDashboardState extends State<UserDashboard>
                       r.requestPriority,
                     ),
                     dealApplicantCount: _homeRequestApplicantCounts[r.id] ?? 0,
+                    previouslyOffered:
+                        _marketRequestIdsPreviouslyOffered.contains(r.id),
                     onOpen: () => _openMarketRequestDetail(r),
                     onSubmitOffer: () => _isGuest
                         ? _showLoginDialog()
@@ -8326,6 +8732,8 @@ class _UserDashboardState extends State<UserDashboard>
                       _openMarketRequestDetail(r, autoOpenSubmitOffer: true),
               marketRequestPriorityLabel: (r) =>
                   _marketRequestPriorityL10nLabel(l10n, r.requestPriority),
+              previouslyOfferedRequest: (id) =>
+                  _marketRequestIdsPreviouslyOffered.contains(id),
               suppressPublicOwnerIdentityOnCards: true,
               onShareListingFromCard: _shareListingFromCard,
               onHomeHideFromFeed: _isGuest
@@ -8769,6 +9177,8 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                       dealApplicantCount:
                           _homeRequestApplicantCounts[r.id] ?? 0,
+                      previouslyOffered:
+                          _marketRequestIdsPreviouslyOffered.contains(r.id),
                       onOpen: () => _openMarketRequestDetail(r),
                       onSubmitOffer: () => _isGuest
                           ? _showLoginDialog()
@@ -8909,7 +9319,7 @@ class _UserDashboardState extends State<UserDashboard>
                         child: Text(
                           switch (kind) {
                             0 => _isArabic ? 'كمسوّق' : 'Marketer',
-                            1 => _isArabic ? 'كمعلن' : 'Publisher',
+                            1 => _isArabic ? 'كمعلن' : 'Advertiser',
                             _ => _isArabic ? 'كمصور' : 'Photographer',
                           },
                           maxLines: 1,
@@ -8921,6 +9331,30 @@ class _UserDashboardState extends State<UserDashboard>
                           ),
                         ),
                       ),
+                      if (kind == 1 && _advertiserRoleBadgeCount() > 0) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 16),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.error,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${_advertiserRoleBadgeCount()}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: cs.onError,
+                              fontSize: narrow ? 9 : 10,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -8932,34 +9366,29 @@ class _UserDashboardState extends State<UserDashboard>
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: Semantics(
               label: _isArabic ? 'فلتر التصوير' : 'Photography filter',
-              child: SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(
-                    value: 'all',
-                    label: Text(_isArabic ? 'الكل' : 'All'),
-                  ),
-                  ButtonSegment(
+              child: _instantFilterBar(
+                selected: _myPageAdvancedFilters.photoFilter,
+                items: [
+                  (value: 'all', label: _isArabic ? 'الكل' : 'All'),
+                  (
                     value: 'required',
-                    label: Text(_isArabic ? 'بحاجة تصوير' : 'Needs photos'),
+                    label: _isArabic ? 'بحاجة تصوير' : 'Needs photos',
                   ),
-                  ButtonSegment(
+                  (
                     value: 'not_required',
-                    label: Text(_isArabic ? 'بلا تصوير' : 'No photos'),
+                    label: _isArabic ? 'بلا تصوير' : 'No photos',
                   ),
                 ],
-                selected: {_myPageAdvancedFilters.photoFilter},
-                onSelectionChanged: (selection) {
-                  if (selection.isEmpty) return;
-                  final value = selection.first;
+                onSelect: (value) {
+                  if (_myPageAdvancedFilters.photoFilter == value &&
+                      _marketerPhotographyMarketFilter == value) {
+                    return;
+                  }
                   setState(() {
                     _myPageAdvancedFilters.photoFilter = value;
                     _marketerPhotographyMarketFilter = value;
                   });
                 },
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                ),
               ),
             ),
           ),
@@ -9924,7 +10353,7 @@ class _UserDashboardState extends State<UserDashboard>
       );
     }
 
-    if (!_accountRoleLoaded || !_orgNavResolved) {
+    if (!_accountRoleLoaded) {
       unawaited(_loadAccountRole());
       unawaited(_prefetchMyDeskWarm());
       return const Center(child: AppLogoLoading());
@@ -9982,11 +10411,9 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   void _returnFromExactMapLocation() {
-    _dashboardBodyNavKey.currentState?.pop();
-    if (!mounted) return;
-    _ss(() {
-      _bottomNavTransientIndex = null;
-    });
+    if (!_popDashboardBodyRoute() && mounted) {
+      _ss(() => _bottomNavTransientIndex = null);
+    }
   }
 
   Future<void> _openSupportHubOverlay() async {
@@ -10045,7 +10472,6 @@ class _UserDashboardState extends State<UserDashboard>
               buyer != _uid &&
               (st == 'pending' || st == 'paid' || st == 'accepted');
         })
-        .where((r) => !_incomingDealAccepted(r))
         .toList(growable: false);
   }
 
@@ -10062,6 +10488,70 @@ class _UserDashboardState extends State<UserDashboard>
     final da = a ?? fallback;
     final db = b ?? fallback;
     return _dealsSortFilter == 'oldest' ? da.compareTo(db) : db.compareTo(da);
+  }
+
+  Property? _dealPropertyById(String propertyId) {
+    final id = propertyId.trim();
+    if (id.isEmpty) return null;
+    return _cartPropertyById[id] ?? _myPropertyById[id] ?? _propertyCache[id];
+  }
+
+  bool _listingGuidanceOn(Property? p, String key) {
+    final v = p?.listingGuidance?[key];
+    return v == true || v == 1 || v == 'true' || v == '1';
+  }
+
+  /// المالك يتابع صفقة نشرها مسوّق فقط إذا طلب الاطلاع أو فعّل المسوّق السماح.
+  bool _ownerMayFollowSharedListing(Property? p) {
+    if (p == null) return false;
+    return _listingGuidanceOn(p, 'include_owner_in_chat') ||
+        _listingGuidanceOn(p, 'owner_requests_deal_view');
+  }
+
+  bool _hideSharedListingFromMe(String propertyId) {
+    final p = _dealPropertyById(propertyId);
+    if (p == null || _uid.isEmpty) return false;
+    final publisher = (p.publishedByMarketerId ?? '').trim();
+    if (publisher.isEmpty || publisher == _uid) return false;
+    if (p.ownerId.trim() != _uid) return false;
+    return !_ownerMayFollowSharedListing(p);
+  }
+
+  /// المالك يشاهد فقط بعد طلب الاطلاع أو سماح المسوّق.
+  bool _ownerWatchesMarketerListing(String propertyId) {
+    final p = _dealPropertyById(propertyId);
+    if (p == null || _uid.isEmpty) return false;
+    final publisher = (p.publishedByMarketerId ?? '').trim();
+    if (publisher.isEmpty || publisher == _uid) return false;
+    if (p.ownerId.trim() != _uid) return false;
+    return _ownerMayFollowSharedListing(p);
+  }
+
+  int get _dealsAttentionCount {
+    if (_isGuest || _uid.isEmpty) return 0;
+    var n = 0;
+    for (final r in _cart) {
+      if (!_dealRowIsInactive(r)) n++;
+    }
+    for (final o in _myPendingMarketOffersForCart) {
+      if (!_dealRowIsInactive(o)) n++;
+    }
+    for (final o in _incomingMarketOffersOnMine) {
+      if (_dealRowIsInactive(o) || _incomingDealAccepted(o)) continue;
+      if ((o['owner_rejection_reason'] ?? '').toString().trim().isNotEmpty) {
+        continue;
+      }
+      n++;
+    }
+    for (final r in _incomingListingReservationsForCart) {
+      final pid = (r['property_id'] ?? '').toString();
+      if (_hideSharedListingFromMe(pid) || _ownerWatchesMarketerListing(pid)) {
+        continue;
+      }
+      if (_incomingDealAccepted(r)) continue;
+      n++;
+    }
+    return n;
   }
 
   bool _incomingDealAccepted(Map<String, dynamic> row) {
@@ -10118,7 +10608,7 @@ class _UserDashboardState extends State<UserDashboard>
     List<Map<String, dynamic>> src,
   ) {
     final list = List<Map<String, dynamic>>.from(src)
-        .where((e) => !_incomingDealAccepted(e) && !_dealRowIsInactive(e))
+        .where((e) => !_dealRowIsInactive(e))
         .toList();
     list.sort((a, b) {
       final da =
@@ -10337,6 +10827,8 @@ class _UserDashboardState extends State<UserDashboard>
           );
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
+    final watchOnly = listing &&
+        _ownerWatchesMarketerListing((row['property_id'] ?? '').toString());
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -10356,6 +10848,8 @@ class _UserDashboardState extends State<UserDashboard>
             children: [
               Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
               ),
               const SizedBox(height: 10),
@@ -10392,7 +10886,16 @@ class _UserDashboardState extends State<UserDashboard>
                 Text(msg, style: const TextStyle(height: 1.35)),
               ],
               const SizedBox(height: 16),
-              if (frozen)
+              if (watchOnly)
+                Text(
+                  l10n.cartWatchOnlyMarketer,
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                    height: 1.35,
+                  ),
+                )
+              else if (frozen)
                 Text(
                   l10n.cartDealActionsFrozen,
                   style: TextStyle(
@@ -10412,7 +10915,12 @@ class _UserDashboardState extends State<UserDashboard>
                     }
                   },
                   icon: const Icon(Icons.verified_outlined),
-                  label: Text(l10n.cartDealComplete),
+                  label: Text(
+                    l10n.cartDealComplete,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ] else ...[
                 FilledButton.icon(
@@ -10427,7 +10935,12 @@ class _UserDashboardState extends State<UserDashboard>
                     ));
                   },
                   icon: const Icon(Icons.check_circle_outline),
-                  label: Text(l10n.cartDealSelectToComplete),
+                  label: Text(
+                    l10n.cartDealSelectToComplete,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -10439,7 +10952,12 @@ class _UserDashboardState extends State<UserDashboard>
                         : _rejectIncomingMarketOffer(id));
                   },
                   icon: const Icon(Icons.person_off_outlined),
-                  label: Text(l10n.cartDealExclude),
+                  label: Text(
+                    l10n.cartDealExclude,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ],
@@ -10471,6 +10989,8 @@ class _UserDashboardState extends State<UserDashboard>
     final title = _incomingGroupTitle(parentId, listing: listing, rows: rows);
     final parentKey = listing ? 'prop:$parentId' : 'req:$parentId';
     final locked = _lockedDealParentKeys.contains(parentKey);
+    final watchOnly = listing && _ownerWatchesMarketerListing(parentId);
+    final l10n = AppLocalizations.of(context)!;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -10486,14 +11006,19 @@ class _UserDashboardState extends State<UserDashboard>
             ),
             const SizedBox(height: 2),
             Text(
-              AppLocalizations.of(context)!.cartIncomingTapHint(rows.length),
+              watchOnly
+                  ? l10n.cartWatchOnlyMarketer
+                  : l10n.cartIncomingTapHint(rows.length),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: cs.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
                 fontSize: 12.5,
+                height: 1.35,
               ),
             ),
-            if (locked)
+            if (locked && !watchOnly)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
@@ -10908,6 +11433,7 @@ class _UserDashboardState extends State<UserDashboard>
     }
     _dealCompletionPromptConsumedThisVisit = false;
     if (!_isGuest && _uid.isNotEmpty) {
+      unawaited(_loadNotifications());
       unawaited(_loadCart(force: true, silent: true));
       unawaited(_loadMyMarketRequestOfferTracking());
       unawaited(_loadMineAndOffers(force: true, silent: true));
@@ -10984,6 +11510,7 @@ class _UserDashboardState extends State<UserDashboard>
         widget.isAr
             ? 'انتقلت الصفقة إلى المنتهية، واختفت من صفقات المتقدمين الآخرين.'
             : 'The deal moved to Completed and left other applicants’ My deals.',
+        playSound: true,
       );
     } catch (e) {
       if (!mounted) return;
@@ -11273,8 +11800,10 @@ class _UserDashboardState extends State<UserDashboard>
                 !closedReqIds.contains((o['market_request_id'] ?? '').toString().trim()))
             .toList();
         filteredListings = filteredListings
-            .where((r) =>
-                !soldPropIds.contains((r['property_id'] ?? '').toString().trim()))
+            .where((r) {
+              final pid = (r['property_id'] ?? '').toString().trim();
+              return !soldPropIds.contains(pid) && !_hideSharedListingFromMe(pid);
+            })
             .toList();
 
         if (_dealsTypeFilter == 'listings') {
@@ -11382,6 +11911,7 @@ class _UserDashboardState extends State<UserDashboard>
           );
         }
         if (myActiveListings.isNotEmpty) {
+          activeChildren.add(sectionTitle(l10nCart.cartMyListingOffersSection));
           activeChildren.addAll(
             _smartDashboardCardRows(
               cards: [
@@ -11392,61 +11922,6 @@ class _UserDashboardState extends State<UserDashboard>
               context: context,
             ),
           );
-        }
-        final acceptedIncomingMarket = (_dealsTypeFilter == 'listings')
-            ? <Map<String, dynamic>>[]
-            : _incomingMarketOffersOnMine
-                .where((o) =>
-                    _incomingDealAccepted(o) && !_dealRowIsInactive(o))
-                .toList();
-        final acceptedIncomingListings = (_dealsTypeFilter == 'requests')
-            ? <Map<String, dynamic>>[]
-            : _offers
-                .where((r) =>
-                    (r['user_id'] ?? '').toString().trim().isNotEmpty &&
-                    (r['user_id'] ?? '').toString().trim() != _uid &&
-                    _incomingDealAccepted(r) &&
-                    !_dealRowIsInactive(r))
-                .toList();
-        acceptedIncomingMarket.sort(
-            (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
-        acceptedIncomingListings.sort(
-            (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
-        if (acceptedIncomingMarket.isNotEmpty &&
-            _dealsOngoingStatusFilter != 'pending') {
-          activeChildren.add(
-            sectionTitle(l10nCart.cartPartnersYouSelected),
-          );
-          for (final g in _groupIncomingDeals(
-            acceptedIncomingMarket,
-            listing: false,
-          )) {
-            activeChildren.add(
-              _buildIncomingDealGroupCard(
-                parentId: g.key,
-                listing: false,
-                rows: g.value,
-              ),
-            );
-          }
-        }
-        if (acceptedIncomingListings.isNotEmpty &&
-            _dealsOngoingStatusFilter != 'pending') {
-          activeChildren.add(
-            sectionTitle(l10nCart.cartAcceptedListingBuyers),
-          );
-          for (final g in _groupIncomingDeals(
-            acceptedIncomingListings,
-            listing: true,
-          )) {
-            activeChildren.add(
-              _buildIncomingDealGroupCard(
-                parentId: g.key,
-                listing: true,
-                rows: g.value,
-              ),
-            );
-          }
         }
         if (activeChildren.length == 1) {
           activeChildren.add(
@@ -11463,10 +11938,7 @@ class _UserDashboardState extends State<UserDashboard>
             ),
           );
         }
-        final activeCount = myActiveRequests.length +
-            myActiveListings.length +
-            acceptedIncomingMarket.length +
-            acceptedIncomingListings.length;
+        final activeCount = myActiveRequests.length + myActiveListings.length;
 
         var completedReqs = _completedOwnedMarketRequests;
         var completedOffers = _completedMarketOffersForCart;
@@ -11658,61 +12130,74 @@ class _UserDashboardState extends State<UserDashboard>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                segments: [
-                  ButtonSegment<int>(
-                    value: 0,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
+              child: LayoutBuilder(
+                builder: (context, paneBox) {
+                  Widget tabChip(int value, String label) {
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ChoiceChip(
+                        selected: pane == value,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        label: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onSelected: (_) =>
+                            setState(() => _cartPaneIndex = value),
+                      ),
+                    );
+                  }
+
+                  final tabs = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      tabChip(1, '${l10nCart.cartTabActive} ($activeCount)'),
+                      tabChip(
+                        0,
                         '${l10nCart.cartTabIncoming} ($incomingCount)',
-                        maxLines: 1,
                       ),
-                    ),
-                  ),
-                  ButtonSegment<int>(
-                    value: 1,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${l10nCart.cartTabActive} ($activeCount)',
-                        maxLines: 1,
-                      ),
-                    ),
-                  ),
-                  ButtonSegment<int>(
-                    value: 2,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
+                      tabChip(
+                        2,
                         '${l10nCart.cartTabCompleted} ($completedCount)',
-                        maxLines: 1,
                       ),
-                    ),
-                  ),
-                  ButtonSegment<int>(
-                    value: 3,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
+                      tabChip(
+                        3,
                         '${l10nCart.cartTabExcluded} ($totalExclusionsCount)',
-                        maxLines: 1,
                       ),
+                    ],
+                  );
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: paneBox.maxWidth),
+                      child: tabs,
                     ),
-                  ),
-                ],
-                selected: {pane},
-                onSelectionChanged: (s) {
-                  if (s.isEmpty) return;
-                  setState(() => _cartPaneIndex = s.first);
+                  );
                 },
               ),
             ),
+            if (pane == 0 || pane == 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: Text(
+                  pane == 1
+                      ? l10nCart.cartPaneOffersHint
+                      : l10nCart.cartPaneMineHint,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
+                      ),
+                ),
+              ),
             if (pane == 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
@@ -12186,8 +12671,8 @@ class _UserDashboardState extends State<UserDashboard>
       subtitle: Text(
         canMessage
             ? (_isArabic
-                ? 'وافق المالك — يمكنك المراسلة ومتابعة إتمام الصفقة'
-                : 'Owner accepted — you can message and complete the deal')
+                ? 'وافق المالك — يمكنك المراسلة ومتابعة إتمام الصفقة.\n${l10n.cartWithdrawBlockedAfterAccept}'
+                : 'Owner accepted — you can message and follow the deal.\n${l10n.cartWithdrawBlockedAfterAccept}')
             : (selectedOther
                 ? l10n.dealStayPendingUntilCancel
                 : l10n.dealWaitingOwnerAccept),
@@ -12554,7 +13039,20 @@ class _UserDashboardState extends State<UserDashboard>
       icon: Icons.handshake_outlined,
       title: p?.title ?? (_isArabic ? 'عقار' : 'Property'),
       subtitle: canMessage
-          ? _dealJourneyStrip(chattingHint: true)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _dealJourneyStrip(chattingHint: true),
+                const SizedBox(height: 4),
+                Text(
+                  AppLocalizations.of(context)!.cartWithdrawBlockedAfterAccept,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.35,
+                      ),
+                ),
+              ],
+            )
           : Text(
               AppLocalizations.of(context)!.dealWaitingOwnerAccept,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -13205,21 +13703,28 @@ class _DashboardBodyNavObserver extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute) return;
     WebInAppNav.notePop(route, nested: true);
+    if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.restore();
     _schedule();
   }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute) return;
     if (previousRoute != null) {
       WebInAppNav.notePush(route, nested: true);
+      if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.remember();
     }
     _schedule();
   }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _schedule();
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute) return;
+    if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.restore();
+    _schedule();
+  }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -84,22 +85,24 @@ abstract final class AppKeyboardInset {
   /// شريط أفق الإدخال فوق الكيبورد — مُعطَّل (لا يُخصم ارتفاع).
   static double accessoryHeightOf(BuildContext context) => 0;
 
-  /// هامش خارج إطار التمرير ليطابق الحارة الظاهرة فوق الكيبورد.
-  /// صفر عندما يكون ارتفاع التخطيط هو الحارة نفسها (ويب الجوال) حتى لا يموت المنفذ.
-  static double layoutPadBottomOf(BuildContext context) {
-    final kb = bottomOf(context);
+  /// لا يُرفع إطار الصفحة مع الكيبورد. أزرار السابق/التالي تبقى أسفل الشاشة
+  /// وتختفي تحت اللوحة. إظهار الحقل يتم بتمرير المحتوى فقط.
+  static double layoutPadBottomOf(BuildContext context) => 0;
+
+  /// هامش داخل محتوى التمرير بمقدار ارتفاع الكيبورد حتى يصعد آخر حقل
+  /// ويقف فوق اللوحة مباشرة دون أن يخرج من أعلى الشاشة.
+  ///
+  /// [bottomOf] يرجع صفراً داخل الحوار حتى لا يُرفع الإطار. الهامش هنا
+  /// يبقى بارتفاع اللوحة حتى يتمكن آخر حقل من تجاوزها.
+  static double scrollContentBottomOf(BuildContext context) {
+    var kb = bottomOf(context);
+    if (kb < 8 && AppKeyboardLaneScope.activeOf(context)) {
+      final scoped = AppKeyboardScope.maybeOf(context);
+      kb = (scoped != null && scoped >= 8) ? scoped : rawInsetOf(context);
+    }
     if (kb < 8) return 0;
     final mqH = MediaQuery.sizeOf(context).height;
-    final vis = visibleHeightOf(context);
-    if (mqH <= vis + 12) return 0;
-    return math.min(kb, mqH - vis).clamp(0.0, mqH * 0.72);
-  }
-
-  /// هامش داخل محتوى التمرير: يُبقي maxScrollExtent > 0 ويسمح بتوسيط الحقل.
-  static double scrollContentBottomOf(BuildContext context) {
-    if (bottomOf(context) < 8) return 0;
-    final vis = visibleHeightOf(context);
-    return (vis * 0.36).clamp(80.0, 240.0);
+    return kb.clamp(0.0, mqH * 0.72);
   }
 
   static EdgeInsets scrollViewPadding(
@@ -109,12 +112,9 @@ abstract final class AppKeyboardInset {
     return base.copyWith(bottom: base.bottom + scrollContentBottomOf(context));
   }
 
-  /// Extra room for mobile browser keyboard accessory controls (Next/Previous).
-  static EdgeInsets inputScrollPadding(BuildContext context) {
-    // صغير عمداً: التمرير فوق الكيبورد تتولاه [AppSoftKeyboardEnsureVisible]
-    // حتى لا يدفع Flutter الحقل لأعلى الشاشة ويُخفي الحقول السابقة.
-    return const EdgeInsets.fromLTRB(8, 12, 8, 28);
-  }
+  /// صفر: تمرير Flutter الافتراضي كان يرفع الحقل لأعلى الشاشة.
+  /// الإظهار فوق الكيبورد تتولاه [AppSoftKeyboardEnsureVisible] بقفزة واحدة.
+  static EdgeInsets inputScrollPadding(BuildContext context) => EdgeInsets.zero;
 
   static double aqarKeyboardScrollBottom(BuildContext context) {
     if (bottomOf(context) < 8) return 24;
@@ -186,6 +186,7 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
   bool _lastOverlay = false;
   bool _frameScheduled = false;
   double _lockedH = 0;
+  Timer? _settleTimer;
 
   @override
   void initState() {
@@ -197,6 +198,7 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     detachWebVisualKeyboardListener();
     FocusManager.instance.removeListener(_onFocusOrMetrics);
     WidgetsBinding.instance.removeObserver(this);
@@ -214,12 +216,24 @@ class _AppKeyboardHostState extends State<AppKeyboardHost>
       if (!mounted) return;
       final inset = AppKeyboardInset.rawInsetOf(context);
       final overlay = AppKeyboardInset.editingInOverlay();
-      if ((inset - _lastInset).abs() < 0.5 && overlay == _lastOverlay) {
-        return;
+      final changed = (inset - _lastInset).abs() >= 28 || overlay != _lastOverlay;
+      if (changed) {
+        _lastInset = inset;
+        _lastOverlay = overlay;
+        setState(() {});
       }
-      _lastInset = inset;
-      _lastOverlay = overlay;
-      setState(() {});
+      _settleTimer?.cancel();
+      _settleTimer = Timer(const Duration(milliseconds: 80), () {
+        if (!mounted) return;
+        final now = AppKeyboardInset.rawInsetOf(context);
+        final nowOverlay = AppKeyboardInset.editingInOverlay();
+        if ((now - _lastInset).abs() < 0.5 && nowOverlay == _lastOverlay) {
+          return;
+        }
+        _lastInset = now;
+        _lastOverlay = nowOverlay;
+        setState(() {});
+      });
     });
   }
 

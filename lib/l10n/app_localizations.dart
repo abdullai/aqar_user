@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @forgotUsernameOrPassword.
   ///
   /// In en, this message translates to:
-  /// **'Forgot username or password?'**
+  /// **'Forgot sign-in details'**
   String get forgotUsernameOrPassword;
 
   /// No description provided for @theme.
@@ -1577,37 +1577,37 @@ abstract class AppLocalizations {
   /// No description provided for @supportTicketUnresolvedCta.
   ///
   /// In en, this message translates to:
-  /// **'Not resolved'**
+  /// **'Solution not done'**
   String get supportTicketUnresolvedCta;
 
   /// No description provided for @supportTicketEscalateHint.
   ///
   /// In en, this message translates to:
-  /// **'Escalation appears 24 hours after submission if the ticket is still unresolved.'**
+  /// **'Escalation appears after 72 hours if administration has not received the ticket.'**
   String get supportTicketEscalateHint;
 
   /// No description provided for @supportTicketEscalateReady.
   ///
   /// In en, this message translates to:
-  /// **'The 24-hour window has passed and the ticket is still unresolved. You can escalate to administration.'**
+  /// **'72 hours have passed and the ticket was not received. You can escalate it to administration.'**
   String get supportTicketEscalateReady;
 
   /// No description provided for @supportTicketUnresolvedLocked.
   ///
   /// In en, this message translates to:
-  /// **'“Resolved” and “Not resolved” appear only after administration replies.'**
+  /// **'“Solution not done” appears after an admin reply or closure, then hides for 72 hours after each send.'**
   String get supportTicketUnresolvedLocked;
 
   /// No description provided for @supportTicketUnresolvedOk.
   ///
   /// In en, this message translates to:
-  /// **'Ticket remains open.'**
+  /// **'The ticket was reopened for administration.'**
   String get supportTicketUnresolvedOk;
 
   /// No description provided for @supportTicketSlaHours.
   ///
   /// In en, this message translates to:
-  /// **'Escalation window: 24 hours from submission.'**
+  /// **'Escalation window: 72 hours from submission if it was not received.'**
   String get supportTicketSlaHours;
 
   /// No description provided for @supportTicketRateTitle.
@@ -1685,13 +1685,13 @@ abstract class AppLocalizations {
   /// No description provided for @opsDeskSlaOverdue.
   ///
   /// In en, this message translates to:
-  /// **'Past the 24-hour window — awaiting reply or escalation'**
+  /// **'Past the 72-hour window — awaiting receipt or escalation'**
   String get opsDeskSlaOverdue;
 
   /// No description provided for @opsDeskSlaWaiting.
   ///
   /// In en, this message translates to:
-  /// **'Within the 24-hour window'**
+  /// **'Within the 72-hour window'**
   String get opsDeskSlaWaiting;
 
   /// No description provided for @opsDeskTicketNoStaffReply.
@@ -1721,26 +1721,68 @@ abstract class AppLocalizations {
   /// No description provided for @cartMarketOffersSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Deals you submitted'**
+  /// **'Property requests'**
   String get cartMarketOffersSectionTitle;
 
   /// No description provided for @cartMarketOffersEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'When someone requests to complete a deal on your listing or request, it appears under Incoming offers.'**
+  /// **'Other people’s offers on your listing or request appear under My listings & requests.'**
   String get cartMarketOffersEmptyHint;
 
   /// No description provided for @cartTabIncoming.
   ///
   /// In en, this message translates to:
-  /// **'Incoming offers'**
+  /// **'My listings & requests'**
   String get cartTabIncoming;
 
   /// No description provided for @cartIncomingEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No complete-deal offers on your listings or requests yet.'**
+  /// **'No offers on your listings or requests yet.'**
   String get cartIncomingEmpty;
+
+  /// No description provided for @cartPaneMineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an offer, then complete the deal. The owner sees it after they or the marketer allow it.'**
+  String get cartPaneMineHint;
+
+  /// No description provided for @cartPaneOffersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawing returns it to Home at once. After acceptance, only admin can withdraw.'**
+  String get cartPaneOffersHint;
+
+  /// No description provided for @cartWatchOnlyMarketer.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch only until completion. Actions stay with the publishing marketer.'**
+  String get cartWatchOnlyMarketer;
+
+  /// No description provided for @ownerRequestDealView.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask to follow this listing’s deals'**
+  String get ownerRequestDealView;
+
+  /// No description provided for @cartWithdrawBlockedAfterAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'After the owner accepts, only admin can withdraw this offer.'**
+  String get cartWithdrawBlockedAfterAccept;
+
+  /// No description provided for @cartPreviouslyOffered.
+  ///
+  /// In en, this message translates to:
+  /// **'You previously offered'**
+  String get cartPreviouslyOffered;
+
+  /// No description provided for @cartMyListingOffersSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Property listings'**
+  String get cartMyListingOffersSection;
 
   /// No description provided for @cartIncomingSectionRequests.
   ///
@@ -1859,7 +1901,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartOutgoingEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'When you submit a complete-deal from Home it appears here.'**
+  /// **'When you request a deal from Home, your offer appears here. Withdrawing it returns the request or listing to Home immediately.'**
   String get cartOutgoingEmptyHint;
 
   /// No description provided for @cartApplicantCount.
@@ -1991,7 +2033,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartTabActive.
   ///
   /// In en, this message translates to:
-  /// **'Open deals'**
+  /// **'My offers'**
   String get cartTabActive;
 
   /// No description provided for @cartTabCompleted.
@@ -2039,7 +2081,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartIncomingTapHint.
   ///
   /// In en, this message translates to:
-  /// **'{count} offer(s) — tap a row for details'**
+  /// **'{count} offer(s) — tap to choose and complete'**
   String cartIncomingTapHint(int count);
 
   /// No description provided for @cartDealActionsFrozen.
@@ -3284,11 +3326,215 @@ abstract class AppLocalizations {
   /// **'Your listings, marketing requests, offers, and contracts—in one place, aligned with your marketing role.'**
   String get onboardingMyAdsBodyMarketing;
 
+  /// No description provided for @onboardingMyAdsBodyMarketer.
+  ///
+  /// In en, this message translates to:
+  /// **'This is your page as a marketer: the market, offers, permits, and publishing. We will walk its tabs before leaving.'**
+  String get onboardingMyAdsBodyMarketer;
+
+  /// No description provided for @onboardingMyAdsBodyOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the office, institution, or company page: the market, offers, permits, and publishing for the organization.'**
+  String get onboardingMyAdsBodyOffice;
+
   /// No description provided for @onboardingMyAdsBodyOwner.
   ///
   /// In en, this message translates to:
-  /// **'Manage your listings and requests as a property owner from this tab.'**
+  /// **'This is your page as an owner: marketing requests, offers, permits, and your listings. We will walk its tabs before leaving.'**
   String get onboardingMyAdsBodyOwner;
+
+  /// No description provided for @onboardingOwnerTabWaitingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting marketer offers'**
+  String get onboardingOwnerTabWaitingTitle;
+
+  /// No description provided for @onboardingOwnerTabWaitingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your requests stay here until the first marketer offer arrives.'**
+  String get onboardingOwnerTabWaitingBody;
+
+  /// No description provided for @onboardingOwnerTabOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitted offers'**
+  String get onboardingOwnerTabOffersTitle;
+
+  /// No description provided for @onboardingOwnerTabOffersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers that arrived are here. Open a request to review them and choose a marketer.'**
+  String get onboardingOwnerTabOffersBody;
+
+  /// No description provided for @onboardingOwnerTabPermitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting permit'**
+  String get onboardingOwnerTabPermitTitle;
+
+  /// No description provided for @onboardingOwnerTabPermitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'After you choose a marketer, the case stays here until the permit is issued.'**
+  String get onboardingOwnerTabPermitBody;
+
+  /// No description provided for @onboardingOwnerTabInactiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No action (72h)'**
+  String get onboardingOwnerTabInactiveTitle;
+
+  /// No description provided for @onboardingOwnerTabInactiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything that stalled for 72 hours without action appears here.'**
+  String get onboardingOwnerTabInactiveBody;
+
+  /// No description provided for @onboardingOwnerTabCancelledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled / terminated'**
+  String get onboardingOwnerTabCancelledTitle;
+
+  /// No description provided for @onboardingOwnerTabCancelledBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled or terminated requests and listings stay here for review.'**
+  String get onboardingOwnerTabCancelledBody;
+
+  /// No description provided for @onboardingOwnerTabReservedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserved properties'**
+  String get onboardingOwnerTabReservedTitle;
+
+  /// No description provided for @onboardingOwnerTabReservedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your listings reserved inside a deal appear in this tab.'**
+  String get onboardingOwnerTabReservedBody;
+
+  /// No description provided for @onboardingOwnerTabCompletedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed deals'**
+  String get onboardingOwnerTabCompletedTitle;
+
+  /// No description provided for @onboardingOwnerTabCompletedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Deals completed from your listings or requests are kept here.'**
+  String get onboardingOwnerTabCompletedBody;
+
+  /// No description provided for @onboardingOwnerTabListingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My listings'**
+  String get onboardingOwnerTabListingsTitle;
+
+  /// No description provided for @onboardingOwnerTabListingsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Listings you published as an owner are here. Open a card for details.'**
+  String get onboardingOwnerTabListingsBody;
+
+  /// No description provided for @onboardingMarketerTabMarketTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Property market'**
+  String get onboardingMarketerTabMarketTitle;
+
+  /// No description provided for @onboardingMarketerTabMarketBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner requests available to you as a marketer or organization. Open one to send an offer.'**
+  String get onboardingMarketerTabMarketBody;
+
+  /// No description provided for @onboardingMarketerTabOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My offers'**
+  String get onboardingMarketerTabOffersTitle;
+
+  /// No description provided for @onboardingMarketerTabOffersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers you sent from My page stay here until the owner replies.'**
+  String get onboardingMarketerTabOffersBody;
+
+  /// No description provided for @onboardingMarketerTabPermitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Issue permit'**
+  String get onboardingMarketerTabPermitTitle;
+
+  /// No description provided for @onboardingMarketerTabPermitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'After the owner accepts, the case moves to issuing the permit.'**
+  String get onboardingMarketerTabPermitBody;
+
+  /// No description provided for @onboardingMarketerTabPermit72Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Permit 72h'**
+  String get onboardingMarketerTabPermit72Title;
+
+  /// No description provided for @onboardingMarketerTabPermit72Body.
+  ///
+  /// In en, this message translates to:
+  /// **'The 72-hour permit window. Finish the action before it ends.'**
+  String get onboardingMarketerTabPermit72Body;
+
+  /// No description provided for @onboardingMarketerTabInactiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive 72h'**
+  String get onboardingMarketerTabInactiveTitle;
+
+  /// No description provided for @onboardingMarketerTabInactiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything that stalled for 72 hours without action appears here.'**
+  String get onboardingMarketerTabInactiveBody;
+
+  /// No description provided for @onboardingMarketerTabPublishedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Published / reserved'**
+  String get onboardingMarketerTabPublishedTitle;
+
+  /// No description provided for @onboardingMarketerTabPublishedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Listings you published or that were reserved in a deal appear here.'**
+  String get onboardingMarketerTabPublishedBody;
+
+  /// No description provided for @onboardingMarketerTabTerminatedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminated'**
+  String get onboardingMarketerTabTerminatedTitle;
+
+  /// No description provided for @onboardingMarketerTabTerminatedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminated or cancelled cases stay here if you need them again.'**
+  String get onboardingMarketerTabTerminatedBody;
+
+  /// No description provided for @onboardingSavedSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved search'**
+  String get onboardingSavedSearchTitle;
+
+  /// No description provided for @onboardingSavedSearchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'From this icon you type what you want and pin it. A matching listing or request sends an alert and a sound, and the number on the icon clears when you open the window.'**
+  String get onboardingSavedSearchBody;
 
   /// No description provided for @onboardingFavoritesTitle.
   ///
@@ -3323,7 +3569,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingQuickBrowseBody.
   ///
   /// In en, this message translates to:
-  /// **'Browse short real-estate videos. Swipe between clips and open anything that catches your eye to learn more.'**
+  /// **'Opens short clips for a quick browse. Swipe between them and tap one to open its card.'**
   String get onboardingQuickBrowseBody;
 
   /// No description provided for @onboardingCartTitle.
@@ -3335,7 +3581,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingCartBody.
   ///
   /// In en, this message translates to:
-  /// **'Keep track of properties you added to My deals and revisit their details before moving forward.'**
+  /// **'My offers lists what you sent from Home. My listings & requests lists offers on your own listing or request. Choose an offer, then complete the deal.'**
   String get onboardingCartBody;
 
   /// No description provided for @onboardingChatTitle.

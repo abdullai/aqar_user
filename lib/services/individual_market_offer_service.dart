@@ -136,11 +136,28 @@ String individualOfferShortReasonAr(String code) {
     case 'withdraw_limit_reached':
       return 'تجاوزت حد السحب على هذا الطلب.';
     case 'selected_for_deal':
-      return 'لا يمكن السحب — صاحب الطلب اختار عرضك للصفقة.';
     case 'offer_accepted':
-      return 'لا يمكن السحب — العرض مقبول.';
+      return 'بعد موافقة المالك لا يُسحب العرض إلا من الإدارة.';
     default:
       return code.isEmpty ? 'تعذّر تنفيذ العملية.' : code;
+  }
+}
+
+String individualOfferShortReasonEn(String code) {
+  switch (code.trim().toLowerCase()) {
+    case 'quota_exhausted':
+      return 'Offer quota is used up — buy a monthly or one-time plan.';
+    case 'single_use_credit_already_used':
+      return 'This one-time credit was already used.';
+    case 'no_subscription':
+      return 'No active offer subscription.';
+    case 'withdraw_limit_reached':
+      return 'Withdrawal limit reached for this request.';
+    case 'selected_for_deal':
+    case 'offer_accepted':
+      return 'After the owner accepts, only admin can withdraw this offer.';
+    default:
+      return code.isEmpty ? 'Could not complete the action.' : code;
   }
 }
 

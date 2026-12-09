@@ -35,6 +35,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
     if (onCopyLink != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'copy',
           child: _MrMenuRow(
             icon: Icons.link_rounded,
@@ -48,6 +49,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
     if (onShare != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'share',
           child: _MrMenuRow(
             icon: Icons.share_rounded,
@@ -62,6 +64,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
       if (onRestoreToHome != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'restore',
             child: _MrMenuRow(
               icon: Icons.visibility_rounded,
@@ -76,6 +79,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
       if (onHideFromHome != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'hide',
             child: _MrMenuRow(
               icon: Icons.visibility_off_outlined,
@@ -89,6 +93,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
       if (onReport != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'report',
             child: _MrMenuRow(
               icon: Icons.flag_outlined,
@@ -117,7 +122,19 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
     final choice = await showMenu<String>(
       context: context,
       position: position,
+      useRootNavigator: true,
+      requestFocus: false,
+      popUpAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 180),
+        reverseDuration: Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
       items: items,
+      constraints: const BoxConstraints(
+        minWidth: 240,
+        maxWidth: 320,
+      ),
     );
 
     if (!context.mounted) return;
@@ -189,8 +206,8 @@ class _MrMenuRow extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: iconSize >= 19 ? 14.5 : 13.5,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
               color: fg,
               height: 1.25,
             ),

@@ -1450,7 +1450,12 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
           child: _loading
             ? const Center(child: AppLogoLoading())
             : ListView(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  16 + AppKeyboardInset.scrollContentBottomOf(context),
+                ),
                 children: [
                   if (!widget.marketerRegaAlignmentMode) ...[
                     _buildEditsInfoCard(),

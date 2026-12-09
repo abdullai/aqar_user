@@ -51,6 +51,7 @@ import '../services/profile_compliance_service.dart';
 import '../core/navigation/post_auth_navigation.dart';
 import '../core/haptics/app_haptics.dart';
 import '../widgets/nafath_login_sheet.dart';
+import '../widgets/foreign_lock_keep_dialog.dart';
 import '../widgets/auth_top_chrome.dart';
 import '../widgets/login_known_user_hero.dart';
 import '../widgets/caps_aware_password_field.dart';
@@ -1028,34 +1029,22 @@ class _LoginScreenState extends State<LoginScreen>
     ConnectivityGuard.showOfflineSnackIfNeeded(context, okNet);
     if (!okNet) return;
 
-    if (Supabase.instance.client.auth.currentSession == null) {
-      final loc = AppLocalizations.of(context);
-      if (loc == null) return;
-      _showLoginError(
-        _isAr
-            ? 'الجلسة غير متاحة. سجّل الدخول بكلمة المرور.'
-            : 'Session unavailable. Sign in with your password.',
-      );
-      return;
-    }
-
-    final u = (_getRealUsername() ?? '').trim();
-    final normalized = _normalizeNumbers(u).trim();
-
-    if (!_looksLikeUsername10Digits(normalized)) {
-      final loc = AppLocalizations.of(context);
-      if (loc == null) return;
-      _showLoginError(loc.loginEnterIdentifierFirst);
-      return;
-    }
-
-    final exists = await _usernameExistsRpc(normalized);
-    if (!mounted) return;
-    if (!exists) {
-      final loc = AppLocalizations.of(context);
-      if (loc == null) return;
-      _showLoginError(loc.loginNoAccountLinkedIdentifier);
-      return;
+    if (Supabase.instance.client.auth.currentSession == null &&
+        !_methodSnapshot.retainedForeignLock) {
+      var retained = false;
+      try {
+        retained = await FastLoginService.hasRetainedForeignLock();
+      } catch (_) {}
+      if (!retained) {
+        final loc = AppLocalizations.of(context);
+        if (loc == null) return;
+        _showLoginError(
+          _isAr
+              ? 'الجلسة غير متاحة. سجّل الدخول بكلمة المرور.'
+              : 'Session unavailable. Sign in with your password.',
+        );
+        return;
+      }
     }
 
     await _ensureNotGuestMode();
@@ -1200,6 +1189,10 @@ class _LoginScreenState extends State<LoginScreen>
 
     final lang = langNotifier.value == 'en' ? 'en' : 'ar';
 
+    try {
+      await FastLoginService.stageCurrentLockSession();
+    } catch (_) {}
+
     final result = await AuthService.login(
       username: u,
       password: password,
@@ -1217,6 +1210,9 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     if (!result.ok) {
+      try {
+        await FastLoginService.dropStagedLockSession();
+      } catch (_) {}
       dismissLoginOverlay();
       if (result.locked) {
         setState(() => isBusy = false);
@@ -1239,6 +1235,9 @@ class _LoginScreenState extends State<LoginScreen>
     final uid = session?.user.id;
 
     if (uid == null || uid.isEmpty) {
+      try {
+        await FastLoginService.dropStagedLockSession();
+      } catch (_) {}
       dismissLoginOverlay();
       setState(() => isBusy = false);
       _showLoginError(
@@ -1278,14 +1277,7 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (skipOtp) {
       dismissLoginOverlay();
-      try {
-        await FastLoginService.saveUserContext(
-          uid: uid,
-          usernameNationalId: u,
-          displayName: _rememberDisplayName,
-        );
-        await FastLoginService.markTrustedInstall(uid: uid);
-      } catch (_) {}
+      await _settleDeviceLockForAccount(uid: uid, username: u);
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(_otpVerifiedKey(uid), true);
@@ -1340,13 +1332,15 @@ class _LoginScreenState extends State<LoginScreen>
       await _savePreferences();
     }
 
-    try {
-      await FastLoginService.saveUserContext(
-        uid: uid,
-        usernameNationalId: u,
-        displayName: prefetchFullName ?? _rememberDisplayName,
-      );
-    } catch (_) {}
+    final foreignOffer = await FastLoginService.foreignLockOffer(uid);
+    if (foreignOffer != null && mounted) {
+      dismissLoginOverlay();
+    }
+    await _settleDeviceLockForAccount(
+      uid: uid,
+      username: u,
+      displayName: prefetchFullName ?? _rememberDisplayName,
+    );
 
     final args = <String, dynamic>{
       'next': kIsWeb ? '/' : '/userDashboard',
@@ -1441,6 +1435,27 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
+  Future<void> _settleDeviceLockForAccount({
+    required String uid,
+    required String username,
+    String? displayName,
+  }) async {
+    final kept = await settleForeignDeviceLock(
+      context,
+      isAr: _isAr,
+      uid: uid,
+    );
+    if (kept) return;
+    try {
+      await FastLoginService.saveUserContext(
+        uid: uid,
+        usernameNationalId: username,
+        displayName: displayName ?? _rememberDisplayName,
+      );
+      await FastLoginService.markTrustedInstall(uid: uid);
+    } catch (_) {}
+  }
+
   Future<bool> _switchToAnotherUser() async {
     if (_busy) return false;
     try {
@@ -1502,9 +1517,14 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _onLoginMethodSelected(LoginMethodKind kind) async {
     switch (kind) {
       case LoginMethodKind.password:
-        if (!await _switchToAnotherUser()) return;
-        if (!mounted) return;
         await FastLoginService.setPreferPasswordSurface(true);
+        if (!mounted) return;
+        try {
+          final snap = await LoginMethodPolicy.resolve(
+            hasKnownUser: _knownUserReady,
+          );
+          if (mounted) setState(() => _methodSnapshot = snap);
+        } catch (_) {}
         break;
       case LoginMethodKind.nafath:
         await _startNafathLogin();
@@ -1632,7 +1652,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 padH,
                                 padV +
                                     16 +
-                                    AppKeyboardInset.layoutPadBottomOf(context),
+                                    AppKeyboardInset.scrollContentBottomOf(context),
                               ),
                               child: Align(
                                 alignment: Alignment.topCenter,
@@ -1831,153 +1851,7 @@ class _LoginScreenState extends State<LoginScreen>
           const SizedBox(height: 8),
           _buildForgotRememberRow(t: t),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _bankColor,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: _bankColor,
-                disabledForegroundColor: Colors.white,
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: _busy ? null : _login,
-              child: Text(
-                t.userSignIn,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: OutlinedButton.icon(
-              onPressed: _busy ? null : _startNafathLogin,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _bankColor,
-                backgroundColor: _fieldFill,
-                side: BorderSide(color: _bankColor, width: 1.8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: Image.asset(
-                'assets/nafath_mark.png',
-                width: 28,
-                height: 28,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.verified_user_outlined, size: 24),
-              ),
-              label: Text(
-                _isAr ? 'الدخول عبر نفاذ' : 'Sign in with Nafath',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-          ),
-          if (!kIsOpsDesktopSurface) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _bankColor,
-                  foregroundColor: Colors.white,
-                  elevation: 3,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: (isBusy || _nafathBusy)
-                    ? null
-                    : () {
-                        try {
-                          Navigator.pushNamed(context, '/register');
-                        } catch (_) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                _isAr
-                                    ? 'صفحة إنشاء حساب غير مفعّلة حالياً'
-                                    : 'Register screen is not enabled yet',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                child: Text(
-                  _isAr ? 'إنشاء حساب جديد' : 'Create new account',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _bankColor,
-                  backgroundColor: _fieldFill,
-                  side: BorderSide(color: _fieldOutline, width: 1.8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: (isBusy || _nafathBusy)
-                    ? null
-                    : () async {
-                        final okNet = await _ensureInternetOrAlert();
-                        if (!mounted) return;
-                        ConnectivityGuard.showOfflineSnackIfNeeded(
-                            context, okNet);
-                        if (!okNet) return;
-
-                        await context.read<AppSession>().setGuest();
-                        if (!mounted) return;
-                        await _setGuestModePrefs();
-                        if (!mounted) return;
-                        unawaited(
-                          syncSessionAppearanceNotifiers?.call() ??
-                              Future.value(),
-                        );
-                        unawaited(touchWebGuestActivity());
-
-                        if (!mounted) return;
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!context.mounted) return;
-                          unawaited(PostAuthNavigation.openDashboard(context));
-                        });
-                      },
-                child: Text(
-                  _isAr ? 'الدخول كضيف' : 'Continue as guest',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
+          _loginActionRows(t),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -2035,7 +1909,7 @@ class _LoginScreenState extends State<LoginScreen>
                 physics: const ClampingScrollPhysics(),
                 clipBehavior: Clip.hardEdge,
                 padding: EdgeInsets.only(
-                  bottom: 20 + AppKeyboardInset.layoutPadBottomOf(context),
+                  bottom: 20 + AppKeyboardInset.scrollContentBottomOf(context),
                 ),
                 child: content,
               ),
@@ -2068,6 +1942,158 @@ class _LoginScreenState extends State<LoginScreen>
       snapshot: _methodSnapshot.copyWith(hasKnownUser: _knownUserReady),
       busy: _busy,
       onSelect: (kind) => unawaited(_onLoginMethodSelected(kind)),
+    );
+  }
+
+  Widget _loginActionButton({
+    required String label,
+    required VoidCallback? onPressed,
+    bool filled = false,
+    bool nafath = false,
+  }) {
+    final text = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+      ),
+    );
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    final child = nafath
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'assets/nafath_mark.png',
+                width: 22,
+                height: 22,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.verified_user_outlined, size: 20),
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: text),
+            ],
+          )
+        : text;
+    if (filled) {
+      return SizedBox(
+        height: 48,
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _bankColor,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: _bankColor,
+            disabledForegroundColor: Colors.white,
+            elevation: 2,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            shape: shape,
+          ),
+          onPressed: onPressed,
+          child: child,
+        ),
+      );
+    }
+    return SizedBox(
+      height: 48,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _bankColor,
+          backgroundColor: _fieldFill,
+          side: BorderSide(
+            color: nafath ? _bankColor : _fieldOutline,
+            width: 1.6,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: shape,
+        ),
+        onPressed: onPressed,
+        child: child,
+      ),
+    );
+  }
+
+  Widget _loginActionRow(Widget start, Widget end) {
+    return Row(
+      children: [
+        Expanded(child: start),
+        const SizedBox(width: 8),
+        Expanded(child: end),
+      ],
+    );
+  }
+
+  Widget _loginActionRows(AppLocalizations t) {
+    final signIn = _loginActionButton(
+      label: t.userSignIn,
+      filled: true,
+      onPressed: _busy ? null : _login,
+    );
+    final nafath = _loginActionButton(
+      label: _isAr ? 'الدخول بنفاذ' : 'Nafath',
+      nafath: true,
+      onPressed: _busy ? null : _startNafathLogin,
+    );
+    if (kIsOpsDesktopSurface) {
+      return _loginActionRow(signIn, nafath);
+    }
+    return Column(
+      children: [
+        _loginActionRow(
+          signIn,
+          _loginActionButton(
+            label: _isAr ? 'حساب جديد' : 'New account',
+            filled: true,
+            onPressed: _busy
+                ? null
+                : () {
+                    try {
+                      Navigator.pushNamed(context, '/register');
+                    } catch (_) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            _isAr
+                                ? 'صفحة إنشاء حساب غير مفعّلة حالياً'
+                                : 'Register screen is not enabled yet',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+          ),
+        ),
+        const SizedBox(height: 8),
+        _loginActionRow(
+          nafath,
+          _loginActionButton(
+            label: _isAr ? 'الدخول كضيف' : 'Guest',
+            onPressed: _busy
+                ? null
+                : () async {
+                    final okNet = await _ensureInternetOrAlert();
+                    if (!mounted) return;
+                    ConnectivityGuard.showOfflineSnackIfNeeded(context, okNet);
+                    if (!okNet) return;
+                    await context.read<AppSession>().setGuest();
+                    if (!mounted) return;
+                    await _setGuestModePrefs();
+                    if (!mounted) return;
+                    unawaited(
+                      syncSessionAppearanceNotifiers?.call() ?? Future.value(),
+                    );
+                    unawaited(touchWebGuestActivity());
+                    if (!mounted) return;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!context.mounted) return;
+                      unawaited(PostAuthNavigation.openDashboard(context));
+                    });
+                  },
+          ),
+        ),
+      ],
     );
   }
 

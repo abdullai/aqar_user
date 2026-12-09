@@ -1,17 +1,18 @@
-import 'dart:async';
+﻿import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/compliance/platform_compliance_config.dart';
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/support/support_whatsapp_config.dart';
 import '../core/utils/phone_display.dart';
-import 'aqar_text_field.dart';
 import 'app_page_close_button.dart';
 import 'support/support_contact_actions.dart';
+import 'support/support_intake_form.dart';
 
 class AuthSupportDialog {
   AuthSupportDialog._();
@@ -107,11 +108,24 @@ class AuthSupportDialog {
                         icon: Icons.confirmation_number_outlined,
                         title: isAr ? 'فتح تذكرة' : 'Open ticket',
                         subtitle: isAr
-                            ? 'أرسل طلباً وتابع المرجع'
-                            : 'Submit and track your request',
+                            ? 'لحسابك أو بدون حساب، ثم تابع الرقم'
+                            : 'With or without an account, then track the number',
                         onTap: () {
                           Navigator.pop(dialogContext);
                           unawaited(_showTicket(context, isAr: isAr));
+                        },
+                      ),
+                      _ActionCard(
+                        icon: Icons.manage_search_rounded,
+                        title: isAr ? 'متابعة تذكرة' : 'Follow ticket',
+                        subtitle: isAr
+                            ? 'برقم التذكرة أو الهوية أو الرخصة'
+                            : 'By ticket, ID, or license number',
+                        onTap: () {
+                          Navigator.pop(dialogContext);
+                          unawaited(
+                            _showTicket(context, isAr: isAr, follow: true),
+                          );
                         },
                       ),
                       _ActionCard(
@@ -283,182 +297,63 @@ class AuthSupportDialog {
   static Future<void> _showTicket(
     BuildContext context, {
     required bool isAr,
-  }) async {
-    final name = TextEditingController();
-    final phone = TextEditingController();
-    final email = TextEditingController();
-    final subject = TextEditingController();
-    final details = TextEditingController();
-    final submitting = ValueNotifier<bool>(false);
-    try {
-      String? error;
-      await showAppDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => ValueListenableBuilder<bool>(
-          valueListenable: submitting,
-          builder: (ctx, isSubmitting, _) => StatefulBuilder(
-            builder: (ctx, setDialogState) {
-              return AlertDialog(
-              title: Text(
-                isAr ? 'فتح تذكرة دعم' : 'Open support ticket',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-              content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+    bool follow = false,
+  }) {
+    return showAppDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final width = MediaQuery.sizeOf(ctx).width;
+        final visible = AppKeyboardInset.visibleHeightOf(ctx);
+        return Dialog(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: width < 520 ? 12 : 24,
+            vertical: 12,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: width >= 900 ? 860 : 640,
+              maxHeight: math.max(280, visible - 24),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      AqarTextField(
-                        controller: name,
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'الاسم' : 'Name',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      AqarTextField(
-                        controller: phone,
-                        keyboardType: TextInputType.phone,
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'رقم الجوال' : 'Mobile number',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      AqarTextField(
-                        controller: email,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'البريد للتواصل' : 'Contact email',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      AqarTextField(
-                        controller: subject,
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'عنوان المشكلة' : 'Issue title',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      AqarTextField(
-                        controller: details,
-                        minLines: 4,
-                        maxLines: 7,
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'تفاصيل المشكلة' : 'Issue details',
-                          alignLabelWithHint: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      if (error != null) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          error!,
-                          style: TextStyle(
-                            color: Theme.of(ctx).colorScheme.error,
-                            fontWeight: FontWeight.w800,
+                      Expanded(
+                        child: Text(
+                          isAr ? 'الدعم الفني' : 'Technical support',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                      ],
+                      ),
+                      AppPageCloseButton(
+                        isArabic: isAr,
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.manual,
+                      child: SupportIntakeForm(
+                        isAr: isAr,
+                        startOnFollow: follow,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(
-                  onPressed:
-                      isSubmitting ? null : () => Navigator.pop(ctx),
-                  child: Text(isAr ? 'إلغاء' : 'Cancel'),
-                ),
-                FilledButton(
-                  onPressed: isSubmitting
-                      ? null
-                      : () async {
-                          final requestName = name.text.trim();
-                          final requestPhone = phone.text.trim();
-                          final requestEmail = email.text.trim();
-                          final requestSubject = subject.text.trim();
-                          final requestDetails = details.text.trim();
-                          if (requestName.length < 2 ||
-                              requestPhone.length < 9 ||
-                              !requestEmail.contains('@') ||
-                              requestSubject.length < 3 ||
-                              requestDetails.length < 10) {
-                            setDialogState(() {
-                              error = isAr
-                                  ? 'أكمل الاسم والجوال والبريد والعنوان والتفاصيل.'
-                                  : 'Complete name, phone, email, title, and details.';
-                            });
-                            return;
-                          }
-                          setDialogState(() {
-                            error = null;
-                          });
-                          submitting.value = true;
-                          try {
-                            final res = await Supabase.instance.client.rpc(
-                              'support_submit_guest_ticket_v1',
-                              params: {
-                                'p_name': requestName,
-                                'p_phone': requestPhone,
-                                'p_email': requestEmail,
-                                'p_subject': requestSubject,
-                                'p_body': requestDetails,
-                              },
-                            );
-                            final ticketId = res?.toString().trim() ?? '';
-                            if (ticketId.isEmpty) {
-                              throw StateError('empty_ticket_id');
-                            }
-                            if (!ctx.mounted) return;
-                            Navigator.pop(ctx);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    isAr
-                                        ? 'تم فتح التذكرة. المرجع: ${ticketId.substring(0, ticketId.length > 8 ? 8 : ticketId.length).toUpperCase()}'
-                                        : 'Ticket opened. Reference: ${ticketId.substring(0, ticketId.length > 8 ? 8 : ticketId.length).toUpperCase()}',
-                                  ),
-                                  duration: const Duration(seconds: 7),
-                                ),
-                              );
-                            }
-                          } catch (_) {
-                            setDialogState(() {
-                              error = isAr
-                                  ? 'تعذر فتح التذكرة حالياً. تواصل عبر واتساب أو البريد.'
-                                  : 'Could not open the ticket. Please use WhatsApp or email.';
-                            });
-                            submitting.value = false;
-                          }
-                        },
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(isAr ? 'فتح التذكرة' : 'Open ticket'),
-                ),
-              ],
-              );
-            },
+            ),
           ),
-        ),
-      );
-    } finally {
-      name.dispose();
-      phone.dispose();
-      email.dispose();
-      subject.dispose();
-      details.dispose();
-      submitting.dispose();
-    }
+        );
+      },
+    );
   }
 }
 

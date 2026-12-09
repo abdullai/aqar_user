@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/branding/app_branding.dart';
+import '../core/notifications/chat_message_sound.dart';
 import '../core/notifications/hub_workflow_sound.dart';
 import '../core/notifications/in_app_notification_catalog.dart';
 import '../core/notifications/in_app_notification_sound.dart';
@@ -267,6 +268,18 @@ class InAppNotificationHub {
           t.contains('permit.expired') ||
           t.contains('contract.expired')) {
         playHubWorkflowSound(HubWorkflowSoundKind.permitWarning);
+        return;
+      }
+      if (t.contains('chat') || t.contains('message')) {
+        playChatIncomingMessageSound();
+        return;
+      }
+      if (t.contains('support')) {
+        playInAppNotificationChime(kind: 'support');
+        return;
+      }
+      if (t.contains('account_role_change')) {
+        playInAppNotificationChime(kind: 'success');
         return;
       }
     } catch (_) {}

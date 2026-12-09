@@ -1052,6 +1052,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         _cart.length,
         _myPendingMarketOffersForCart.length,
         _marketRequestIdsWithMyPendingOffer.length,
+        _marketRequestIdsPreviouslyOffered.length,
         _hiddenPropertyIds.length,
         _hiddenMarketRequestIds.length,
       ),

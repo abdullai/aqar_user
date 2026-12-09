@@ -197,6 +197,19 @@ class ReservationsService {
       throw Exception('Cannot chat with yourself');
     }
 
+    try {
+      final rpc = await _sb.rpc('ensure_property_conversation_v1', params: {
+        'p_property_id': propertyId,
+        'p_other': marketerId,
+        'p_title': (title ?? propTitle).trim(),
+        'p_reservation_id': (reservationId ?? '').trim().isEmpty
+            ? null
+            : reservationId!.trim(),
+      });
+      final fromRpc = rpc is String ? rpc : _s(rpc);
+      if (fromRpc.isNotEmpty) return fromRpc;
+    } catch (_) {}
+
     // 2) البحث عن محادثة موجودة (مع المسوّق فقط)
     final existing = await _sb
         .from('conversations')
@@ -277,6 +290,16 @@ class ReservationsService {
     }
 
     final propTitle = _s(prop['title']);
+
+    try {
+      final rpc = await _sb.rpc('ensure_property_conversation_v1', params: {
+        'p_property_id': propertyId,
+        'p_other': ownerId,
+        'p_title': (title ?? propTitle).trim(),
+      });
+      final fromRpc = rpc is String ? rpc : _s(rpc);
+      if (fromRpc.isNotEmpty) return fromRpc;
+    } catch (_) {}
 
     final existing = await _sb
         .from('conversations')

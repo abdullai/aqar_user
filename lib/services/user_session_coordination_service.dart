@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/auth/safe_sign_out_service.dart';
+import '../core/notifications/in_app_notification_sound.dart';
 import '../core/security/install_device_identity.dart';
 import '../core/session/web_visibility.dart';
 import '../core/utils/date_helper.dart';
@@ -246,6 +247,7 @@ class UserSessionCoordinationService {
 
     _dialogOpen = true;
     _dialogForEpoch = remote.epoch;
+    playInAppNotificationChime(kind: 'alert');
     if (kIsWeb) setWebDocumentScrollLocked(true);
 
     bool? reclaim;

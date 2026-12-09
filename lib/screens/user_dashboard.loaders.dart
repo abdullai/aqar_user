@@ -170,6 +170,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _notifications.clear();
       _unreadNotificationsCount = 0;
       _chatUnreadTotal = 0;
+      _chatUnreadPrimed = false;
       if (mounted) {
         _ss(() => _loadingNotifications = false);
       }
@@ -248,6 +249,10 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         _notifications
           ..clear()
           ..addAll(filtered);
+        _announceFreshNotifications(filtered);
+        if (InAppDashboardDeepLink.pending.value != null) {
+          _onDashboardDeepLinkPending();
+        }
 
         _unreadNotificationsCount = filtered
             .where(MarketingFlowService.countsForInboxUnreadBadge)
@@ -272,6 +277,33 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
     if (_isCurrentDashboardAccount(requestUid, accountEpoch)) {
       await _refreshChatUnreadTotal();
     }
+  }
+
+  void _announceFreshNotifications(List<Map<String, dynamic>> rows) {
+    final ids = <String>{
+      for (final row in rows)
+        if ('${row['id'] ?? ''}'.trim().isNotEmpty) '${row['id']}'.trim(),
+    };
+    if (!_notificationWatchReady) {
+      _seenNotificationIds
+        ..clear()
+        ..addAll(ids);
+      _notificationWatchReady = true;
+      return;
+    }
+    Map<String, dynamic>? fresh;
+    for (final row in rows) {
+      final id = '${row['id'] ?? ''}'.trim();
+      if (id.isEmpty || _seenNotificationIds.contains(id)) continue;
+      if (!MarketingFlowService.isUnreadNotificationRow(row)) continue;
+      fresh = row;
+      break;
+    }
+    _seenNotificationIds
+      ..clear()
+      ..addAll(ids);
+    if (fresh == null) return;
+    playWorkflowToastSound('${fresh['type'] ?? ''}');
   }
 
   Future<void> _refreshChatUnreadTotal() async {
@@ -300,8 +332,32 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         if (u is int) sum += u;
         if (u is num) sum += u.toInt();
       }
+      final rose = _chatUnreadPrimed && sum > _chatUnreadTotal;
+      _chatUnreadPrimed = true;
       if (mounted) _ss(() => _chatUnreadTotal = sum);
+      if (rose) playChatIncomingMessageSound();
     } catch (_) {}
+  }
+
+  void _ensureChatBadgeRealtime() {
+    if (kIsWeb) return;
+    final uid = _uid.trim();
+    if (uid.isEmpty || _isGuest) return;
+    _chatBadgeChannel?.unsubscribe();
+    _chatBadgeChannel = _sb
+        .channel('dashboard_chat_badge_$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          callback: (payload) {
+            if (!mounted) return;
+            final sender = '${payload.newRecord['sender_id'] ?? ''}'.trim();
+            if (sender.isNotEmpty && sender == uid) return;
+            unawaited(_refreshChatUnreadTotal());
+          },
+        )
+        .subscribe();
   }
 
   // =========================================================
@@ -2448,6 +2504,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _ssHomeFeed(() {
         _marketRequestIdsWithMyPendingOffer = <String>{};
         _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
+        _marketRequestIdsPreviouslyOffered = <String>{};
         _myPendingMarketOffersForCart = const [];
         _myArchivedMarketOffersForCart = const [];
       });
@@ -2464,8 +2521,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           return _sb
               .from('market_request_offer_user_withdrawals')
               .select('market_request_id,withdrawn_count')
-              .eq('user_id', requestUid)
-              .gte('withdrawn_count', 2);
+              .eq('user_id', requestUid);
         }, tag: 'MR_OFFER_WITHDRAWALS', showDialog: false),
       ]);
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
@@ -2498,11 +2554,17 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           .where((s) => s.isNotEmpty)
           .toSet();
       final hiddenAfterTwo = <String>{};
+      final previouslyOffered = <String>{};
       for (final raw in withdrawList) {
         if (raw is! Map) continue;
         final rid = (raw['market_request_id'] ?? '').toString().trim();
         final count = int.tryParse('${raw['withdrawn_count'] ?? 0}') ?? 0;
-        if (rid.isNotEmpty && count >= 2) hiddenAfterTwo.add(rid);
+        if (rid.isEmpty || count <= 0) continue;
+        if (count >= 2) {
+          hiddenAfterTwo.add(rid);
+        } else {
+          previouslyOffered.add(rid);
+        }
       }
       // لا تمسح عرضاً محلياً فورياً إن تأخر ظهوره من الخادم بعد «إتمام الصفقة».
       if (list.isEmpty &&
@@ -2512,6 +2574,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         _homeRequestTrackingLoaded = true;
         _ssHomeFeed(() {
           _marketRequestIdsHiddenAfterTwoWithdrawals = hiddenAfterTwo;
+          _marketRequestIdsPreviouslyOffered = previouslyOffered;
           _myArchivedMarketOffersForCart = archived;
         });
         _flushHomeFeedMutationsSync();
@@ -2524,6 +2587,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _ssHomeFeed(() {
         _marketRequestIdsWithMyPendingOffer = ids;
         _marketRequestIdsHiddenAfterTwoWithdrawals = hiddenAfterTwo;
+        _marketRequestIdsPreviouslyOffered = previouslyOffered;
         _myPendingMarketOffersForCart = list;
         _myArchivedMarketOffersForCart = archived;
       });

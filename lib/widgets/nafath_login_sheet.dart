@@ -19,6 +19,7 @@ import '../core/session/app_session.dart';
 import '../core/session/return_after_auth.dart';
 import '../services/fast_login_service.dart';
 import '../services/nafath_auth_service.dart';
+import '../widgets/foreign_lock_keep_dialog.dart';
 import '../screens/verify_screen.dart';
 import '../core/branding/branding_logo_image.dart';
 import 'aqar_text_field.dart';
@@ -88,6 +89,11 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
   void initState() {
     super.initState();
     _idCtrl = TextEditingController(text: widget.initialNationalId ?? '');
+    if (_nationalId.length == 10) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_start());
+      });
+    }
   }
 
   @override
@@ -103,6 +109,7 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
   }
 
   Future<void> _start() async {
+    if (_busy || _polling) return;
     final id = _nationalId;
     if (id.length != 10) {
       setState(() {
@@ -276,8 +283,14 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
       _busy = true;
     });
     try {
+      try {
+        await FastLoginService.stageCurrentLockSession();
+      } catch (_) {}
       await Supabase.instance.client.auth.setSession(refreshToken);
     } catch (e) {
+      try {
+        await FastLoginService.dropStagedLockSession();
+      } catch (_) {}
       debugPrint('Could not establish the Nafath Supabase session: $e');
       if (mounted) {
         setState(() {
@@ -301,11 +314,19 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
       }
       return;
     }
+    var keptForeignLock = false;
     try {
-      await FastLoginService.saveUserContext(
+      keptForeignLock = await settleForeignDeviceLock(
+        context,
+        isAr: _isAr,
         uid: uid,
-        usernameNationalId: _nationalId,
       );
+      if (!keptForeignLock) {
+        await FastLoginService.saveUserContext(
+          uid: uid,
+          usernameNationalId: _nationalId,
+        );
+      }
     } catch (_) {}
 
     final challenge = await AuthChallengeService.start(
@@ -347,7 +368,9 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
     }
 
     try {
-      await FastLoginService.markTrustedInstall(uid: uid);
+      if (!keptForeignLock) {
+        await FastLoginService.markTrustedInstall(uid: uid);
+      }
       await FastLoginService.rememberSuccessfulAuth(
         loginMethod: 'nafath',
         entryRoute: '/login',
@@ -390,12 +413,12 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.manual,
+                      padding: EdgeInsets.only(
+                        bottom: AppKeyboardInset.scrollContentBottomOf(context),
+                      ),
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: c.maxHeight),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            child: Column(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -456,11 +479,21 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
                                   ],
                                 ),
                                 const SizedBox(height: 14),
-                                AqarTextField(
+                                  AqarTextField(
                                   controller: _idCtrl,
                                   keyboardType: TextInputType.number,
                                   textInputAction: TextInputAction.done,
                                   enabled: canSubmit,
+                                  onChanged: (value) {
+                                    final id = arabicAndPersianDigitsToLatin(
+                                      value,
+                                    ).replaceAll(RegExp(r'\D'), '');
+                                    if (id.length == 10 &&
+                                        !_busy &&
+                                        !_polling) {
+                                      unawaited(_start());
+                                    }
+                                  },
                                   onSubmitted: (_) {
                                     if (canSubmit) unawaited(_start());
                                   },
@@ -514,14 +547,12 @@ class _NafathLoginSheetState extends State<NafathLoginSheet> {
                               ],
                             ),
                           ),
-                        ),
-                      ),
                     );
                   },
                 ),
               ),
-              AppKeyboardPad(
-                extra: 10,
+              Transform.translate(
+                offset: Offset(0, AppKeyboardInset.rawInsetOf(context)),
                 child: SizedBox(
                   height: 52,
                   child: FilledButton(

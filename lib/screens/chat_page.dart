@@ -40,6 +40,7 @@ import '../services/reservations_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/chat_peer_profile_sheet.dart';
+import '../core/chat/chat_bubble_palette.dart';
 import '../widgets/inbox_bulk_toolbar.dart';
 import '../widgets/inbox_surface_chrome.dart';
 import '../widgets/swipe_actions_tile.dart';
@@ -1236,7 +1237,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           widget.isAr ? 'لا يوجد اتصال بالإنترنت' : 'No internet connection');
     }
 
-    // محادثة واحدة لكل عقار لحسابك: أي صف property بنفس property_id تشارك فيه أنت.
+    try {
+      final rpc = await _sb.rpc('ensure_property_conversation_v1', params: {
+        'p_property_id': propertyId,
+        'p_other': marketerId,
+        'p_title': resolvedTitle,
+        'p_reservation_id': (reservationId ?? '').trim().isEmpty
+            ? null
+            : reservationId!.trim(),
+      });
+      final rpcId = '${rpc ?? ''}'.trim();
+      if (rpcId.isNotEmpty && rpcId != 'null') {
+        return _ConversationInfo(
+          id: rpcId,
+          counterpartyId: marketerId!,
+          title: resolvedTitle,
+        );
+      }
+    } catch (_) {}
+
     final existing = await session.runNetworkGuarded<Map<String, dynamic>?>(
       context: context,
       action: () async {
@@ -1245,7 +1264,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             .select('id, title, user_id, counterparty_id')
             .eq('kind', 'property')
             .eq('property_id', propertyId)
-            .or('user_id.eq.$_uid,counterparty_id.eq.$_uid')
+            .or(
+              'and(user_id.eq.$_uid,counterparty_id.eq.$marketerId),and(user_id.eq.$marketerId,counterparty_id.eq.$_uid)',
+            )
             .order('created_at', ascending: false)
             .limit(1)
             .maybeSingle();
@@ -2730,6 +2751,38 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     await _reload();
   }
 
+  Future<void> _markSelectedRead() async {
+    final ids = _selectedIds.toList();
+    for (final id in ids) {
+      try {
+        await _inboxSvc.markConversationRead(id);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedIds.clear();
+      _selectMode = false;
+    });
+    await _reload();
+    widget.onInboxChanged?.call();
+  }
+
+  Future<void> _markSelectedUnread() async {
+    final ids = _selectedIds.toList();
+    for (final id in ids) {
+      try {
+        await _inboxSvc.markConversationUnread(id);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedIds.clear();
+      _selectMode = false;
+    });
+    await _reload();
+    widget.onInboxChanged?.call();
+  }
+
   Future<void> _swipeArchive(_ChatListRow r) async {
     try {
       if (_showArchived) {
@@ -2908,7 +2961,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                   }
                 },
               ),
-              if (_selectMode)
+              if (_selectedIds.length > 1)
                 InboxBulkToolbar(
                   isAr: widget.isAr,
                   selectedCount: _selectedIds.length,
@@ -2922,6 +2975,8 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                   },
                   onClearSelection: () =>
                       setState(() => _selectedIds.clear()),
+                  onMarkRead: _markSelectedRead,
+                  onMarkUnread: _markSelectedUnread,
                   onArchive: () => _bulkArchive(swipable),
                   onDelete: () => _bulkDelete(swipable),
                 ),
@@ -3092,11 +3147,25 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
 
                     final av = (r.otherAvatarUrl ?? '').trim();
                     final selected = _selectedIds.contains(r.conversationId);
+                    final unread = r.unreadCount > 0;
+                    final singleActions = _selectMode &&
+                        _selectedIds.length == 1 &&
+                        selected &&
+                        _canSwipeActions(r);
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
 
                     Widget rowContent = Material(
                       color: selected
-                          ? cs.primaryContainer.withValues(alpha: 0.25)
-                          : cs.surface,
+                          ? cs.primaryContainer.withValues(alpha: 0.28)
+                          : unread
+                              ? (dark
+                                  ? Color.alphaBlend(
+                                      cs.primary.withValues(alpha: 0.20),
+                                      cs.surface,
+                                    )
+                                  : const Color(0xFFE4EDE7))
+                              : cs.surface,
                       child: InkWell(
                         onTap: () {
                           if (_selectMode && _canSwipeActions(r)) {
@@ -3149,7 +3218,9 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                                                 .textTheme
                                                 .titleSmall
                                                 ?.copyWith(
-                                                  fontWeight: FontWeight.w900,
+                                                  fontWeight: unread
+                                                      ? FontWeight.w900
+                                                      : FontWeight.w700,
                                                   fontSize: 16,
                                                 ),
                                           ),
@@ -3186,8 +3257,14 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                                                 ),
                                           ),
                                         ),
-                                        if (r.unreadCount > 0) ...[
+                                        if (unread) ...[
                                           const SizedBox(width: 8),
+                                          Icon(
+                                            Icons.mark_chat_unread_rounded,
+                                            size: 16,
+                                            color: cs.primary,
+                                          ),
+                                          const SizedBox(width: 4),
                                           Container(
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 7, vertical: 3),
@@ -3229,6 +3306,24 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                                         compact: true,
                                         surface: PresenceDisplaySurface.chat,
                                         showInfoButton: false,
+                                      ),
+                                    ],
+                                    if (singleActions) ...[
+                                      const SizedBox(height: 2),
+                                      Align(
+                                        alignment: AlignmentDirectional.centerEnd,
+                                        child: InboxRowActions(
+                                          isAr: widget.isAr,
+                                          archiveIsRestore: _showArchived,
+                                          onRead: () =>
+                                              unawaited(_markSelectedRead()),
+                                          onUnread: () =>
+                                              unawaited(_markSelectedUnread()),
+                                          onArchive: () => unawaited(
+                                              _bulkArchive(swipable)),
+                                          onDelete: () =>
+                                              unawaited(_bulkDelete(swipable)),
+                                        ),
                                       ),
                                     ],
                                   ],
@@ -4146,9 +4241,7 @@ class _ChatThreadState extends State<_ChatThread> {
             children: [
               Expanded(
                 child: ColoredBox(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Theme.of(context).colorScheme.surface
-                      : _kWaChatBg,
+                  color: ChatBubblePalette.of(context).background,
                   child: StreamBuilder<List<Map<String, dynamic>>>(
                     key: ValueKey<String>(
                         '${widget.conversationId.trim()}:${identityHashCode(widget.sb)}'),
@@ -4207,6 +4300,7 @@ class _ChatThreadState extends State<_ChatThread> {
                   itemCount: visible.length,
                   itemBuilder: (context, i) {
                     final cs = Theme.of(context).colorScheme;
+                    final palette = ChatBubblePalette.of(context);
                     final m = visible[i];
                     final sender = (m['sender_id'] ?? '').toString();
                     final text = MarketerOwnerChatIntroAr.displaySanitize(
@@ -4234,7 +4328,8 @@ class _ChatThreadState extends State<_ChatThread> {
                         !_sameChatCalendarDay(m, visible[i + 1]);
 
                     final bubbleColor =
-                        mine ? _kWaBubbleSent : _kWaBubbleReceived;
+                        mine ? palette.sent : palette.received;
+                    final ink = mine ? palette.sentText : palette.receivedText;
                     final br = BorderRadius.only(
                       topLeft: const Radius.circular(10),
                       topRight: const Radius.circular(10),
@@ -4270,11 +4365,11 @@ class _ChatThreadState extends State<_ChatThread> {
                               widget.isAr
                                   ? 'حُذفت هذه الرسالة'
                                   : 'This message was deleted',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontStyle: FontStyle.italic,
                                 fontWeight: FontWeight.w600,
-                                color: _kWaTimeColor,
+                                color: palette.meta,
                               ),
                             )
                           else ...[
@@ -4354,10 +4449,10 @@ class _ChatThreadState extends State<_ChatThread> {
                                     ?.copyWith(
                                       fontWeight: FontWeight.w600,
                                       height: 1.35,
-                                      color: const Color(0xFF111B21),
+                                      color: ink,
                                     ),
-                                linkStyle: const TextStyle(
-                                  color: Color(0xFF039BE5),
+                                linkStyle: TextStyle(
+                                  color: palette.link,
                                   fontWeight: FontWeight.w700,
                                   decoration: TextDecoration.underline,
                                 ),
@@ -4380,11 +4475,11 @@ class _ChatThreadState extends State<_ChatThread> {
                                       : AlignmentDirectional.centerStart,
                                   child: Text(
                                     widget.isAr ? 'تم التعديل' : 'Edited',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
                                       fontStyle: FontStyle.italic,
-                                      color: _kWaTimeColor,
+                                      color: palette.meta,
                                     ),
                                   ),
                                 ),
@@ -4397,10 +4492,10 @@ class _ChatThreadState extends State<_ChatThread> {
                               if (timeStr.isNotEmpty)
                                 Text(
                                   timeStr,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
-                                    color: _kWaTimeColor,
+                                    color: palette.meta,
                                   ),
                                 ),
                               if (mine) ...[
@@ -4433,35 +4528,44 @@ class _ChatThreadState extends State<_ChatThread> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFE1F2FB),
+                                    color: palette.dayChip,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
                                     _fmtChatDayChip(msgDay, widget.isAr),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF54656F),
+                                      color: palette.dayChipText,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          Align(
-                      alignment:
-                          mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: GestureDetector(
-                        onLongPress: isPendingLocal
-                            ? null
-                            : () => _onLongPressMessage(
-                                  sheetContext: context,
-                                  m: m,
-                                  visualIndex: i,
-                                  mine: mine,
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Align(
+                              alignment: mine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Directionality(
+                                textDirection: widget.isAr
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
+                                child: GestureDetector(
+                                  onLongPress: isPendingLocal
+                                      ? null
+                                      : () => _onLongPressMessage(
+                                            sheetContext: context,
+                                            m: m,
+                                            visualIndex: i,
+                                            mine: mine,
+                                          ),
+                                  child: bubble,
                                 ),
-                        child: bubble,
-                      ),
-                    ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     );

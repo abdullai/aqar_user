@@ -2,8 +2,6 @@
 
 // lib/screens/verify_screen.dart
 import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart'
     show kIsWeb, kDebugMode, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
@@ -2455,15 +2453,11 @@ class _VerifyScreenState extends State<VerifyScreen>
                                     .clamp(280.0, w)
                                 : 560.0;
 
-                            final kb = AppKeyboardInset.bottomOf(context);
-                            final visH = math.max(
-                              180.0,
-                              c.maxHeight - (kb > 8 ? kb : 0),
-                            );
-                            final bottomPad = 16.0 + (kb > 8 ? 56.0 : 0);
+                            final bottomPad = 16.0 +
+                                AppKeyboardInset.scrollContentBottomOf(context);
 
                             return SizedBox(
-                              height: visH,
+                              height: c.maxHeight,
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: SingleChildScrollView(

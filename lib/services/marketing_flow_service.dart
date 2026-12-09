@@ -2046,6 +2046,19 @@ class MarketingFlowService {
     } catch (_) {}
   }
 
+  Future<void> markNotificationUnread(String id) async {
+    final sid = id.trim();
+    if (sid.isEmpty) return;
+    final uid = _uidOrThrow();
+    try {
+      await sb
+          .from('in_app_notifications')
+          .update({'is_read': false})
+          .eq('id', sid)
+          .eq('user_id', uid);
+    } catch (_) {}
+  }
+
   static bool _notificationDataRefsProperty(
       Map<String, dynamic> data, String pid) {
     for (final k in ['property_id', 'preview_property_id']) {

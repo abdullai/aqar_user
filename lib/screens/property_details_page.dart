@@ -37,6 +37,8 @@ import '../core/workflow/listing_edit_permissions.dart';
 import '../core/workflow/listing_permissions_helper.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_stage.dart';
+import '../core/notifications/in_app_notification_catalog.dart';
+import '../core/notifications/in_app_notification_writer.dart';
 import '../core/workflow/workflow_display_texts.dart';
 import '../l10n/app_localizations.dart';
 import '../models/property.dart';
@@ -387,6 +389,20 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     return true;
   }
 
+  /// البطاقة تظهر فقط حين يوجد إجراء تسويق أو تصريح لهذه المرحلة.
+  bool get _marketingHubCardHasActions {
+    if (_showMarketerSubmitOfferButton) return true;
+    if (_offerSentThisRound && !_marketerWorkflowBlocksNewOffer) return true;
+    if (_effectiveMarketerHubPhase == 'accepted') return true;
+    if (_effectiveMarketerHubPhase == 'signed') return true;
+    if (_effectiveMarketerHubPhase == 'contract' &&
+        MarketingWorkflowUiConfig.contractsSigningEnabled) {
+      return true;
+    }
+    if (_hubOpenedFromPermitTab) return true;
+    return false;
+  }
+
   bool get _ownerMarketingDeskEligible =>
       _isListingOwner &&
       !_isGuest &&
@@ -695,11 +711,14 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     return _licenseField('deed_issuer');
   }
 
-  bool get _includeOwnerInChat {
-    final g = _property.listingGuidance;
-    final v = g?['include_owner_in_chat'];
+  bool _guidanceFlag(String key) {
+    final v = _property.listingGuidance?[key];
     return v == true || v == 'true' || v == 1 || v == '1';
   }
+
+  bool get _includeOwnerInChat => _guidanceFlag('include_owner_in_chat');
+
+  bool get _ownerRequestsDealView => _guidanceFlag('owner_requests_deal_view');
 
   String get _cleanDescription {
     var t = _property.description.trim();
@@ -2202,9 +2221,17 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
-  Future<void> _setIncludeOwnerInChat(bool enabled) async {
+  Future<void> _setListingGuidanceFlag(
+    String key,
+    bool enabled, {
+    required String notifyUserId,
+    required String titleAr,
+    required String titleEn,
+    required String bodyAr,
+    required String bodyEn,
+  }) async {
     final g = Map<String, dynamic>.from(_property.listingGuidance ?? {});
-    g['include_owner_in_chat'] = enabled;
+    g[key] = enabled;
     try {
       await _sb
           .from('properties')
@@ -2213,15 +2240,71 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       setState(() {
         _property = _property.copyWith(listingGuidance: g);
       });
+      final target = notifyUserId.trim();
+      if (enabled && target.isNotEmpty && target != widget.currentUserId) {
+        unawaited(
+          InAppNotificationWriter.insert(
+            _sb,
+            userId: target,
+            type: InAppNotifTypes.workflow,
+            entityType: 'property',
+            entityId: _property.id,
+            titleFallbackAr: titleAr,
+            titleFallbackEn: titleEn,
+            bodyFallbackAr: bodyAr,
+            bodyFallbackEn: bodyEn,
+            data: {
+              'title_ar': titleAr,
+              'title_en': titleEn,
+              'body_ar': bodyAr,
+              'body_en': bodyEn,
+              'deep_route': InAppDeepRoutes.userDashboard,
+              'property_id': _property.id,
+            },
+          ),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       _snack(
-        widget.isAr
-            ? 'تعذر حفظ خيار إشراك المالك.'
-            : 'Could not save owner-in-chat option.',
+        widget.isAr ? 'تعذر حفظ الخيار.' : 'Could not save this option.',
         isError: true,
       );
     }
+  }
+
+  Future<void> _setIncludeOwnerInChat(bool enabled) async {
+    final title = (_property.title).trim();
+    await _setListingGuidanceFlag(
+      'include_owner_in_chat',
+      enabled,
+      notifyUserId: _property.ownerId,
+      titleAr: 'يمكنك متابعة الصفقة',
+      titleEn: 'You can follow the deal',
+      bodyAr: title.isEmpty
+          ? 'فعّل المسوّق اطلاعك على صفقات هذا الإعلان.'
+          : 'فعّل المسوّق اطلاعك على صفقات «$title».',
+      bodyEn: title.isEmpty
+          ? 'The marketer allowed you to follow this listing’s deals.'
+          : 'The marketer allowed you to follow deals on “$title”.',
+    );
+  }
+
+  Future<void> _setOwnerRequestsDealView(bool enabled) async {
+    final title = (_property.title).trim();
+    await _setListingGuidanceFlag(
+      'owner_requests_deal_view',
+      enabled,
+      notifyUserId: (_property.publishedByMarketerId ?? '').trim(),
+      titleAr: 'طلب المالك الاطلاع على الصفقة',
+      titleEn: 'The owner asked to follow the deal',
+      bodyAr: title.isEmpty
+          ? 'طلب المالك إظهار صفقات هذا الإعلان له.'
+          : 'طلب المالك إظهار صفقات «$title» له.',
+      bodyEn: title.isEmpty
+          ? 'The owner asked to see this listing’s deals.'
+          : 'The owner asked to see deals on “$title”.',
+    );
   }
 
   Future<void> _openChatWithMarketer() async {
@@ -4102,10 +4185,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             onPressed: busy
                 ? null
                 : () async {
-                    final loc = [
-                      _property.city,
-                      _property.location ?? '',
-                    ].where((s) => s.trim().isNotEmpty).join(' · ');
+                    final loc = PropertyListingDisplay.addressLine(
+                      _property,
+                      isAr: widget.isAr,
+                      separator: ' · ',
+                    );
                     await Navigator.of(context).push<Object?>(
                       MaterialPageRoute<Object?>(
                         builder: (_) => PhotoShootBookPage(
@@ -5518,8 +5602,36 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               },
               title: Text(
                 widget.isAr
-                    ? 'إشراك المالك في محادثة هذا الإعلان'
-                    : 'Include the owner in this listing chat',
+                    ? 'السماح للمالك بالاطلاع على الصفقة والمحادثة'
+                    : 'Let the owner follow the deal and the chat',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
+          ],
+          if (publishedLike &&
+              (_property.publishedByMarketerId ?? '').trim().isNotEmpty &&
+              (_property.publishedByMarketerId ?? '').trim() !=
+                  _property.ownerId &&
+              widget.currentUserId == _property.ownerId) ...[
+            const SizedBox(height: 4),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _ownerRequestsDealView,
+              onChanged: (v) {
+                unawaited(_setOwnerRequestsDealView(v));
+              },
+              title: Text(
+                AppLocalizations.of(context)?.ownerRequestDealView ??
+                    (widget.isAr
+                        ? 'طلب الاطلاع على صفقات هذا الإعلان'
+                        : 'Ask to follow this listing’s deals'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
@@ -6300,7 +6412,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                           ),
                         ),
                       ],
-                      if (_showMarketerMarketingHubCard) ...[
+                      if (_showMarketerMarketingHubCard &&
+                          _marketingHubCardHasActions) ...[
                         const SizedBox(height: 12),
                         _Card(
                           child: Column(
@@ -6638,6 +6751,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ],
                             if (PropertyListingDisplay.locationLineForDetails(
                               _property,
+                              isAr: widget.isAr,
                             ).isNotEmpty) ...[
                               const SizedBox(height: 10),
                               _InfoRow(
@@ -6646,10 +6760,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 value: PropertyListingDisplay
                                     .locationLineForDetails(
                                   _property,
+                                  isAr: widget.isAr,
                                 ),
                                 copyValue: PropertyListingDisplay
                                     .locationLineForDetails(
                                   _property,
+                                  isAr: widget.isAr,
                                 ),
                                 copiedMessage: widget.isAr
                                     ? 'تم نسخ الموقع'

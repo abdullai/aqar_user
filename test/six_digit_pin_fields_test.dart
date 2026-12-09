@@ -28,4 +28,26 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
+
+  testWidgets('fast-login mode hides the system keyboard', (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SixDigitPinFields(
+            controller: controller,
+            label: 'PIN',
+            hideSystemKeyboard: true,
+            autofocus: true,
+          ),
+        ),
+      ),
+    );
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.readOnly, isTrue);
+    expect(field.autofocus, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
 }

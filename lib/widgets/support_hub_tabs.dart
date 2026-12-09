@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../screens/support_page.dart';
 import '../widgets/app_page_close_button.dart';
 import 'support/complaint_submit_form.dart';
+import 'support/support_intake_form.dart';
 import 'support/support_tickets_panel.dart';
 
 /// جسم الدعم: مساعدة + شكوى داخل التطبيق + تذاكر.
@@ -110,6 +111,11 @@ class _SupportHubTabsState extends State<SupportHubTabs>
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.manual,
                         children: [
+                          SupportIntakeForm(
+                            isAr: widget.isAr,
+                            signedIn: true,
+                          ),
+                          const SizedBox(height: 16),
                           ComplaintSubmitForm(
                             isAr: widget.isAr,
                             userId: widget.userId,

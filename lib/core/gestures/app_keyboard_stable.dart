@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -50,7 +48,7 @@ class _AppKeyboardStableScopeState extends State<AppKeyboardStableScope>
 
   @override
   void didChangeMetrics() {
-    if (mounted) setState(() {});
+    // لا نُعد بناء الشاشة مع كل إطار للكيبورد — ذلك يهزّ الحقول.
   }
 
   @override
@@ -92,7 +90,7 @@ class _AppKeyboardStableScopeState extends State<AppKeyboardStableScope>
   }
 }
 
-/// يرسّي الشيت في المساحة الظاهرة فوق لوحة المفاتيح (من أعلى الشاشة حتى الكيبورد).
+/// الورقة تبقى بمقاسها. الكيبورد طبقة فوقها، والتمرير الخفي يُظهر الحقل المغطى.
 class AppKeyboardSheetPad extends StatelessWidget {
   const AppKeyboardSheetPad({super.key, required this.child});
 
@@ -100,42 +98,10 @@ class AppKeyboardSheetPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final vis = AppKeyboardInset.visibleHeightOf(context);
     final mq = MediaQuery.of(context);
-    final kbOpen = AppKeyboardInset.isOpen(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final capH = constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : vis;
-        final maxH = math.max(160.0, math.min(vis, capH));
-        return Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: maxH,
-            width: mq.size.width,
-            child: MediaQuery(
-              data: mq.copyWith(
-                size: Size(mq.size.width, maxH),
-                viewInsets: EdgeInsets.zero,
-                padding: mq.padding.copyWith(
-                  bottom: kbOpen ? 0 : mq.padding.bottom,
-                ),
-              ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: maxH,
-                    maxWidth: mq.size.width,
-                  ),
-                  child: AppKeyboardLaneScope(child: child),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return MediaQuery(
+      data: mq.copyWith(viewInsets: EdgeInsets.zero),
+      child: AppKeyboardLaneScope(child: child),
     );
   }
 }

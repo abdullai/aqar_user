@@ -10,6 +10,54 @@ bool _previewImageUrlsEmpty(Map<String, dynamic> r) {
   return urls.isEmpty;
 }
 
+/// إعلان طُرح للسوق بلا رخصة إعلان عقاري — يظهر لصاحبه كمعلن ولا يظهر له في سوقه.
+bool listingRowIsUnlicensedMarketAdvert(Map<String, dynamic> row) {
+  bool on(dynamic v) {
+    if (v == true || v == 1) return true;
+    final s = '${v ?? ''}'.trim().toLowerCase();
+    return s == 'true' || s == 't' || s == '1' || s == 'yes';
+  }
+
+  const keys = <String>[
+    'market_without_rega_license',
+    'no_rega_ad_license',
+    'no_license_market_consent',
+    'consent_market_no_license',
+  ];
+  for (final key in keys) {
+    if (on(row[key])) return true;
+  }
+  for (final raw in <dynamic>[row['payload_json'], row['payload'], row['details']]) {
+    Map<String, dynamic>? map;
+    if (raw is Map) {
+      map = Map<String, dynamic>.from(raw);
+    } else if (raw is String && raw.trim().startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) map = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    if (map == null) continue;
+    for (final key in keys) {
+      if (on(map[key])) return true;
+    }
+  }
+  return false;
+}
+
+/// بصمة المرحلة والعروض: تتغير عند وصول عرض أو انتقال المرحلة، لا عند فتح التبويب.
+String advertiserAttentionSignature(Map<String, dynamic> row) {
+  final stage =
+      '${row['workflow_stage'] ?? row['request_workflow_stage'] ?? row['status'] ?? ''}'
+          .trim();
+  final preview = row['_owner_pending_offers_preview'];
+  final offers = preview is List
+      ? preview.length
+      : int.tryParse('${row['offers_count'] ?? 0}') ?? 0;
+  final selected = '${row['selected_marketer_id'] ?? ''}'.trim();
+  return '$stage|$offers|$selected';
+}
+
 /// لا نستخدم `id` هنا: في صفوف listing_offers يكون id معرف العرض وليس الطلب.
 String _listingRequestIdForImageBackfill(Map<String, dynamic> r) {
   final a = (r['request_id'] ?? '').toString().trim();
@@ -290,6 +338,17 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     return (isOwner: isOwner, permissions: permissions);
   }
 
+  Future<void> _refreshPhotographerPlanFlag() async {
+    if (_isGuest || _uid.isEmpty) return;
+    try {
+      final row = await SubscriptionService(_sb)
+          .getCurrentSubscriptionForPlanUserType('photographer');
+      final active = SubscriptionService.subscriptionRowInPaidAccess(row);
+      if (!mounted || active == _photographerPlanActive) return;
+      _ss(() => _photographerPlanActive = active);
+    } catch (_) {}
+  }
+
   Future<void> _loadAccountRole() async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
@@ -364,6 +423,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       _ensureSubTabControllers();
       unawaited(_refreshOrgJoinRequestBadge());
       unawaited(_refreshSubscriptionMenuBadge());
+      unawaited(_refreshPhotographerPlanFlag());
       _ensureOrgJoinBadgePolling();
       await AccountRoleCache.save(
         AccountRoleSnapshot(
@@ -404,6 +464,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           _ensureSubTabControllers();
           unawaited(_refreshOrgJoinRequestBadge());
           unawaited(_refreshSubscriptionMenuBadge());
+          unawaited(_refreshPhotographerPlanFlag());
           _ensureOrgJoinBadgePolling();
           await AccountRoleCache.save(
             AccountRoleSnapshot(
@@ -436,6 +497,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       _ensureSubTabControllers();
       unawaited(_refreshOrgJoinRequestBadge());
       unawaited(_refreshSubscriptionMenuBadge());
+      unawaited(_refreshPhotographerPlanFlag());
       _ensureOrgJoinBadgePolling();
       await AccountRoleCache.save(
         AccountRoleSnapshot(
@@ -631,6 +693,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
   }) {
     final m = mode.clamp(0, 1);
     _myPageRoleKind = m;
+    if (m == 1) _ackAdvertiserRoleAttention();
     _ensureMarketerPublisherRoleTabsCtrl();
     if (_marketerPublisherHubMode != m) {
       _marketerPublisherHubMode = m;
@@ -785,14 +848,18 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
   }) {
     if (uid.isEmpty) return false;
     final ids = <String>{uid, ...sameOrgUserIds};
+    final payload = _mergedJsonPayloadForRow(row);
     final pub = (row['preview_published_by_marketer_id'] ??
             row['published_by_marketer_id'] ??
+            payload['published_by_marketer_id'] ??
             '')
         .toString()
         .trim();
     final owner = (row['owner_id'] ??
             row['request_owner_id'] ??
             row['preview_owner_id'] ??
+            payload['owner_id'] ??
+            payload['user_id'] ??
             '')
         .toString()
         .trim();
@@ -800,6 +867,9 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
             row['created_by_user_id'] ??
             row['publisher_id'] ??
             row['preview_created_by'] ??
+            row['user_id'] ??
+            payload['created_by'] ??
+            payload['user_id'] ??
             '')
         .toString()
         .trim();
@@ -1439,6 +1509,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
 
       _ss(() {
+        _noteAdvertiserAttention(merged);
         _ownerListingRequests = merged;
       });
 

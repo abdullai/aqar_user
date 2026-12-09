@@ -1954,7 +1954,9 @@ class _CreateMarketPropertyRequestPageState
       };
       // هوية الناشر داخل details لتجنّب أعمدة غير موجودة على السيرفر القديم.
       final identityMeta = <String, dynamic>{
-        'publisher_public_name_source': _pubNameSource.name,
+        'publisher_public_name_source': _displayAliasCached.trim().isEmpty
+            ? PublicNameSource.official.name
+            : _pubNameSource.name,
         'publisher_public_phone_source': PublicPhoneSource.hidden.name,
         'publisher_publish_presence': _publishPresenceOnCards,
       };
@@ -2238,7 +2240,6 @@ class _CreateMarketPropertyRequestPageState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
-    final keyboardOpen = AppKeyboardInset.isOpen(context);
     final h = _hierarchy;
     final regions = h?.regionOptions ?? const <String>[];
     final govList = _governorateOptions;
@@ -3027,7 +3028,14 @@ class _CreateMarketPropertyRequestPageState
                             controller: _stepScrollCtrl,
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
-                            padding: EdgeInsets.fromLTRB(padH, 12, padH, 16),
+                            padding: EdgeInsets.fromLTRB(
+                              padH,
+                              12,
+                              padH,
+                              16 +
+                                  AppKeyboardInset.scrollContentBottomOf(
+                                      context),
+                            ),
                             children: [
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
@@ -3059,8 +3067,7 @@ class _CreateMarketPropertyRequestPageState
                         ),
                         if (_pickingCover)
                           const LinearProgressIndicator(minHeight: 2),
-                        if (!keyboardOpen)
-                          SafeArea(
+                        SafeArea(
                             minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                             child: Align(
                               alignment: Alignment.bottomCenter,

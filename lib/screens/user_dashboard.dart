@@ -185,6 +185,8 @@ import '../core/utils/saudi_ad_permit_number_patterns.dart';
 import '../core/utils/users_profiles_safe_select.dart';
 import '../core/payment/payment_input_utils.dart' show normalizeWesternDigits;
 import '../services/in_app_notification_hub.dart';
+import '../core/notifications/chat_message_sound.dart';
+import '../core/notifications/workflow_toast_sound.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../shared/core/supabase_schema_selects.dart';
 import '../core/listing/property_listing_display.dart';
@@ -222,7 +224,6 @@ import '../navigation/chat_navigation.dart';
 import 'chat_page.dart' show ConversationKind;
 import 'marketing/marketer_market_offer_hub_page.dart';
 import '../core/marketing/marketer_owner_chat_intro_ar.dart';
-import '../core/notifications/app_sound_coordinator.dart';
 import 'reports_dashboard_screen.dart';
 import 'subscriptions/subscriptions_root_screen.dart';
 

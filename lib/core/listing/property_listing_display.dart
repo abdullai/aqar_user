@@ -95,7 +95,7 @@ abstract final class PropertyListingDisplay {
     return null;
   }
 
-  /// سطر البطاقة: منطقة · مدينة · حي — حسب المتوفر (بدون محافظة إن وُجدت المدينة).
+  /// سطر البطاقة والتفاصيل: منطقة · محافظة · مدينة · حي — كل جزء متوفر.
   static List<String> cardLocationLineParts({
     required String region,
     required String city,
@@ -106,10 +106,7 @@ abstract final class PropertyListingDisplay {
     final seen = <String>{};
     final out = <String>[];
     _addAdminLocationPart(region, seen, out);
-    final cityTok = _normalizeAdminLocationToken(city);
-    if (cityTok.isEmpty) {
-      _addAdminLocationPart(governorate, seen, out);
-    }
+    _addAdminLocationPart(governorate, seen, out);
     _addAdminLocationPart(city, seen, out);
     _addAdminLocationPart(district, seen, out);
     return LocaleContent.parts(out, isAr: isAr);
@@ -760,9 +757,9 @@ abstract final class PropertyListingDisplay {
     return city;
   }
 
-  /// سطر الموقع: المنطقة — المدينة — الحي دون تكرار.
-  static String locationLineForDetails(Property p) {
-    return addressLine(p, isAr: true, separator: ' — ');
+  /// سطر الموقع: المنطقة — المحافظة — المدينة — الحي دون تكرار.
+  static String locationLineForDetails(Property p, {bool isAr = true}) {
+    return addressLine(p, isAr: isAr, separator: ' — ');
   }
 
   /// «فيلا للبيع في جازان» / «Villa for sale in Jazan».

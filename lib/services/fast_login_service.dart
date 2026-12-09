@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ✅ Biometrics (يتطلب إضافة local_auth في pubspec.yaml إذا لم يكن موجوداً)
 import 'package:local_auth/local_auth.dart';
@@ -109,6 +110,14 @@ class FastLoginService {
 
   /// ختم دخول ببيانات اعتماد حقيقية (كلمة مرور / PIN / بصمة / OTP) — ليس استعادة جلسة.
   static const _kFreshCredentialAtMs = 'fresh_credential_login_at_ms';
+
+  /// المستخدم أبقى قفل حساب سابق بعد دخوله بحساب مختلف على نفس الجهاز.
+  static const _kRetainedForeignLock = 'fast_retained_foreign_lock';
+  static const _kRetainedOwnerUid = 'fast_retained_owner_uid';
+  static const _kRetainedRefreshSecure = 'fast_retained_refresh_v1';
+
+  static String? _stagedRefresh;
+  static String? _stagedOwnerUid;
 
   /// يطابق مفاتيح `main.dart` لمسار شاشة القفل عند فتح التطبيق.
   static const kPrefBootstrapFastEnabled = 'fast_login_enabled';
@@ -456,6 +465,7 @@ class FastLoginService {
     if (!isValidPin(pin)) {
       throw Exception('PIN_MUST_BE_SIX_DIGITS');
     }
+    await claimDeviceLockForSignedInUser();
     final p = await _prefs();
     await _writePinHash(await _hashPin(pin));
     await p.setInt(_kPinLength, pin.length);
@@ -564,6 +574,7 @@ class FastLoginService {
 
   static Future<void> setBiometricEnabled(bool enabled) async {
     if (kIsWeb) return;
+    if (enabled) await claimDeviceLockForSignedInUser();
     final p = await _prefs();
     await p.setBool(_kBioEnabled, enabled);
     await p.setBool(_kBioFaceEnabled, enabled);
@@ -578,6 +589,7 @@ class FastLoginService {
 
   static Future<void> setFaceLoginEnabled(bool enabled) async {
     if (kIsWeb) return;
+    if (enabled) await claimDeviceLockForSignedInUser();
     await _ensureBioPrefsMigrated();
     final p = await _prefs();
     await p.setBool(_kBioFaceEnabled, enabled);
@@ -594,6 +606,7 @@ class FastLoginService {
 
   static Future<void> setFingerprintLoginEnabled(bool enabled) async {
     if (kIsWeb) return;
+    if (enabled) await claimDeviceLockForSignedInUser();
     await _ensureBioPrefsMigrated();
     final p = await _prefs();
     await p.setBool(_kBioFingerprintEnabled, enabled);
@@ -690,7 +703,13 @@ class FastLoginService {
     String? usernameNationalId,
   }) async {
     final p = await _prefs();
-    await p.setString(_kCtxUid, uid);
+    final next = uid.trim();
+    if (next.isEmpty) return;
+    final owner = (p.getString(_kCtxUid) ?? '').trim();
+    final retained = p.getBool(_kRetainedForeignLock) ?? false;
+    // قفل مُبقى لحساب آخر لا يُعاد ربطه بجلسة الحساب الجديد.
+    if (retained && owner.isNotEmpty && owner != next) return;
+    await p.setString(_kCtxUid, next);
 
     String? resolvedName = displayName?.trim();
     if (resolvedName != null) {
@@ -727,7 +746,7 @@ class FastLoginService {
       resolvedUser = p.getString(_kCtxUsernameNationalId);
     }
 
-    await p.setString(_kResumeUid, uid);
+    await p.setString(_kResumeUid, next);
     if ((resolvedName ?? '').isNotEmpty) {
       await p.setString(_kResumeDisplayName, resolvedName!);
     }
@@ -735,7 +754,7 @@ class FastLoginService {
       await p.setString(_kResumeUsername, resolvedUser!);
     }
     _rememberResumeMemory(
-      uid: uid,
+      uid: next,
       displayName: resolvedName,
       username: resolvedUser,
     );
@@ -965,6 +984,10 @@ class FastLoginService {
 
   /// بعد مهلة الخمول: أعد المستخدم لنفس سطح الدخول الذي دخل منه.
   static Future<String> resolveInactivityLockRoute() async {
+    if (await hasRetainedForeignLock() && !await sessionMatchesDeviceLock()) {
+      await markForcePasswordLoginOnce();
+      return '/login';
+    }
     final entry = await lastAuthEntryRoute();
     if (entry == '/fastLogin') {
       if (await canSoftLockSession()) return '/fastLogin';
@@ -988,9 +1011,12 @@ class FastLoginService {
     final id = uid.trim();
     if (id.isEmpty) return;
     try {
+      final p = await _prefs();
+      final retained = p.getBool(_kRetainedForeignLock) ?? false;
+      final owner = (p.getString(_kCtxUid) ?? '').trim();
+      if (retained && owner.isNotEmpty && owner != id) return;
       final install = await InstallDeviceIdentity.key();
       if (install.length < 8) return;
-      final p = await _prefs();
       await p.setString(_kTrustUid, id);
       await p.setString(_kTrustInstallId, install);
       await p.setBool(_kFirstPasswordDone, true);
@@ -1033,8 +1059,14 @@ class FastLoginService {
   }
 
   /// عند الخروج الكامل: أزل أسرار القفل لكن أبقِ لقطة الاستئناف (كلمة المرور).
+  /// خروج الحساب الذي لا يملك القفل المُبقى لا يمسح قفل الحساب السابق.
   static Future<void> clearSecretsKeepResume() async {
     final p = await _prefs();
+    if (p.getBool(_kRetainedForeignLock) ?? false) {
+      clearRuntimeUnlock();
+      return;
+    }
+    await _forgetRetainedForeignLock(p);
     final resumeUid = p.getString(_kResumeUid) ?? p.getString(_kCtxUid);
     final resumeName =
         p.getString(_kResumeDisplayName) ?? p.getString(_kCtxDisplayName);
@@ -1091,11 +1123,184 @@ class FastLoginService {
     return true;
   }
 
+  static Future<bool> hasRetainedForeignLock() async {
+    final p = await _prefs();
+    return p.getBool(_kRetainedForeignLock) ?? false;
+  }
+
+  /// قبل استبدال الجلسة: احفظ رمز تحديث مالك القفل في الذاكرة فقط.
+  static Future<void> stageCurrentLockSession() async {
+    _stagedRefresh = null;
+    _stagedOwnerUid = null;
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      final uid = (session?.user.id ?? '').trim();
+      final refresh = (session?.refreshToken ?? '').trim();
+      if (uid.isEmpty || refresh.isEmpty) return;
+      if (!await hasAnyLockEnabled()) return;
+      final owner = (await getCtxUid() ?? '').trim();
+      if (owner.isNotEmpty && owner != uid) return;
+      _stagedRefresh = refresh;
+      _stagedOwnerUid = uid;
+    } catch (_) {}
+  }
+
+  static Future<void> dropStagedLockSession() async {
+    _stagedRefresh = null;
+    _stagedOwnerUid = null;
+  }
+
+  /// نعم: يبقى القفل لمالكه، ولا تُفتح به جلسة الحساب الجديد.
+  static Future<void> retainForeignDeviceLock() async {
+    final p = await _prefs();
+    await p.setBool(_kRetainedForeignLock, true);
+    final owner = (p.getString(_kCtxUid) ?? '').trim();
+    final stagedUid = (_stagedOwnerUid ?? '').trim();
+    final stagedRefresh = (_stagedRefresh ?? '').trim();
+    if (stagedRefresh.isNotEmpty &&
+        stagedUid.isNotEmpty &&
+        (owner.isEmpty || owner == stagedUid)) {
+      try {
+        await _secure.write(key: _kRetainedRefreshSecure, value: stagedRefresh);
+        await p.setString(_kRetainedOwnerUid, stagedUid);
+      } catch (_) {}
+    }
+    _stagedRefresh = null;
+    _stagedOwnerUid = null;
+    await p.setBool(_kPreferPasswordSurface, true);
+    await p.setString(_kLastAuthEntryRoute, '/login');
+    await p.setString(_kLastLoginMethod, 'password');
+  }
+
+  static Future<void> _forgetRetainedForeignLock(SharedPreferences p) async {
+    await p.remove(_kRetainedForeignLock);
+    await p.remove(_kRetainedOwnerUid);
+    _stagedRefresh = null;
+    _stagedOwnerUid = null;
+    try {
+      await _secure.delete(key: _kRetainedRefreshSecure);
+    } catch (_) {}
+  }
+
+  /// بعد نجاح رمز أو بصمة الحساب السابق: أعد جلسته ولا تفتح الحساب الآخر.
+  static Future<bool> restoreRetainedOwnerSession() async {
+    if (!await hasRetainedForeignLock()) return false;
+    final p = await _prefs();
+    final owner = (p.getString(_kCtxUid) ?? '').trim();
+    final storedOwner = (p.getString(_kRetainedOwnerUid) ?? '').trim();
+    if (owner.isEmpty || storedOwner.isEmpty || storedOwner != owner) {
+      return false;
+    }
+    String? refresh;
+    try {
+      refresh = await _secure.read(key: _kRetainedRefreshSecure);
+    } catch (_) {
+      return false;
+    }
+    final token = (refresh ?? '').trim();
+    if (token.isEmpty) return false;
+    try {
+      await Supabase.instance.client.auth.setSession(token);
+    } catch (_) {
+      return false;
+    }
+    final uid = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+    if (uid != owner) return false;
+    await _forgetRetainedForeignLock(p);
+    await p.remove(_kPreferPasswordSurface);
+    return true;
+  }
+
+  /// قفل جديد للحساب الحالي يمسح قفل المالك السابق كاملاً.
+  static bool shouldReplaceDeviceLock({
+    required String sessionUid,
+    required String ownerUid,
+    required bool retained,
+  }) {
+    final uid = sessionUid.trim();
+    if (uid.isEmpty) return false;
+    if (retained) return true;
+    final owner = ownerUid.trim();
+    return owner.isNotEmpty && owner != uid;
+  }
+
+  static Future<void> replaceDeviceLockIfForeign(String sessionUid) async {
+    final uid = sessionUid.trim();
+    if (uid.isEmpty) return;
+    final owner = (await getCtxUid() ?? '').trim();
+    final retained = await hasRetainedForeignLock();
+    if (shouldReplaceDeviceLock(
+      sessionUid: uid,
+      ownerUid: owner,
+      retained: retained,
+    )) {
+      await discardForeignDeviceLock();
+    }
+    await saveUserContext(uid: uid);
+    await markTrustedInstall(uid: uid);
+  }
+
+  /// قفل جهاز لمستخدم آخر غير [newUid]، إن كان مفعّلاً.
+  static Future<({bool pin, bool face, bool fingerprint})?> foreignLockOffer(
+    String newUid,
+  ) async {
+    final owner = (await getCtxUid() ?? '').trim();
+    final next = newUid.trim();
+    if (owner.isEmpty || next.isEmpty || owner == next) return null;
+    final pin = await isPinEnabled();
+    final face = await isFaceLoginPreferred();
+    final fingerprint = await isFingerprintLoginPreferred();
+    if (!pin && !face && !fingerprint) return null;
+    return (pin: pin, face: face, fingerprint: fingerprint);
+  }
+
+  /// يزيل قفل الجهاز السابق ويبقي جلسة الدخول الحالية.
+  static Future<void> discardForeignDeviceLock() async {
+    final p = await _prefs();
+    await _forgetRetainedForeignLock(p);
+    await p.remove(_kPinEnabled);
+    await _deletePinHash();
+    await p.remove(_kPinLength);
+    await p.remove(_kBioEnabled);
+    await p.remove(_kBioFaceEnabled);
+    await p.remove(_kBioFingerprintEnabled);
+    await p.remove(_kPinFailCount);
+    await p.remove(_kPinLockUntilMs);
+    await p.remove(_kCtxUid);
+    await p.remove(_kCtxDisplayName);
+    await p.remove(_kCtxLang);
+    await p.remove(_kCtxUsernameNationalId);
+    await clearTrustedInstall();
+    await p.setBool(kPrefBootstrapFastEnabled, false);
+    await p.setBool(kPrefBootstrapPinSet, false);
+  }
+
+  /// تفعيل قفل للحساب الحالي يلغي قفل المستخدم السابق على هذا الجهاز.
+  static Future<void> claimDeviceLockForSignedInUser() async {
+    var uid = '';
+    try {
+      uid = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+    } catch (_) {}
+    await replaceDeviceLockIfForeign(uid);
+  }
+
+  /// رمز أو بصمة هذا الجهاز لا يفتحان جلسة حساب آخر.
+  static Future<bool> sessionMatchesDeviceLock() async {
+    var sessionUid = '';
+    try {
+      sessionUid = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+    } catch (_) {}
+    final owner = (await getCtxUid() ?? '').trim();
+    if (owner.isEmpty || sessionUid.isEmpty) return true;
+    return owner == sessionUid;
+  }
+
   // -----------------------------
   // Clear
   // -----------------------------
   static Future<void> clearAll({bool preserveResumeAccount = false}) async {
     final p = await _prefs();
+    await _forgetRetainedForeignLock(p);
     final preservedName =
         preserveResumeAccount ? p.getString(_kResumeDisplayName) : null;
     final preservedUsername =

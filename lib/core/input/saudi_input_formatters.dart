@@ -62,15 +62,15 @@ class ArabicDigitsToLatinFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (!newValue.composing.isCollapsed) return newValue;
     final t = arabicAndPersianDigitsToLatin(newValue.text);
-    if (t == newValue.text) return newValue;
+    if (t == newValue.text && newValue.composing.isCollapsed) return newValue;
     final removed = newValue.text.length - t.length;
     var end = newValue.selection.end - removed;
     end = end.clamp(0, t.length);
     return TextEditingValue(
       text: t,
       selection: TextSelection.collapsed(offset: end),
+      composing: TextRange.empty,
     );
   }
 }
@@ -92,7 +92,6 @@ class LatinDecimalNumberFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (!newValue.composing.isCollapsed) return newValue;
     var t = arabicAndPersianDigitsToLatin(newValue.text)
         .replaceAll('٫', '.')
         .replaceAll(',', '.')
@@ -106,6 +105,32 @@ class LatinDecimalNumberFormatter extends TextInputFormatter {
     return TextEditingValue(
       text: t,
       selection: TextSelection.collapsed(offset: end),
+      composing: TextRange.empty,
+    );
+  }
+}
+
+/// أرقام لاتينية فقط، مع تحويل الفوري للعربية والفارسية قبل حذف ما عداها.
+class LatinDigitsOnlyFormatter extends TextInputFormatter {
+  const LatinDigitsOnlyFormatter({this.maxLength});
+
+  final int? maxLength;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var t = arabicAndPersianDigitsToLatin(newValue.text)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    final max = maxLength;
+    if (max != null && t.length > max) {
+      t = t.substring(0, max);
+    }
+    return TextEditingValue(
+      text: t,
+      selection: TextSelection.collapsed(offset: t.length),
+      composing: TextRange.empty,
     );
   }
 }

@@ -24,7 +24,6 @@ class _AqarPrimaryScrollScopeState extends State<AqarPrimaryScrollScope> {
   @override
   Widget build(BuildContext context) {
     final child = AppKeyboardPad(
-      extra: AppKeyboardInset.isOpen(context) ? 12 : 0,
       child: PrimaryScrollController(
         controller: _controller,
         child: widget.child,

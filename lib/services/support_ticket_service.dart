@@ -97,6 +97,8 @@ class SupportTicketRow {
       '${details['received_at'] ?? details['assigned_at'] ?? ''}');
 
   String get shortRef {
+    final pub = '${details['public_ref'] ?? ''}'.trim();
+    if (RegExp(r'^\d{10}$').hasMatch(pub)) return pub;
     final raw = id.replaceAll('-', '');
     if (raw.length >= 8) return raw.substring(0, 8).toUpperCase();
     return id;
@@ -340,16 +342,19 @@ class SupportTicketService {
   static const _attachmentBucket = 'property-images';
 
   Future<List<SupportRemoteAttachment>> _uploadAttachments({
-    required String uid,
+    String? uid,
     required List<SupportLocalAttachment> files,
   }) async {
     if (files.isEmpty) return const [];
+    final owner = (uid ?? '').trim();
+    final folder = owner.isEmpty
+        ? 'support-guest/${DateTime.now().millisecondsSinceEpoch}'
+        : 'support-uploads/$owner';
     final out = <SupportRemoteAttachment>[];
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
       final safe = f.name.replaceAll(RegExp(r'[^\w.\-]+'), '_');
-      final path =
-          'support-uploads/$uid/${DateTime.now().millisecondsSinceEpoch}_${i}_$safe';
+      final path = '$folder/${DateTime.now().millisecondsSinceEpoch}_${i}_$safe';
       try {
         await _sb.storage.from(_attachmentBucket).uploadBinary(
               path,
@@ -467,6 +472,254 @@ class SupportTicketService {
       return {'ok': false, 'error': e.toString()};
     }
     return {'ok': false, 'error': 'bad_response'};
+  }
+
+  Future<void> dismissTicketNotice(String publicRef) async {
+    final ref = publicRef.replaceAll(RegExp(r'\D'), '');
+    if (ref.length < 8 || _sb.auth.currentUser == null) return;
+    try {
+      await _sb.rpc('support_dismiss_ticket_notice_v1', params: {
+        'p_public_ref': ref,
+      });
+    } catch (e) {
+      if (kDebugMode) debugPrint('[SupportTicketService] dismiss: $e');
+    }
+  }
+
+  Future<void> claimMine() async {
+    if (_sb.auth.currentUser == null) return;
+    try {
+      await _sb.rpc('support_claim_my_tickets_v1');
+    } catch (e) {
+      if (kDebugMode) debugPrint('[SupportTicketService] claim: $e');
+    }
+  }
+
+  Future<({bool found, String maskedPhone, String maskedEmail, String name})>
+      previewAccount({
+    required String accountType,
+    required String identifier,
+  }) async {
+    final raw = await _sb.rpc('support_preview_account_v1', params: {
+      'p_account_type': accountType,
+      'p_identifier': identifier,
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return (
+      found: map['found'] == true,
+      maskedPhone: '${map['masked_phone'] ?? ''}',
+      maskedEmail: '${map['masked_email'] ?? ''}',
+      name: '${map['name'] ?? ''}',
+    );
+  }
+
+  Future<({String ref, int savedFiles, int requestedFiles})> submitIntake({
+    required bool hasAccount,
+    required String accountType,
+    required String identifier,
+    required String name,
+    required String phone,
+    required String email,
+    required String subject,
+    required String body,
+    required String topicKey,
+    List<SupportLocalAttachment> attachments = const [],
+  }) async {
+    final uid = _sb.auth.currentUser?.id;
+    final uploaded = await _uploadAttachments(uid: uid, files: attachments);
+    final raw = await _sb.rpc('support_submit_intake_v1', params: {
+      'p_has_account': hasAccount,
+      'p_account_type': accountType,
+      'p_identifier': identifier,
+      'p_name': name,
+      'p_phone': phone,
+      'p_email': email,
+      'p_subject': subject,
+      'p_body': body,
+      'p_topic_key': topicKey,
+      'p_attachments': uploaded.map((e) => e.toMap()).toList(),
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    final ref = '${map['public_ref'] ?? ''}'.trim();
+    if (!RegExp(r'^\d{10}$').hasMatch(ref)) {
+      throw StateError('empty_public_ref');
+    }
+    return (
+      ref: ref,
+      savedFiles: uploaded.length,
+      requestedFiles: attachments.length,
+    );
+  }
+
+  Future<({
+    bool ok,
+    String error,
+    String challengeId,
+    String maskedPhone,
+    String devCode,
+  })> followStart({
+    required String mode,
+    required String query,
+  }) async {
+    final raw = await _sb.rpc('support_follow_start_v1', params: {
+      'p_mode': mode,
+      'p_query': query,
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    final code = '${map['dev_code'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    return (
+      ok: map['ok'] == true,
+      error: '${map['error'] ?? ''}',
+      challengeId: '${map['challenge_id'] ?? ''}',
+      maskedPhone: '${map['masked_phone'] ?? ''}',
+      devCode: code.length >= 6 ? code.substring(0, 6) : '',
+    );
+  }
+
+  Future<({bool ok, String error, String token, List<Map<String, dynamic>> tickets})>
+      followVerify({
+    required String challengeId,
+    required String code,
+  }) async {
+    final raw = await _sb.rpc('support_follow_verify_v1', params: {
+      'p_challenge_id': challengeId,
+      'p_code': code,
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return (
+      ok: map['ok'] == true,
+      error: '${map['error'] ?? ''}',
+      token: '${map['token'] ?? ''}',
+      tickets: _asTicketList(map['tickets']),
+    );
+  }
+
+  Future<({bool ok, String error, List<Map<String, dynamic>> tickets})> followList(
+    String token,
+  ) async {
+    final raw = await _sb.rpc('support_follow_list_v1', params: {
+      'p_token': token,
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return (
+      ok: map['ok'] == true,
+      error: '${map['error'] ?? ''}',
+      tickets: _asTicketList(map['tickets']),
+    );
+  }
+
+  Future<({bool ok, String error})> followAction({
+    required String token,
+    required String publicRef,
+    required String action,
+    String? note,
+    List<SupportLocalAttachment> attachments = const [],
+  }) async {
+    final uploaded = await _uploadAttachments(files: attachments);
+    final raw = await _sb.rpc('support_follow_action_v1', params: {
+      'p_token': token,
+      'p_public_ref': publicRef,
+      'p_action': action,
+      'p_note': note,
+      'p_attachments': uploaded.map((e) => e.toMap()).toList(),
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return (ok: map['ok'] == true, error: '${map['error'] ?? ''}');
+  }
+
+  Future<List<Map<String, dynamic>>> myTickets(String query) async {
+    final raw = await _sb.rpc('support_my_tickets_v1', params: {
+      'p_query': query,
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return _asTicketList(map['tickets']);
+  }
+
+  Future<({bool ok, String error, int savedFiles})> reopenMine({
+    required String ticketId,
+    required String note,
+    List<SupportLocalAttachment> attachments = const [],
+  }) async {
+    final uid = _sb.auth.currentUser?.id;
+    final uploaded = await _uploadAttachments(uid: uid, files: attachments);
+    final raw = await _sb.rpc('support_my_ticket_reopen_v1', params: {
+      'p_complaint_id': ticketId,
+      'p_note': note,
+      'p_attachments': uploaded.map((e) => e.toMap()).toList(),
+    });
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
+    return (
+      ok: map['ok'] == true,
+      error: '${map['error'] ?? ''}',
+      savedFiles: uploaded.length,
+    );
+  }
+
+  List<Map<String, dynamic>> _asTicketList(dynamic raw) {
+    var value = raw;
+    if (value is String && value.trim().startsWith('[')) {
+      try {
+        value = jsonDecode(value);
+      } catch (_) {
+        return const [];
+      }
+    }
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<({String status, String masked})> sendReceiptEmail(
+    String publicRef,
+  ) async {
+    try {
+      final res = await _sb.functions.invoke(
+        'support-receipt-email',
+        body: {'public_ref': publicRef},
+      );
+      final data = res.data;
+      final map = data is Map ? Map<String, dynamic>.from(data) : const {};
+      return (
+        status: '${map['status'] ?? 'queued'}',
+        masked: '${map['masked'] ?? ''}',
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[SupportTicketService] receipt mail: $e');
+      return (status: 'queued', masked: '');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> trackTickets(String query) async {
+    final raw = await _sb.rpc('support_track_tickets_v1', params: {
+      'p_query': query,
+    });
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (raw is Map && raw['tickets'] is List) {
+      return (raw['tickets'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<void> publicAction({
+    required String publicRef,
+    required String action,
+    String? note,
+  }) async {
+    await _sb.rpc('support_public_ticket_action_v1', params: {
+      'p_public_ref': publicRef,
+      'p_action': action,
+      'p_note': note,
+    });
   }
 
   Future<void> _saveLocal(String userId, List<SupportTicketRow> rows) async {

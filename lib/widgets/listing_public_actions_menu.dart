@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../core/gestures/app_keyboard_popups.dart';
 import '../l10n/app_localizations.dart';
 import '../models/property.dart';
 import '../services/user_listing_preferences_service.dart';
@@ -87,7 +86,6 @@ class _ListingPublicActionsMenuButtonState
   }
 
   Future<void> _openMenu() async {
-    await _refreshPending();
     if (!mounted) return;
 
     final l10n = AppLocalizations.of(context);
@@ -105,6 +103,7 @@ class _ListingPublicActionsMenuButtonState
     if (widget.onCopyLink != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'copy',
           child: _MenuRow(
             icon: Icons.link_rounded,
@@ -118,6 +117,7 @@ class _ListingPublicActionsMenuButtonState
     if (widget.onShare != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'share',
           child: _MenuRow(
             icon: Icons.share_rounded,
@@ -131,6 +131,7 @@ class _ListingPublicActionsMenuButtonState
     if (widget.onShowViews != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'views',
           child: _MenuRow(
             icon: Icons.remove_red_eye_outlined,
@@ -144,6 +145,7 @@ class _ListingPublicActionsMenuButtonState
     if (widget.onToggleFavorite != null) {
       items.add(
         PopupMenuItem<String>(
+          height: 48,
           value: 'favorite',
           child: _MenuRow(
             icon: Icons.favorite_rounded,
@@ -158,6 +160,7 @@ class _ListingPublicActionsMenuButtonState
       if (widget.onRestoreToHome != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'restore',
             child: _MenuRow(
               icon: Icons.visibility_rounded,
@@ -171,6 +174,7 @@ class _ListingPublicActionsMenuButtonState
       if (_pendingReport && widget.onWithdrawReport != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'withdraw',
             child: _MenuRow(
               icon: Icons.undo_rounded,
@@ -185,6 +189,7 @@ class _ListingPublicActionsMenuButtonState
       if (widget.onHideFromHome != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'hide',
             child: _MenuRow(
               icon: Icons.visibility_off_outlined,
@@ -198,6 +203,7 @@ class _ListingPublicActionsMenuButtonState
       if (widget.onReport != null) {
         items.add(
           PopupMenuItem<String>(
+            height: 48,
             value: 'report',
             child: _MenuRow(
               icon: Icons.flag_outlined,
@@ -213,67 +219,23 @@ class _ListingPublicActionsMenuButtonState
 
     if (items.isEmpty) return;
 
-    final size = MediaQuery.sizeOf(context);
-    final String? choice;
-    if (size.width < 480) {
-      choice = await showAppModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: size.height * 0.72),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 12),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    l10n.listingPublicActionsTooltip,
-                    style: Theme.of(sheetContext)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w900),
-                  ),
-                ),
-              ),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) =>
-                      const Divider(height: 1, indent: 20, endIndent: 20),
-                  itemBuilder: (context, index) {
-                    final entry = items[index];
-                    if (entry is! PopupMenuItem<String>) {
-                      return const SizedBox.shrink();
-                    }
-                    return ListTile(
-                      minVerticalPadding: 12,
-                      contentPadding:
-                          const EdgeInsetsDirectional.symmetric(horizontal: 20),
-                      title: entry.child,
-                      onTap: () => Navigator.of(sheetContext).pop(entry.value),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else {
-      final menuWidth = size.width - 32;
-      choice = await showMenu<String>(
-        context: context,
-        position: rect,
-        items: items,
-        constraints: BoxConstraints(
-          minWidth: menuWidth < 240 ? menuWidth : 240,
-          maxWidth: menuWidth,
-        ),
-      );
-    }
+    final choice = await showMenu<String>(
+      context: context,
+      position: rect,
+      useRootNavigator: true,
+      requestFocus: false,
+      popUpAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 180),
+        reverseDuration: Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+      items: items,
+      constraints: const BoxConstraints(
+        minWidth: 240,
+        maxWidth: 320,
+      ),
+    );
 
     if (!mounted) return;
     switch (choice) {
@@ -368,8 +330,8 @@ class _MenuRow extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: iconSize >= 19 ? 14.5 : 13.5,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
               color: fg,
               height: 1.25,
             ),

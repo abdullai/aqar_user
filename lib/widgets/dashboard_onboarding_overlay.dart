@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -27,6 +27,7 @@ class DashboardOnboardingStepData {
     this.arrow = DashboardCoachArrow.down,
     this.targetKey,
     this.compactTarget = false,
+    this.onShow,
 
     /// موضع أفقي تقريبي للسهم (0=بداية، 1=نهاية) فوق شريط التنقل السفلي.
     this.navFraction,
@@ -38,6 +39,9 @@ class DashboardOnboardingStepData {
   final DashboardCoachArrow arrow;
   final GlobalKey? targetKey;
   final bool compactTarget;
+
+  /// يُستدعى عند إظهار الخطوة (مثلاً لتبديل تبويب داخلي في صفحتي).
+  final VoidCallback? onShow;
 
   /// لخطوات الشريط السفلي: 0…1 من يسار الشاشة إلى يمينها (LTR).
   final double? navFraction;
@@ -72,7 +76,10 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
     with SingleTickerProviderStateMixin {
   int _pageIndex = 0;
   Rect? _targetRect;
+  Timer? _dwell;
   late final AnimationController _pulse;
+
+  static const Duration _dwellFor = Duration(seconds: 8);
 
   @override
   void initState() {
@@ -91,8 +98,17 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
 
   @override
   void dispose() {
+    _dwell?.cancel();
     _pulse.dispose();
     super.dispose();
+  }
+
+  void _armDwell() {
+    _dwell?.cancel();
+    _dwell = Timer(_dwellFor, () {
+      if (!mounted) return;
+      unawaited(_goNext());
+    });
   }
 
   @override
@@ -149,11 +165,15 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
 
   void _applyTabForPage(int i) {
     if (i < 0 || i >= widget.steps.length) return;
-    final t = widget.steps[i].tabIndex;
+    final step = widget.steps[i];
+    final t = step.tabIndex;
     if (t != null) widget.onTabChange(t);
+    step.onShow?.call();
+    _armDwell();
   }
 
   Future<void> _goNext() async {
+    _dwell?.cancel();
     if (_pageIndex >= widget.steps.length - 1) {
       _finishAll();
       return;
@@ -167,6 +187,7 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
   }
 
   Future<void> _goBack() async {
+    _dwell?.cancel();
     if (_pageIndex == 0) return;
     setState(() {
       _pageIndex -= 1;
@@ -177,6 +198,7 @@ class _DashboardOnboardingOverlayState extends State<DashboardOnboardingOverlay>
   }
 
   void _finishAll() {
+    _dwell?.cancel();
     widget.onComplete();
   }
 

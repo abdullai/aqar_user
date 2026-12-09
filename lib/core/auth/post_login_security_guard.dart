@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/fast_login_service.dart';
 import '../../services/session_tracking_service.dart';
+import '../../services/support_ticket_service.dart';
 
 /// بعد فتح الجلسة: ثقة الجهاز + تتبع الدخول. لا يعيق الانتقال للوحة.
 abstract final class PostLoginSecurityGuard {
@@ -34,6 +35,9 @@ abstract final class PostLoginSecurityGuard {
         Supabase.instance.client,
         loginMethod: loginMethod,
       );
+    } catch (_) {}
+    try {
+      await SupportTicketService(Supabase.instance.client).claimMine();
     } catch (_) {}
   }
 }

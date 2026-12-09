@@ -68,8 +68,6 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   final Set<String> _selectedIds = {};
   _NotifSort _sort = _NotifSort.recent;
 
-  bool _didMarkOpenedRead = false;
-
   String get _lang {
     final fromRoute =
         (ModalRoute.of(context)?.settings.arguments as Map?)?['lang'];
@@ -121,10 +119,6 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               .where((r) => !MarketingFlowService.isOpsCampaignNotificationRow(r))
               .toList();
       setState(() => _items = filtered);
-      if (!_didMarkOpenedRead && filtered.isNotEmpty) {
-        _didMarkOpenedRead = true;
-        unawaited(_markOpenedInboxRead());
-      }
       if (widget.campaignsOnly) {
         final ads = await AdsService.loadAds(
           lang: widget.lang,
@@ -145,31 +139,6 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       widget.onInboxSurfaceChanged?.call();
       InAppNotificationHub.onInboxInvalidate?.call();
     }
-  }
-
-  Future<void> _markOpenedInboxRead() async {
-    final unread = _items
-        .where((e) => e['is_read'] != true)
-        .map((e) => (e['id'] ?? '').toString())
-        .where((id) => id.isNotEmpty)
-        .toList();
-    if (unread.isEmpty) return;
-    if (mounted) {
-      setState(() {
-        _items = [
-          for (final e in _items) {...e, 'is_read': true},
-        ];
-      });
-    }
-    widget.onInboxSurfaceChanged?.call();
-    InAppNotificationHub.onInboxInvalidate?.call();
-    try {
-      await CommunicationHubService.markAllNotificationsRead(
-        Supabase.instance.client,
-      );
-    } catch (_) {}
-    widget.onInboxSurfaceChanged?.call();
-    InAppNotificationHub.onInboxInvalidate?.call();
   }
 
   Map<String, dynamic> _dataMap(Map<String, dynamic> row) {
@@ -404,7 +373,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     });
   }
 
-  /// شاشة لمسيّة ضيقة: السحب إضافي — الأزرار تظهر دائماً.
+  /// على الشاشة اللمسية الضيقة يظل السحب متاحاً قبل التحديد. بعد تحديد صف واحد تظهر أزراره بجانبه، وبعد أكثر من صف تنتقل إلى الشريط العلوي.
   bool get _isCompactTouch => ViewportScrollPolicy.isCompactTouchLike(context);
 
   Future<void> _runDelete(String id) async {
@@ -425,6 +394,47 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     if (!mounted) return;
     _removeLocalById(id);
     InAppNotificationHub.onInboxInvalidate?.call();
+  }
+
+  Future<void> _runMarkRead(String id) async {
+    if (id.isEmpty) return;
+    _markLocalRead(id);
+    try {
+      await _svc.markNotificationRead(id);
+    } catch (_) {}
+    widget.onInboxSurfaceChanged?.call();
+    InAppNotificationHub.onInboxInvalidate?.call();
+  }
+
+  Future<void> _runMarkUnread(String id) async {
+    if (id.isEmpty) return;
+    setState(() {
+      _items = [
+        for (final e in _items)
+          if ((e['id'] ?? '').toString() == id)
+            {...e, 'is_read': false}
+          else
+            e,
+      ];
+    });
+    try {
+      await _svc.markNotificationUnread(id);
+    } catch (_) {}
+    widget.onInboxSurfaceChanged?.call();
+    InAppNotificationHub.onInboxInvalidate?.call();
+  }
+
+  Future<void> _toggleArchiveOne(String id) async {
+    if (_tabCtrl.index == _archiveIndex) {
+      try {
+        await _svc.unarchiveInAppNotification(id);
+      } catch (_) {}
+      if (!mounted) return;
+      _removeLocalById(id);
+      InAppNotificationHub.onInboxInvalidate?.call();
+      return;
+    }
+    await _runArchive(id);
   }
 
   Future<void> _runBulkArchive() async {
@@ -524,16 +534,28 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       entityType: ent,
     );
     final cs = Theme.of(context).colorScheme;
-    const showInlineActions = true;
+    final unread = _isUnread(n);
+    final selected = _selectedIds.contains(id);
+    final singleActions =
+        _selectMode && _selectedIds.length == 1 && selected;
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
     final tile = ListTile(
+      tileColor: selected
+          ? cs.primaryContainer.withValues(alpha: 0.28)
+          : unread
+              ? (dark
+                  ? Color.alphaBlend(
+                      cs.primary.withValues(alpha: 0.20),
+                      cs.surface,
+                    )
+                  : const Color(0xFFE4EDE7))
+              : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       leading: _selectMode
           ? Icon(
-              _selectedIds.contains(id)
-                  ? Icons.check_circle
-                  : Icons.circle_outlined,
-              color: _selectedIds.contains(id) ? cs.primary : cs.outline,
+              selected ? Icons.check_circle : Icons.circle_outlined,
+              color: selected ? cs.primary : cs.outline,
             )
           : Stack(
         clipBehavior: Clip.none,
@@ -547,7 +569,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
             ),
             child: Icon(icon, color: accent),
           ),
-          if (_isUnread(n))
+          if (unread)
             PositionedDirectional(
               top: -2,
               start: -2,
@@ -566,9 +588,23 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
             ),
         ],
       ),
-      title: Text(
-        title.isEmpty ? l10n.notificationDefaultTitle : title,
-        style: const TextStyle(fontWeight: FontWeight.w700),
+      title: Row(
+        children: [
+          if (unread) ...[
+            Icon(Icons.mark_chat_unread_rounded, size: 16, color: cs.primary),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              title.isEmpty ? l10n.notificationDefaultTitle : title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: unread ? FontWeight.w900 : FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
@@ -580,35 +616,24 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               const SizedBox(height: 8),
               _mediaThumb((dataMap['media_url'] ?? '').toString().trim()),
             ],
+            if (singleActions)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: InboxRowActions(
+                  isAr: _isAr,
+                  archiveIsRestore: _tabCtrl.index == _archiveIndex,
+                  onRead: () => unawaited(_runMarkRead(id)),
+                  onUnread: () => unawaited(_runMarkUnread(id)),
+                  onArchive: () => unawaited(_toggleArchiveOne(id)),
+                  onDelete: () => unawaited(_runDelete(id)),
+                ),
+              ),
           ],
         ),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showInlineActions) ...[
-            IconButton(
-              tooltip: _isAr ? 'أرشفة' : 'Archive',
-              onPressed: () => _runArchive(id),
-              icon: Icon(
-                Icons.archive_outlined,
-                color: cs.outline,
-              ),
-            ),
-            IconButton(
-              tooltip: _isAr ? 'حذف' : 'Delete',
-              onPressed: () => _runDelete(id),
-              icon: Icon(
-                Icons.delete_outline,
-                color: cs.outline,
-              ),
-            ),
-          ],
-          Icon(
-            Icons.chevron_right_rounded,
-            color: cs.outline,
-          ),
-        ],
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: cs.outline,
       ),
       onTap: () async {
         if (_selectMode) {
@@ -640,7 +665,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
 
     // على الشاشات الكبيرة/سطح المكتب: نُبقي الإجراءات الصريحة وأي Dismissible
     // قد يلتقط حركات الـ trackpad بطريقة مزعجة، لذا لا نُغلِّف بـ Slidable.
-    if (!_isCompactTouch) {
+    if (!_isCompactTouch || _selectMode) {
       return tile;
     }
 
@@ -729,6 +754,31 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     widget.onInboxSurfaceChanged?.call();
     InAppNotificationHub.onInboxInvalidate?.call();
     await CommunicationHubService.markNotificationsReadBulk(
+      Supabase.instance.client,
+      ids,
+    );
+    widget.onInboxSurfaceChanged?.call();
+    InAppNotificationHub.onInboxInvalidate?.call();
+    if (mounted) await _load();
+  }
+
+  Future<void> _runBulkMarkUnread() async {
+    final ids = _selectedIds.toList();
+    if (ids.isEmpty) return;
+    setState(() {
+      _items = [
+        for (final e in _items)
+          if (ids.contains((e['id'] ?? '').toString()))
+            {...e, 'is_read': false}
+          else
+            e,
+      ];
+      _selectedIds.clear();
+      _selectMode = false;
+    });
+    widget.onInboxSurfaceChanged?.call();
+    InAppNotificationHub.onInboxInvalidate?.call();
+    await CommunicationHubService.markNotificationsUnreadBulk(
       Supabase.instance.client,
       ids,
     );
@@ -840,7 +890,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
           ],
           onOverflowSelected: _onOverflow,
         ),
-        if (_selectMode)
+        if (_selectedIds.length > 1)
           InboxBulkToolbar(
             isAr: _isAr,
             selectedCount: _selectedIds.length,
@@ -858,6 +908,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
             },
             onClearSelection: () => setState(() => _selectedIds.clear()),
             onMarkRead: _runBulkMarkRead,
+            onMarkUnread: _runBulkMarkUnread,
             onArchive: _runBulkArchive,
             onDelete: _runBulkDelete,
             showArchive: true,

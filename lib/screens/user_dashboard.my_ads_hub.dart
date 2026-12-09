@@ -6,18 +6,24 @@ part of 'user_dashboard.dart';
 
 extension _UserDashboardStateMyAdsHub on _UserDashboardState {
   List<int> get _myPageRoleOptions {
-    final photographer = AppRoleHelper.isPhotographerAccount(_accountType);
+    final photographer = _photographerPlanActive ||
+        AppRoleHelper.isPhotographerAccount(_accountType);
     if (_isMarketingAccountType) {
       final opts = <int>[0];
-      if (_hasOwnerRequestsData || _mine.isNotEmpty) opts.add(1);
+      if (_ownerListingRequests.any(listingRowIsUnlicensedMarketAdvert)) {
+        opts.add(1);
+      }
       if (photographer) opts.add(2);
       return opts;
     }
-    if (photographer) {
-      return AppRoleHelper.isOwnerIndividual(_accountType)
-          ? const [1, 2]
-          : const [2];
+    if (AppRoleHelper.isPhotographerAccount(_accountType)) {
+      final opts = <int>[2];
+      if (_ownerListingRequests.any(listingRowIsUnlicensedMarketAdvert)) {
+        opts.insert(0, 1);
+      }
+      return opts;
     }
+    if (photographer) return const [1, 2];
     return const [1];
   }
 
@@ -73,8 +79,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         if (_isMarketingAccountType) {
           _marketerPublisherHubMode = kind == 1 ? 1 : 0;
         }
+        if (kind == 1) _ackAdvertiserRoleAttention();
       });
-      if (kind == 1 && _isMarketingAccountType) {
+      if (kind == 1) {
         unawaited(_loadOwnerRequestsBuckets(force: false, silent: true));
       }
       try {
@@ -418,6 +425,10 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         return true;
       }
 
+      if (tabIndex == 6) {
+        return stage == ListingWorkflowStage.published;
+      }
+
       final decision = ListingPostPublishUiHelper.decideFromProperty(p);
       if (!decision.showInOwnerPage) return false;
       return ListingStageUiHelper.ownerTabMatches(
@@ -749,7 +760,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       }
       return ListingStageUiHelper.ownerTabMatches(tabIndex, decision.stage);
     }).toList();
-    return HubCardRows.newestFirst(rows);
+    return _dedupeOwnerHubRowsByRequest(HubCardRows.newestFirst(rows));
   }
 
   bool _ownerRequestRowInWaitingMarketersBucket(Map<String, dynamic> r) {
@@ -837,7 +848,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (_ownerRequestRowShowsInInactive72hTab(r)) return false;
       return true;
     }).toList();
-    return HubCardRows.newestFirst(rows);
+    return _dedupeOwnerHubRowsByRequest(HubCardRows.newestFirst(rows));
   }
 
   /// تبويب «العروض المقدمة» — وصلت عروض ولم يُعاد توجيه الطلب لتعاقد بعد.
@@ -846,7 +857,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (!_matchesMyPageRequestFilters(r)) return false;
       return _ownerRequestRowShowsInSubmittedOffersTab(r);
     }).toList();
-    return HubCardRows.newestFirst(rows);
+    return _dedupeOwnerHubRowsByRequest(HubCardRows.newestFirst(rows));
   }
 
   Widget _buildOwnerMyAds(
@@ -1213,7 +1224,11 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          p.city,
+                          PropertyListingDisplay.addressLine(
+                            p,
+                            isAr: ar,
+                            separator: ar ? '، ' : ', ',
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -2447,6 +2462,15 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             ),
           ],
           _hubMarketerListingIdRow(merged, cs, listingIdGreen: true),
+          _hubLabeledMetricRow(
+            context,
+            icon: Icons.description_outlined,
+            label: widget.isAr ? 'رقم الصك' : 'Deed no.',
+            value: deedNo.isEmpty ? _hubDeedAbsentLabel : deedNo,
+            copyPlain: deedNo.isEmpty ? null : deedNo,
+            valueMaxLines: 1,
+            inlineLabel: true,
+          ),
           if (showMarketingRequestRow) ...[
             const SizedBox(height: 6),
             Builder(
@@ -2465,15 +2489,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               },
             ),
           ],
-          _hubLabeledMetricRow(
-            context,
-            icon: Icons.description_outlined,
-            label: widget.isAr ? 'رقم الصك' : 'Deed no.',
-            value: deedNo.isEmpty ? _hubDeedAbsentLabel : deedNo,
-            copyPlain: deedNo.isEmpty ? null : deedNo,
-            valueMaxLines: 1,
-            inlineLabel: true,
-          ),
           _hubLabeledMetricRow(
             context,
             icon: Icons.event_available_outlined,
@@ -2933,7 +2948,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ),
               const SizedBox(width: 6),
               Expanded(child: valueText),
-              copyButton,
             ],
           )
         : Column(
@@ -2947,34 +2961,21 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                 style: labelStyle,
               ),
               const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(child: valueText),
-                  copyButton,
-                ],
-              ),
+              valueText,
             ],
           );
 
-    if (!showLeadingIcon) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 1),
-        child: valueBlock,
-      );
-    }
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.only(bottom: showLeadingIcon ? 4 : 1),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: 2),
-            child: Icon(icon, size: 17, color: cs.primary),
-          ),
-          const SizedBox(width: 8),
+          if (showLeadingIcon) ...[
+            Icon(icon, size: 17, color: cs.primary),
+            const SizedBox(width: 8),
+          ],
           Expanded(child: valueBlock),
+          copyButton,
         ],
       ),
     );
@@ -5055,6 +5056,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         if ((r['_open_market_synthetic'] ?? false) != true) {
           final reqId = _marketingRequestIdFromRow(r);
           if (reqId.isNotEmpty) {
+            if (_marketerActiveOfferBlocksOpenMarket(r, reqId)) return false;
             final invRound = (r['round_no'] as num?)?.toInt() ??
                 (r['marketing_round'] as num?)?.toInt() ??
                 1;
@@ -5313,7 +5315,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                     icon: Icons.home_work_outlined,
                     label: ar
                         ? 'كمعلن ($ownedCount)'
-                        : 'As publisher ($ownedCount)',
+                        : 'As advertiser ($ownedCount)',
                     badge: attention,
                   ),
                 ],
@@ -5613,6 +5615,54 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       marketerInvitesTabLayout: false,
       marketerHubUnifiedMarketCard: true,
     );
+  }
+
+  /// عرض قائم من هذا المسوّق يُخرج الطلب من السوق فوراً. العرض المنتهي أو جولة
+  /// أقدم لا تمنع إعادة الظهور عندما يمنح المشروع فرصة جديدة.
+  bool _marketerMarketAllowsPreviousRetry(Map<String, dynamic> row) {
+    final v = row['allow_previous_marketers_retry'];
+    return v == true ||
+        v == 1 ||
+        (v is String &&
+            const {'true', 't', '1', 'yes'}.contains(v.toLowerCase()));
+  }
+
+  bool _marketerActiveOfferBlocksOpenMarket(
+    Map<String, dynamic> marketRow,
+    String reqId,
+  ) {
+    if (_marketerMarketAllowsPreviousRetry(marketRow)) return false;
+    final curRound = (marketRow['marketing_round'] as num?)?.toInt() ??
+        (marketRow['round_no'] as num?)?.toInt() ??
+        1;
+    for (final o in _mkOffers) {
+      if (_marketingRequestIdFromRow(o) != reqId) continue;
+      final os = (o['status'] ?? '').toString().toLowerCase().trim();
+      if (HubCardRows.deadOfferStatuses.contains(os)) continue;
+      final offerRound = (o['round_no'] as num?)?.toInt() ??
+          (o['marketing_round'] as num?)?.toInt() ??
+          1;
+      if (offerRound < curRound) continue;
+      return true;
+    }
+    return false;
+  }
+
+  List<Map<String, dynamic>> _dedupeOwnerHubRowsByRequest(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final seen = <String>{};
+    final out = <Map<String, dynamic>>[];
+    for (final r in rows) {
+      final rid = _marketingRequestIdFromRow(r);
+      if (rid.isEmpty) {
+        out.add(r);
+        continue;
+      }
+      if (!seen.add(rid)) continue;
+      out.add(r);
+    }
+    return out;
   }
 
   List<Map<String, dynamic>> _dedupeMarketerHubRowsByRequest(
@@ -8672,11 +8722,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       isAr: widget.isAr,
       propertyBaseSarHint: (base != null && base > 0) ? base : null,
       onAfterSubmit: () async {
-        if (widget.isAr) {
-          await AppSoundCoordinator.playUiEffect(
-            assetPath: 'sounds/in_app_chime.wav',
-          );
-        }
+        playInAppNotificationChime(kind: 'success');
         await _loadMarketerBuckets(force: true);
       },
     );
@@ -11012,6 +11058,15 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               );
             },
           ),
+          _hubLabeledMetricRow(
+            context,
+            icon: Icons.description_outlined,
+            label: widget.isAr ? 'رقم الصك' : 'Deed no.',
+            value: deedNo.isEmpty ? deedMissingLabel : deedNo,
+            copyPlain: deedNo.isEmpty ? null : deedNo,
+            valueMaxLines: 1,
+            inlineLabel: true,
+          ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: FittedBox(
@@ -11031,15 +11086,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             ),
           ),
           _hubRequestCreatedDateTimeRow(r, cs),
-          _hubLabeledMetricRow(
-            context,
-            icon: Icons.description_outlined,
-            label: widget.isAr ? 'رقم الصك' : 'Deed no.',
-            value: deedNo.isEmpty ? deedMissingLabel : deedNo,
-            copyPlain: deedNo.isEmpty ? null : deedNo,
-            valueMaxLines: 1,
-            inlineLabel: true,
-          ),
           _hubLabeledMetricRow(
             context,
             icon: Icons.event_available_outlined,
@@ -11532,6 +11578,11 @@ class _PublishMarketingListingDialogState
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(10),
           ],
+          onChanged: (_) {
+            if (_canVerify && !_verified && !_busy) {
+              unawaited(_runVerify());
+            }
+          },
           decoration: InputDecoration(
             labelText:
                 ar ? 'رقم ترخيص الإعلان (REGA)' : 'REGA ad license number',

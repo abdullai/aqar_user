@@ -33,6 +33,19 @@ abstract final class CommunicationHubService {
     await _clearOsBadge();
   }
 
+  static Future<void> markNotificationsUnreadBulk(
+    SupabaseClient sb,
+    Iterable<String> ids,
+  ) async {
+    final flow = MarketingFlowService(sb);
+    for (final id in ids) {
+      if (id.trim().isEmpty) continue;
+      try {
+        await flow.markNotificationUnread(id);
+      } catch (_) {}
+    }
+  }
+
   /// قراءة كل المحادثات (بدون إشعارات العمليات).
   static Future<void> markAllChatsRead(SupabaseClient sb) async {
     await ChatInboxService(sb).markAllConversationsRead();

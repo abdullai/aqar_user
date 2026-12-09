@@ -125,12 +125,6 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     ShortsFeedPrefs.markUserClosed();
     unawaited(ShortsFeedPrefs.setSessionActive(false));
     if (!mounted) return;
-    final root = Navigator.of(context, rootNavigator: true);
-    if (root.canPop() &&
-        !SafeOverlayPop.isShellRoute(SafeOverlayPop.peekTop(root))) {
-      root.pop();
-      return;
-    }
     SafeOverlayPop.pop(context);
   }
 

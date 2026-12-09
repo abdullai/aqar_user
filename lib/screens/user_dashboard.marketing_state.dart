@@ -8,6 +8,7 @@ mixin MarketingStateMixin on State<UserDashboard> {
   int get _tabIndex;
   int get _overlayNavDepth;
   _DashboardAdvDraftHolder get _myPageAdvancedFilters;
+  SupabaseClient get _sb;
 
   /// اسم التحية من الكاش — يظهر فوراً قبل اكتمال جلب الملف الشخصي.
   /// يُعرَّف هنا لأن [MarketingStateMixin] يمسحه عند تسجيل الخروج.
@@ -149,6 +150,99 @@ mixin MarketingStateMixin on State<UserDashboard> {
 
   /// 0 = صفحتي كمسوّق، 1 = صفحتي كمعلن (طلبات طرحها للسوق).
   int _marketerPublisherHubMode = 0;
+
+  /// اشتراك مصور عقاري فعّال — يُظهر تبويب «كمصور» للمالك أو للمسوّق.
+  bool _photographerPlanActive = false;
+
+  /// بصمة آخر ما رآه المستخدم في «كمعلن» لكل طلب.
+  final Map<String, String> _advertiserAckByRequest = {};
+  bool _advertiserAttentionPrimed = false;
+  int _lastAdvertiserAttention = 0;
+
+  int _advertiserRoleBadgeCount() {
+    var n = 0;
+    for (final row in _ownerListingRequests) {
+      if (_isMarketingAccountType && !listingRowIsUnlicensedMarketAdvert(row)) {
+        continue;
+      }
+      final id = (row['id'] ?? row['request_id'] ?? '').toString().trim();
+      if (id.isEmpty) continue;
+      if (_advertiserAckByRequest[id] == advertiserAttentionSignature(row)) {
+        continue;
+      }
+      n++;
+    }
+    return n;
+  }
+
+  void _ackAdvertiserRoleAttention() {
+    for (final row in _ownerListingRequests) {
+      if (_isMarketingAccountType && !listingRowIsUnlicensedMarketAdvert(row)) {
+        continue;
+      }
+      final id = (row['id'] ?? row['request_id'] ?? '').toString().trim();
+      if (id.isEmpty) continue;
+      _advertiserAckByRequest[id] = advertiserAttentionSignature(row);
+      if (row['owner_viewed_offers_at'] == null) {
+        row['owner_viewed_offers_at'] =
+            DateTime.now().toUtc().toIso8601String();
+        unawaited(() async {
+          try {
+            await _sb.rpc(
+              'record_owner_viewed_listing_offers',
+              params: {'p_request_id': id},
+            );
+          } catch (_) {}
+        }());
+      }
+    }
+    _lastAdvertiserAttention = 0;
+  }
+
+  void _noteAdvertiserAttention(List<Map<String, dynamic>> rows) {
+    int count() {
+      var n = 0;
+      for (final row in rows) {
+        if (_isMarketingAccountType &&
+            !listingRowIsUnlicensedMarketAdvert(row)) {
+          continue;
+        }
+        final id = (row['id'] ?? row['request_id'] ?? '').toString().trim();
+        if (id.isEmpty) continue;
+        if (_advertiserAckByRequest[id] == advertiserAttentionSignature(row)) {
+          continue;
+        }
+        n++;
+      }
+      return n;
+    }
+
+    if (!_advertiserAttentionPrimed) {
+      _advertiserAttentionPrimed = true;
+      for (final row in rows) {
+        final id = (row['id'] ?? row['request_id'] ?? '').toString().trim();
+        if (id.isEmpty) continue;
+        _advertiserAckByRequest[id] = advertiserAttentionSignature(row);
+      }
+      _lastAdvertiserAttention = 0;
+      return;
+    }
+    final next = count();
+    if (next > _lastAdvertiserAttention) {
+      playInAppNotificationChime(kind: 'notice');
+    }
+    if (_myPageRoleKind == 1) {
+      for (final row in rows) {
+        final id = (row['id'] ?? row['request_id'] ?? '').toString().trim();
+        if (id.isEmpty) continue;
+        _advertiserAckByRequest[id] = advertiserAttentionSignature(row);
+      }
+      _lastAdvertiserAttention = 0;
+      return;
+    }
+    _lastAdvertiserAttention = next;
+  }
+
   String _marketerPhotographyMarketFilter = 'all';
 
   bool get _hasMarketingData =>
@@ -254,6 +348,10 @@ mixin MarketingStateMixin on State<UserDashboard> {
     _greetingNameCache = '';
     _myPageAdvancedFilters.resetAll();
     _myPageRoleKind = 1;
+    _photographerPlanActive = false;
+    _advertiserAckByRequest.clear();
+    _advertiserAttentionPrimed = false;
+    _lastAdvertiserAttention = 0;
     _accountType = 'user';
     _verified = false;
     _accountRoleLoaded = false;

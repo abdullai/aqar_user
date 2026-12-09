@@ -154,6 +154,11 @@ flutter:
     - assets/sounds/in_app_chime.wav
     - assets/sounds/otp_chime.wav
     - assets/sounds/chat_incoming.wav
+    - assets/sounds/notice_tone.wav
+    - assets/sounds/chat_tone.wav
+    - assets/sounds/support_tone.wav
+    - assets/sounds/alert_tone.wav
+    - assets/sounds/success_tone.wav
     - assets/data/saudi_locations.json
     - assets/data/saudi_locations_extra.json
     - assets/data/saudi_districts.json

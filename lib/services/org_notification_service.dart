@@ -1,22 +1,15 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/notifications/in_app_notification_sound.dart';
 import 'notification_service.dart';
 
 /// إشعار محلي + تنبيه قصير عند وصول طلب انضمام جديد.
 class OrgNotificationService {
   OrgNotificationService._();
 
-  static AudioPlayer? _player;
-
-  /// تشغيل نغمة قصيرة (يتخطى الويب تلقائياً؛ على الأجهزة يستخدم سِلَمّة خفيفة).
+  /// نغمة طلب الانضمام على الويب والجوال وسطح المكتب.
   static Future<void> playJoinRequestChime() async {
-    if (kIsWeb) return;
-    try {
-      _player ??= AudioPlayer();
-      await _player!.stop();
-      await _player!.play(AssetSource('sounds/in_app_chime.wav'));
-    } catch (_) {}
+    playInAppNotificationChime(kind: 'alert');
   }
 
   static Future<void> notifyOwnerNewJoinRequest({
@@ -41,6 +34,7 @@ class OrgNotificationService {
 
   /// واجهة للمستخدم بعد قبول انضمامه (يُستدعى من الشاشات عند اختفاء البوابة).
   static Future<void> notifyApplicantJoinApproved({String? dedupeKey}) async {
+    playInAppNotificationChime(kind: 'success');
     if (kIsWeb) return;
     await NotificationService.showWorkflowLocalNotification(
       title: 'تم قبول الانضمام',
@@ -54,6 +48,7 @@ class OrgNotificationService {
     String? reason,
     String? dedupeKey,
   }) async {
+    playInAppNotificationChime(kind: 'alert');
     if (kIsWeb) return;
     final r = (reason ?? '').trim();
     await NotificationService.showWorkflowLocalNotification(

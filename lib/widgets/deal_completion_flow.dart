@@ -56,24 +56,21 @@ Future<String?> showDealCompletionNoteSheet({
     builder: (ctx) {
       return AlertDialog(
         title: Text(t.dealCompleteNoteTitle),
-        content: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(t.dealCompleteNoteHint),
-              const SizedBox(height: 12),
-              AqarTextField(
-                controller: ctrl,
-                minLines: 3,
-                maxLines: 6,
-                decoration: InputDecoration(
-                  hintText: t.dealCompleteNoteFieldHint,
-                ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(t.dealCompleteNoteHint),
+            const SizedBox(height: 12),
+            AqarTextField(
+              controller: ctrl,
+              minLines: 3,
+              maxLines: 6,
+              decoration: InputDecoration(
+                hintText: t.dealCompleteNoteFieldHint,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         actions: [
           TextButton(

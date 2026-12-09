@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/chat/chat_bubble_palette.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/haptics/app_haptics.dart';
 import '../core/notifications/chat_message_sound.dart';
@@ -17,12 +18,6 @@ import '../services/contract_pdf_service.dart';
 import '../services/marketing_flow_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
-
-// نفس ألوان واتساب المستخدمة في [ChatPage] للاتساق
-const Color _kWaChatBg = Color(0xFFECE5DD);
-const Color _kWaBubbleSent = Color(0xFFDCF8C6);
-const Color _kWaBubbleReceived = Color(0xFFFFFFFF);
-const Color _kWaTimeColor = Color(0xFF667781);
 
 DateTime? _listingContractParseTs(dynamic v) {
   if (v == null) return null;
@@ -500,9 +495,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
             ),
           Expanded(
             child: ColoredBox(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Theme.of(context).colorScheme.surface
-                  : _kWaChatBg,
+              color: ChatBubblePalette.of(context).background,
               child: _loading
                   ? const Center(child: AppLogoLoading())
                   : StreamBuilder<List<Map<String, dynamic>>>(
@@ -559,7 +552,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                                   .textTheme
                                   .bodyMedium
                                   ?.copyWith(
-                                    color: _kWaTimeColor,
+                                    color: ChatBubblePalette.of(context).meta,
                                     fontWeight: FontWeight.w700,
                                   ),
                             ),
@@ -583,19 +576,28 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                                 (m['message_type'] ?? 'chat').toString();
                             final at = (m['created_at'] ?? '').toString();
                             final timeLabel = _listingContractFmtTime(at);
+                            final palette = ChatBubblePalette.of(context);
                             final bubbleColor =
-                                mine ? _kWaBubbleSent : _kWaBubbleReceived;
+                                mine ? palette.sent : palette.received;
+                            final ink =
+                                mine ? palette.sentText : palette.receivedText;
                             final br = BorderRadius.only(
                               topLeft: const Radius.circular(10),
                               topRight: const Radius.circular(10),
                               bottomLeft: Radius.circular(mine ? 10 : 2),
                               bottomRight: Radius.circular(mine ? 2 : 10),
                             );
-                            return Align(
+                            return Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Align(
                               alignment: mine
                                   ? Alignment.centerRight
                                   : Alignment.centerLeft,
-                              child: Container(
+                              child: Directionality(
+                                textDirection: _isAr
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
+                                child: Container(
                                 margin: const EdgeInsets.only(bottom: 6),
                                 padding:
                                     const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -635,8 +637,8 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                                     const SizedBox(height: 4),
                                     SelectableText(
                                       body,
-                                      style: const TextStyle(
-                                        color: Color(0xFF111B21),
+                                      style: TextStyle(
+                                        color: ink,
                                         fontWeight: FontWeight.w600,
                                         height: 1.35,
                                       ),
@@ -650,10 +652,10 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                                               const EdgeInsets.only(top: 4),
                                           child: Text(
                                             timeLabel,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w500,
-                                              color: _kWaTimeColor,
+                                              color: palette.meta,
                                             ),
                                           ),
                                         ),
@@ -661,6 +663,8 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                                   ],
                                 ),
                               ),
+                              ),
+                            ),
                             );
                           },
                         );

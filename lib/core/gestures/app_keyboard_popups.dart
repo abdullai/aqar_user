@@ -28,7 +28,8 @@ class AppKeyboardReveal extends InheritedWidget {
       oldWidget.below != below;
 }
 
-/// حوارات متمركزة في المساحة الظاهرة فوق الكيبورد (لا وسط الشاشة الكاملة).
+/// الحوار يتكيّف مع الشاشة: يتقلص مع محتواه ويُقصّ بعرض الشاشة وارتفاعها.
+/// الكيبورد طبقة فوقه، والتمرير الخفي يُظهر الحقل المغطى دون رفع النافذة.
 class AppKeyboardDialogPad extends StatelessWidget {
   const AppKeyboardDialogPad({super.key, required this.child});
 
@@ -36,37 +37,29 @@ class AppKeyboardDialogPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final vis = AppKeyboardInset.visibleHeightOf(context);
     final mq = MediaQuery.of(context);
-    final maxW = math.min(720.0, mq.size.width - 16);
+    final top = mq.padding.top > 8 ? mq.padding.top : 8.0;
+    final maxW = math.min(720.0, math.max(280.0, mq.size.width - 16));
     return LayoutBuilder(
       builder: (context, constraints) {
-        final capH = constraints.hasBoundedHeight ? constraints.maxHeight : vis;
-        final maxH = math.max(0.0, math.min(vis, capH));
-        final topSafe = mq.viewPadding.top;
-        return Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: maxH,
-            width: mq.size.width,
-            child: MediaQuery(
-              data: mq.copyWith(
-                size: Size(mq.size.width, maxH),
-                viewInsets: EdgeInsets.zero,
-              ),
-              child: Padding(
-                padding: EdgeInsets.only(top: topSafe > 8 ? topSafe : 0),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight:
-                          math.max(0.0, maxH - (topSafe > 8 ? topSafe : 0)),
-                      maxWidth: maxW,
-                      minWidth: math.min(maxW, mq.size.width - 16),
-                    ),
-                    child: AppKeyboardLaneScope(child: child),
-                  ),
+        final maxH = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : mq.size.height;
+        final slack = AppKeyboardInset.scrollContentBottomOf(context);
+        return MediaQuery(
+          data: mq.copyWith(viewInsets: EdgeInsets.zero),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+              padding: EdgeInsets.fromLTRB(8, top, 8, 12 + slack),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: math.min(maxW, mq.size.width - 16),
+                  maxWidth: maxW,
+                  maxHeight: math.max(160.0, maxH - top - 16),
                 ),
+                child: AppKeyboardLaneScope(child: child),
               ),
             ),
           ),

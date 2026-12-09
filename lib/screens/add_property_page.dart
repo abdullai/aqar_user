@@ -344,6 +344,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
 
   /// حدود القطعة (اختياري) — يُخزَّن ضمن `listing_guidance`.
   bool _parcelBoundariesEnabled = false;
+  bool _nationalAddressEnabled = false;
   final _boundaryNorth = TextEditingController();
   final _boundarySouth = TextEditingController();
   final _boundaryEast = TextEditingController();
@@ -779,6 +780,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'postal_code': _postalCode.text,
       'national_address_additional_number': _nationalAddressAdditionalNumber,
       'parcel_boundaries_enabled': _parcelBoundariesEnabled,
+      'national_address_enabled': _nationalAddressEnabled,
       'boundary_north': _boundaryNorth.text,
       'boundary_south': _boundarySouth.text,
       'boundary_east': _boundaryEast.text,
@@ -903,6 +905,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _boundarySouth.text.trim().isNotEmpty ||
         _boundaryEast.text.trim().isNotEmpty ||
         _boundaryWest.text.trim().isNotEmpty;
+    _nationalAddressEnabled = d['national_address_enabled'] == true ||
+        _nationalAddressCode.text.trim().isNotEmpty ||
+        _buildingNumber.text.trim().isNotEmpty ||
+        _postalCode.text.trim().isNotEmpty;
     _deedNumber.text = '${d['deed_number'] ?? ''}';
     _deedIssuer.text = '${d['deed_issuer'] ?? ''}';
     _deedDate = DateTime.tryParse('${d['deed_date'] ?? ''}');
@@ -1081,6 +1087,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     _postalCode.clear();
     _nationalAddressAdditionalNumber = null;
     _parcelBoundariesEnabled = false;
+    _nationalAddressEnabled = false;
     _boundaryNorth.clear();
     _boundarySouth.clear();
     _boundaryEast.clear();
@@ -1583,10 +1590,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   bool get _canSubmit {
     if (!_termsAccepted) return false;
     if (!_noLegalObstacles) return false;
-    if (_saving) return false;
-    if (_publishLock) return false;
-    if (_uploadingVideo) return false;
-    if (_uploadingLicensePdf) return false;
     if (_adLicenseSource == _AdLicenseSource.unset) return false;
     if (_hasRegaAdLicense == null) return false;
     if (_hasRegaAdLicense == true &&
@@ -1595,9 +1598,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
     if (_hasRegaAdLicense == false && !_consentMarketNoLicense) return false;
     if (_propertyHasObligations == null) return false;
-    // — يجب الإجابة على سؤال «هل الإجمالي شامل ضريبة 5%؟».
-    if (_priceIncludesVat == null) return false;
-    if (_commissionKind != 'none' &&
+    // — يجب الإجابة على سؤال «هل الإجمالي شامل ضريبة 5%؟» إلا عند «على السوم».
+    if (_priceIncludesVat == null && !_priceOnSum) return false;
+    if (_commissionKind.isNotEmpty &&
+        _commissionKind != 'none' &&
         _commissionKind != 'percent' &&
         _commissionKind != 'fixed') {
       return false;
@@ -1610,9 +1614,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _obligationsDetail.text.trim().length < 3) {
       return false;
     }
-    final hasMedia = _images.isNotEmpty ||
-        _videoUrl.text.trim().isNotEmpty ||
-        (!_requiresExternalLicenseBundle);
     if (_requiresExternalLicenseBundle) {
       if (_images.isEmpty) return false;
       if (_videoUrl.text.trim().isEmpty) return false;
@@ -1770,7 +1771,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           setState(() => _classificationFieldError = msg);
           return false;
         }
-        if (!(_formKeyClassification.currentState?.validate() ?? false)) {
+        if (!(_formKeyClassification.currentState?.validate() ?? true)) {
+          setState(() => _classificationFieldError ??= _isAr
+              ? 'أكمل الحقل المشار إليه في النوع أو العنوان'
+              : 'Complete the marked type or title field');
           return false;
         }
         if (_useMapCoords) {
@@ -1789,7 +1793,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             return false;
           }
         }
-        if (!(_formKeyLocation.currentState?.validate() ?? false)) {
+        if (!(_formKeyLocation.currentState?.validate() ?? true)) {
+          setState(() => _classificationFieldError ??= _isAr
+              ? 'أكمل حقل الموقع المشار إليه'
+              : 'Complete the marked location field');
           return false;
         }
         if (_isLand && _streetCount != null && _streetCount! > 0) {
@@ -1805,7 +1812,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
               _isAr ? 'سنة البناء مطلوبة' : 'Year built is required');
           return false;
         }
-        if (!(_formKeyDetails.currentState?.validate() ?? false)) {
+        if (!(_formKeyDetails.currentState?.validate() ?? true)) {
+          setState(() => _classificationFieldError ??= _isAr
+              ? 'أكمل حقل التفاصيل المشار إليه'
+              : 'Complete the marked details field');
           return false;
         }
         _refreshAutoTitle();
@@ -1813,12 +1823,24 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         return true;
       case 3:
         _refreshAutoTitle();
-        return _formKeyPricing.currentState?.validate() ?? false;
+        return _formKeyPricing.currentState?.validate() ?? true;
       case 4:
         if (_priceIncludesVat == null && !_priceOnSum) {
+          setState(() => _error = _isAr
+              ? 'حدد هل السعر شامل ضريبة القيمة المضافة'
+              : 'Say whether the price includes VAT');
           return false;
         }
-        return _formKeyPricing.currentState?.validate() ?? false;
+        if (_commissionKind == 'fixed' && _fixedCommissionValue() <= 0) {
+          setState(() => _error = _isAr
+              ? 'أدخل مبلغ العمولة'
+              : 'Enter the commission amount');
+          return false;
+        }
+        if (_commissionKind.isEmpty) {
+          _commissionKind = 'none';
+        }
+        return _formKeyPricing.currentState?.validate() ?? true;
       case 6:
         if (_requiresExternalLicenseBundle) {
           if (_images.isEmpty) {
@@ -1891,10 +1913,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       (
         _parseDouble(_area.text) > 0,
         isAr ? 'المساحة' : 'Area',
-      ),
-      (
-        _desc.text.trim().length >= 40,
-        isAr ? 'وصف واضح (40 حرفاً فأكثر)' : 'Clear description (40+ chars)'
       ),
       if (_requiresDeed)
         (
@@ -2039,6 +2057,16 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           _boundarySouth.clear();
           _boundaryEast.clear();
           _boundaryWest.clear();
+        }
+      }),
+      nationalAddressEnabled: _nationalAddressEnabled,
+      onNationalAddressEnabledChanged: (enabled) => setState(() {
+        _nationalAddressEnabled = enabled;
+        if (!enabled) {
+          _nationalAddressCode.clear();
+          _buildingNumber.clear();
+          _postalCode.clear();
+          _nationalAddressAdditionalNumber = null;
         }
       }),
       regionManual: _regionManual,
@@ -2731,6 +2759,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       }
       if ((res.shortAddress ?? '').trim().isNotEmpty) {
         _nationalAddressCode.text = res.shortAddress!.trim();
+        _nationalAddressEnabled = true;
       }
       if ((res.buildingNumber ?? '').trim().isNotEmpty) {
         _buildingNumber.text = res.buildingNumber!.trim();
@@ -3530,6 +3559,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       _boundaryEast.clear();
       _boundaryWest.clear();
       _parcelBoundariesEnabled = false;
+    _nationalAddressEnabled = false;
       _selectedDistrict = null;
       _districtManual = false;
       for (final k in _amenities.keys) {
@@ -3675,11 +3705,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       putB('west', _boundaryWest);
     }
 
-    final nationalAddress = <String, dynamic>{
-      'short_address': _nationalAddressCode.text.trim(),
-      'postal_code': _postalCode.text.trim(),
-      'additional_number': _nationalAddressAdditionalNumber,
-    };
+    final nationalAddress = <String, dynamic>{};
+    if (_nationalAddressEnabled) {
+      nationalAddress['short_address'] = _nationalAddressCode.text.trim();
+      nationalAddress['postal_code'] = _postalCode.text.trim();
+      nationalAddress['additional_number'] = _nationalAddressAdditionalNumber;
+      nationalAddress['building_number'] = _buildingNumber.text.trim();
+    }
     nationalAddress.removeWhere(
       (key, value) =>
           value == null || (value is String && value.trim().isEmpty),
@@ -4032,7 +4064,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           _addressLine.text.trim().isEmpty ? null : _addressLine.text.trim(),
       'show_advertiser_name': _showOwnerNameOnCards,
       'owner_requests_public_name': _showOwnerNameOnCards,
-      'publisher_public_name_source': _pubNameSource.name,
+      'publisher_public_name_source': _displayAliasCached.trim().isEmpty
+          ? PublicNameSource.official.name
+          : _pubNameSource.name,
       'publisher_public_phone_source': PublicPhoneSource.hidden.name,
       'publisher_publish_presence': _publishPresenceOnCards,
       if (_showOwnerNameOnCards)
@@ -4143,7 +4177,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'extra_details': _buildExtraDetails(),
       'show_advertiser_name': _showOwnerNameOnCards,
       'owner_requests_public_name': _showOwnerNameOnCards,
-      'publisher_public_name_source': _pubNameSource.name,
+      'publisher_public_name_source': _displayAliasCached.trim().isEmpty
+          ? PublicNameSource.official.name
+          : _pubNameSource.name,
       'publisher_public_phone_source': PublicPhoneSource.hidden.name,
       'publisher_publish_presence': _publishPresenceOnCards,
       if (_showOwnerNameOnCards)
@@ -5004,7 +5040,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
 
   Future<void> _submit() async {
     if (_publishSucceeded) return;
-    if (_saving || _publishLock) return;
+    if (_saving) return;
     if (_picking || _uploadingVideo || _uploadingLicensePdf) {
       setState(() => _error = _isAr
           ? 'انتظر حتى يكتمل رفع الملف قبل نشر الإعلان.'
@@ -5030,6 +5066,58 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           ? 'يجب تأكيد أن العقار خالٍ مما يمنع التصرف أو الانتفاع.'
           : 'Confirm there is nothing preventing disposal or use of the property.');
       return;
+    }
+    if (_commissionKind.isEmpty) {
+      _commissionKind = 'none';
+    }
+    if (_priceIncludesVat == null && !_priceOnSum) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _wizardStep = 3;
+        _error = _isAr
+            ? 'حدد هل السعر شامل ضريبة القيمة المضافة قبل النشر.'
+            : 'Say whether the price includes VAT before publishing.';
+      });
+      _scrollToKey(_formCardKey);
+      return;
+    }
+    if (_commissionKind == 'fixed' && _fixedCommissionValue() <= 0) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _wizardStep = 3;
+        _error = _isAr
+            ? 'أدخل مبلغ العمولة قبل النشر.'
+            : 'Enter the commission amount before publishing.';
+      });
+      _scrollToKey(_formCardKey);
+      return;
+    }
+    if (_commissionKind != 'none' &&
+        _commissionKind != 'percent' &&
+        _commissionKind != 'fixed') {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _wizardStep = 3;
+        _error = _isAr
+            ? 'اختر نوع عمولة التسويق قبل النشر.'
+            : 'Choose a marketing commission before publishing.';
+      });
+      _scrollToKey(_formCardKey);
+      return;
+    }
+    if (!_canSubmit) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      for (var step = 0; step <= _kWizardLastStep; step++) {
+        if (!_validateWizardStep(step)) {
+          final hint = (_classificationFieldError ?? _error ?? '').trim();
+          setState(() {
+            _wizardStep = step;
+            if (hint.isNotEmpty) _error = hint;
+          });
+          _scrollToKey(_formCardKey);
+          return;
+        }
+      }
     }
     _maybeSuggestSmartTitle();
     final user = _sb.auth.currentUser;
@@ -5097,11 +5185,30 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         return;
       }
     }
-    final formOk = (_formKeyClassification.currentState?.validate() ?? true) &&
-        (_formKeyLocation.currentState?.validate() ?? true) &&
-        (_formKeyPricing.currentState?.validate() ?? true) &&
-        (_formKeyDetails.currentState?.validate() ?? true);
-    if (!formOk) {
+    final classificationOk =
+        _formKeyClassification.currentState?.validate() ?? true;
+    final locationOk = _formKeyLocation.currentState?.validate() ?? true;
+    final pricingOk = _formKeyPricing.currentState?.validate() ?? true;
+    final detailsOk = _formKeyDetails.currentState?.validate() ?? true;
+    if (!classificationOk || !locationOk || !detailsOk) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _wizardStep = 1;
+        _error = _isAr
+            ? 'أكمل حقول النوع والموقع والتفاصيل قبل النشر.'
+            : 'Complete type, location, and detail fields before publishing.';
+      });
+      _scrollToKey(_formCardKey);
+      return;
+    }
+    if (!pricingOk) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _wizardStep = 2;
+        _error = _isAr
+            ? 'أكمل السعر والصك قبل النشر.'
+            : 'Complete the price and deed before publishing.';
+      });
       _scrollToKey(_formCardKey);
       return;
     }
@@ -5204,7 +5311,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           if (!mounted) return;
           setState(() {
             _saving = false;
-            _publishLock = _committedRequestId != null;
+            _publishLock = false;
             _error = _listingMediaUploadError(e);
           });
           return;
@@ -5362,7 +5469,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         if (!mounted) return;
         setState(() {
           _saving = false;
-          _publishLock = _committedPropertyId != null;
+          _publishLock = false;
           _error = _listingMediaUploadError(e);
         });
         return;
@@ -5527,8 +5634,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _error = _postgrestUnknownColumn(e) != null || e is PostgrestException
             ? _friendlyListingRequestSaveError(e)
             : e.toString();
-        _publishLock = _committedRequestId != null ||
-            _committedPropertyId != null;
+        _publishLock = false;
       });
     } finally {
       // — `_saving` يُعاد لـ `false` فوراً ليرفع شاشة الحفظ، أمّا `_publishLock`
@@ -5995,7 +6101,14 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             controller: _scrollCtrl,
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
-                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              12,
+                              12,
+                              12 +
+                                  AppKeyboardInset.scrollContentBottomOf(
+                                      context),
+                            ),
                             child: Align(
                               alignment: Alignment.topCenter,
                               child: ConstrainedBox(
@@ -6192,9 +6305,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                             ),
                                           ),
                                           Visibility(
-                                            visible: pane == 3 ||
-                                                pane == 23 ||
-                                                pane == 12,
+                                            visible: pane == 12 || pane == 23,
                                             maintainState: true,
                                             child: Column(
                                               crossAxisAlignment:
@@ -6231,7 +6342,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                                   AddPropertyFormSlice.pricing,
                                                   _formKeyPricing,
                                                 ),
-                                                RegaOfficialBenchCard(
+                                                if (pane == 3)
+                                                  RegaOfficialBenchCard(
                                                   isAr: _isAr,
                                                   city: (_selectedCity ??
                                                           _city.text)
@@ -6597,16 +6709,12 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             elevation: 8,
                             color: cs.surface,
                             shadowColor: Colors.black26,
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                12,
-                                10,
-                                12,
-                                10 + AppKeyboardInset.bottomOf(context),
-                              ),
+                            child: SafeArea(
+                              top: false,
+                              child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                               child: LayoutBuilder(
-                                builder: (context, c) {
-                                  final narrow = c.maxWidth < 600;
+                                builder: (context, _) {
                                   final nextBtn = _wizardStep < _kWizardLastStep
                                       ? FilledButton(
                                           onPressed: (_saving ||
@@ -6621,14 +6729,12 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                         )
                                       : FilledButton(
                                           onPressed: (_saving ||
-                                                  _publishLock ||
                                                   _picking ||
                                                   _uploadingVideo ||
-                                                  _uploadingLicensePdf ||
-                                                  !_canSubmit)
+                                                  _uploadingLicensePdf)
                                               ? null
                                               : _submit,
-                                          child: (_saving || _publishLock)
+                                          child: _saving
                                               ? Row(
                                                   mainAxisSize:
                                                       MainAxisSize.min,
@@ -6662,17 +6768,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                         : null,
                                     child: Text(_isAr ? 'السابق' : 'Back'),
                                   );
-                                  if (narrow) {
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        nextBtn,
-                                        const SizedBox(height: 8),
-                                        backBtn,
-                                      ],
-                                    );
-                                  }
                                   return Row(
                                     children: [
                                       Expanded(child: backBtn),
@@ -6684,6 +6779,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                               ),
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -7949,6 +8045,40 @@ class _DealPublishExtrasCard extends StatelessWidget {
   }
 }
 
+Widget _yesNoTrailingRow({
+  required String label,
+  required String yes,
+  required String no,
+  required bool value,
+  required bool enabled,
+  required ValueChanged<bool> onChanged,
+}) {
+  return Row(
+    children: [
+      Expanded(
+        child: Text(
+          label,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      const SizedBox(width: 8),
+      StableSelectChip(
+        label: yes,
+        selected: value,
+        enabled: enabled,
+        onSelected: (_) => onChanged(true),
+      ),
+      const SizedBox(width: 8),
+      StableSelectChip(
+        label: no,
+        selected: !value,
+        enabled: enabled,
+        onSelected: (_) => onChanged(false),
+      ),
+    ],
+  );
+}
+
 class _FormCard extends StatelessWidget {
   final bool isAr;
   final GlobalKey<FormState> formKey;
@@ -7980,6 +8110,8 @@ class _FormCard extends StatelessWidget {
   final VoidCallback onPickNationalAddress;
   final bool parcelBoundariesEnabled;
   final ValueChanged<bool> onParcelBoundariesEnabledChanged;
+  final bool nationalAddressEnabled;
+  final ValueChanged<bool> onNationalAddressEnabledChanged;
 
   final bool regionManual;
   final bool governorateManual;
@@ -8182,6 +8314,8 @@ class _FormCard extends StatelessWidget {
     required this.onPickNationalAddress,
     required this.parcelBoundariesEnabled,
     required this.onParcelBoundariesEnabledChanged,
+    required this.nationalAddressEnabled,
+    required this.onNationalAddressEnabledChanged,
     required this.regionManual,
     required this.governorateManual,
     required this.cityManual,
@@ -8392,7 +8526,9 @@ class _FormCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _formSliceTitle(slice, isAr),
+              slice == AddPropertyFormSlice.pricing && wizardPaneKind == 4
+                  ? (isAr ? 'طريقة التسعير' : 'Pricing method')
+                  : _formSliceTitle(slice, isAr),
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w900,
@@ -8400,7 +8536,11 @@ class _FormCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              _formSliceHint(slice, isAr),
+              slice == AddPropertyFormSlice.pricing && wizardPaneKind == 4
+                  ? (isAr
+                      ? 'ضريبة القيمة المضافة وعمولة التسويق والعملة.'
+                      : 'VAT, marketing commission, and currency.')
+                  : _formSliceHint(slice, isAr),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
@@ -8504,8 +8644,7 @@ class _FormCard extends StatelessWidget {
               const SizedBox(height: 12),
               AqarTextFormField(
                 controller: title,
-                enabled: !saving && !autoFillTitle,
-                readOnly: autoFillTitle,
+                enabled: !saving,
                 decoration: deco(
                   isAr
                       ? (autoFillTitle
@@ -8513,7 +8652,7 @@ class _FormCard extends StatelessWidget {
                           : 'عنوان الإعلان')
                       : (autoFillTitle ? 'Title (auto-filled)' : 'Title'),
                 ).copyWith(
-                  suffixIcon: (autoFillTitle || onSuggestSmartTitle == null)
+                  suffixIcon: onSuggestSmartTitle == null
                       ? null
                       : IconButton(
                           tooltip:
@@ -8534,13 +8673,8 @@ class _FormCard extends StatelessWidget {
                 controller: desc,
                 enabled: !saving,
                 maxLines: 4,
-                decoration: deco(isAr ? 'الوصف' : 'Description'),
-                validator: (v) {
-                  if ((v ?? '').trim().isEmpty) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
+                decoration: deco(isAr ? 'الوصف (اختياري)' : 'Description (optional)'),
+                validator: (_) => null,
               ),
               const SizedBox(height: 12),
             ],
@@ -9137,52 +9271,74 @@ class _FormCard extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
 
-              AqarTextFormField(
-                controller: nationalAddressCode,
-                enabled: !saving,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                  TextInputFormatter.withFunction(
-                    (oldValue, newValue) =>
-                        newValue.copyWith(text: newValue.text.toUpperCase()),
+              CheckboxListTile(
+                value: nationalAddressEnabled,
+                onChanged: saving
+                    ? null
+                    : (enabled) =>
+                        onNationalAddressEnabledChanged(enabled == true),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  isAr ? 'العنوان الوطني' : 'National address',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text(
+                  isAr
+                      ? 'اختياري؛ فعّل المربع لإظهار حقول العنوان الوطني.'
+                      : 'Optional; enable to show the national-address fields.',
+                ),
+              ),
+              if (nationalAddressEnabled) ...[
+                const SizedBox(height: 8),
+                AqarTextFormField(
+                  controller: nationalAddressCode,
+                  enabled: !saving,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                    TextInputFormatter.withFunction(
+                      (oldValue, newValue) =>
+                          newValue.copyWith(text: newValue.text.toUpperCase()),
+                    ),
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  decoration: deco(isAr
+                          ? 'العنوان الوطني المختصر'
+                          : 'Short national address')
+                      .copyWith(
+                    suffixIcon: IconButton(
+                      tooltip: isAr
+                          ? 'اختيار العنوان من الخريطة'
+                          : 'Pick an address from the map',
+                      onPressed: saving ? null : onPickNationalAddress,
+                      icon: const Icon(Icons.map_outlined),
+                    ),
                   ),
-                  LengthLimitingTextInputFormatter(8),
-                ],
-                decoration: deco(isAr
-                        ? 'العنوان الوطني المختصر (اختياري)'
-                        : 'Short national address (optional)')
-                    .copyWith(
-                  suffixIcon: IconButton(
-                    tooltip: isAr
-                        ? 'اختيار العنوان من الخريطة'
-                        : 'Pick an address from the map',
-                    onPressed: saving ? null : onPickNationalAddress,
-                    icon: const Icon(Icons.map_outlined),
+                ),
+                const SizedBox(height: 12),
+                AqarTextFormField(
+                  controller: buildingNumber,
+                  enabled: !saving,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: latinDigitsOnlyFormatters(maxLength: 12),
+                  decoration: deco(
+                    isAr ? 'رقم المبنى' : 'Building number',
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              AqarTextFormField(
-                controller: buildingNumber,
-                enabled: !saving,
-                keyboardType: TextInputType.number,
-                inputFormatters: latinDigitsOnlyFormatters(maxLength: 12),
-                decoration: deco(
-                  isAr ? 'رقم المبنى (اختياري)' : 'Building number (optional)',
+                const SizedBox(height: 12),
+                AqarTextFormField(
+                  controller: postalCode,
+                  enabled: !saving,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: latinDigitsOnlyFormatters(maxLength: 5),
+                  decoration: deco(
+                    isAr ? 'الرمز البريدي' : 'Postal code',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              AqarTextFormField(
-                controller: postalCode,
-                enabled: !saving,
-                keyboardType: TextInputType.number,
-                inputFormatters: latinDigitsOnlyFormatters(maxLength: 5),
-                decoration: deco(
-                  isAr ? 'الرمز البريدي (اختياري)' : 'Postal code (optional)',
-                ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               AqarTextFormField(
                 controller: addressLineController,
                 enabled: !saving,
@@ -9532,107 +9688,49 @@ class _FormCard extends StatelessWidget {
               const SizedBox(height: 12),
 
               if (!purpose.toLowerCase().contains('rent')) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      isAr
-                          ? 'يقبل التمويل العقاري'
-                          : 'Accepts mortgage finance',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    StableSelectChip(
-                      label: isAr ? 'نعم' : 'Yes',
-                      selected: acceptsMortgageFinance,
-                      enabled: !saving,
-                      onSelected: (_) =>
-                          onAcceptsMortgageFinanceChanged?.call(true),
-                    ),
-                    StableSelectChip(
-                      label: isAr ? 'لا' : 'No',
-                      selected: !acceptsMortgageFinance,
-                      enabled: !saving,
-                      onSelected: (_) =>
-                          onAcceptsMortgageFinanceChanged?.call(false),
-                    ),
-                  ],
+                _yesNoTrailingRow(
+                  label: isAr
+                      ? 'يقبل التمويل العقاري'
+                      : 'Accepts mortgage finance',
+                  yes: isAr ? 'نعم' : 'Yes',
+                  no: isAr ? 'لا' : 'No',
+                  value: acceptsMortgageFinance,
+                  enabled: !saving,
+                  onChanged: (v) => onAcceptsMortgageFinanceChanged?.call(v),
                 ),
                 const SizedBox(height: 8),
               ],
-
-              // 11. العملة والتفاوض
-              LayoutBuilder(
-                builder: (context, c) {
-                  final narrow = c.maxWidth < 700;
-
-                  final currencyField = DropdownButtonFormField<String>(
-                    initialValue: currency,
-                    items: [
-                      DropdownMenuItem(
-                        value: 'SAR',
-                        child: isAr
-                            ? AqarCurrencyMark(
-                                isAr: true,
-                                size: 14,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              )
-                            : const Text('SAR'),
-                      ),
-                      const DropdownMenuItem(value: 'AED', child: Text('AED')),
-                      const DropdownMenuItem(value: 'USD', child: Text('USD')),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (v) {
-                            if (v != null) onCurrencyChanged(v);
-                          },
-                    decoration: deco(isAr ? 'العملة' : 'Currency'),
-                  );
-
-                  final negotiableField = Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        isAr ? 'قابل للتفاوض' : 'Negotiable',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      StableSelectChip(
-                        label: isAr ? 'نعم' : 'Yes',
-                        selected: negotiable,
-                        enabled: !saving,
-                        onSelected: (_) => onNegotiableChanged(true),
-                      ),
-                      StableSelectChip(
-                        label: isAr ? 'لا' : 'No',
-                        selected: !negotiable,
-                        enabled: !saving,
-                        onSelected: (_) => onNegotiableChanged(false),
-                      ),
-                    ],
-                  );
-
-                  if (narrow) {
-                    return Column(
-                      children: [
-                        currencyField,
-                        const SizedBox(height: 4),
-                        negotiableField,
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      Expanded(child: currencyField),
-                      const SizedBox(width: 10),
-                      Expanded(child: negotiableField),
-                    ],
-                  );
-                },
+              _yesNoTrailingRow(
+                label: isAr ? 'قابل للتفاوض' : 'Negotiable',
+                yes: isAr ? 'نعم' : 'Yes',
+                no: isAr ? 'لا' : 'No',
+                value: negotiable,
+                enabled: !saving,
+                onChanged: onNegotiableChanged,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: currency,
+                items: [
+                  DropdownMenuItem(
+                    value: 'SAR',
+                    child: isAr
+                        ? AqarCurrencyMark(
+                            isAr: true,
+                            size: 14,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          )
+                        : const Text('SAR'),
+                  ),
+                  const DropdownMenuItem(value: 'AED', child: Text('AED')),
+                  const DropdownMenuItem(value: 'USD', child: Text('USD')),
+                ],
+                onChanged: saving
+                    ? null
+                    : (v) {
+                        if (v != null) onCurrencyChanged(v);
+                      },
+                decoration: deco(isAr ? 'العملة' : 'Currency'),
               ),
               const SizedBox(height: 12),
 

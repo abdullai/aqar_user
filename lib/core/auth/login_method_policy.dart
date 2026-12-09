@@ -39,6 +39,8 @@ class LoginMethodSnapshot {
     required this.fingerprintEnabled,
     required this.preferPassword,
     required this.unlockMode,
+    this.serverTrusted = false,
+    this.retainedForeignLock = false,
   });
 
   final LoginHostKind host;
@@ -51,6 +53,12 @@ class LoginMethodSnapshot {
   final bool fingerprintEnabled;
   final bool preferPassword;
   final FastUnlockMode unlockMode;
+
+  /// ثقة الخادم للجلسة الحالية. ظهور القفل يعتمد على الجهاز المحلي.
+  final bool serverTrusted;
+
+  /// قفل حساب سابق ما زال على الجهاز بعد دخول حساب مختلف.
+  final bool retainedForeignLock;
 
   bool get isNativeApp =>
       host == LoginHostKind.nativeMobile || host == LoginHostKind.nativeDesktop;
@@ -66,7 +74,7 @@ class LoginMethodSnapshot {
           host == LoginHostKind.webDesktop) &&
       trustedThisInstall &&
       firstPasswordDone &&
-      hasSession;
+      (hasSession || retainedForeignLock);
 
   bool get showPin => _lockEligible && pinEnabled;
 
@@ -78,7 +86,11 @@ class LoginMethodSnapshot {
   bool get showAnyQuickUnlock => showPin || showFace || showFingerprint;
 
   bool get autoOpenFastLogin =>
-      showAnyQuickUnlock && !preferPassword && hasSession;
+      showAnyQuickUnlock &&
+      !preferPassword &&
+      hasSession &&
+      serverTrusted &&
+      !retainedForeignLock;
 
   bool get quickUnlockActive =>
       !preferPassword && showAnyQuickUnlock && hasSession;
@@ -129,6 +141,8 @@ class LoginMethodSnapshot {
     bool? fingerprintEnabled,
     bool? preferPassword,
     FastUnlockMode? unlockMode,
+    bool? serverTrusted,
+    bool? retainedForeignLock,
   }) {
     return LoginMethodSnapshot(
       host: host ?? this.host,
@@ -141,6 +155,8 @@ class LoginMethodSnapshot {
       fingerprintEnabled: fingerprintEnabled ?? this.fingerprintEnabled,
       preferPassword: preferPassword ?? this.preferPassword,
       unlockMode: unlockMode ?? this.unlockMode,
+      serverTrusted: serverTrusted ?? this.serverTrusted,
+      retainedForeignLock: retainedForeignLock ?? this.retainedForeignLock,
     );
   }
 }
@@ -172,24 +188,27 @@ abstract final class LoginMethodPolicy {
     } catch (_) {}
 
     var trusted = false;
+    var serverTrusted = false;
     var firstDone = false;
     var pin = false;
     var face = false;
     var fp = false;
     var preferPassword = false;
+    var retainedForeign = false;
     var mode = FastUnlockMode.password;
 
     try {
       trusted = await FastLoginService.isThisInstallTrusted();
       firstDone = await FastLoginService.hasCompletedFirstPasswordLogin();
       preferPassword = await FastLoginService.preferPasswordSurface();
+      retainedForeign = await FastLoginService.hasRetainedForeignLock();
     } catch (_) {}
 
     if (trusted) {
       try {
-        trusted = await AuthChallengeService.isDeviceTrustedOnServer();
+        serverTrusted = await AuthChallengeService.isDeviceTrustedOnServer();
       } catch (_) {
-        trusted = false;
+        serverTrusted = false;
       }
     }
 
@@ -198,33 +217,19 @@ abstract final class LoginMethodPolicy {
       platform: defaultTargetPlatform,
     )) {
       trusted = false;
+      serverTrusted = false;
     }
 
-    // المتصفح يدعم PIN للجلسة الموثوقة؛ البصمة تبقى لتطبيق الجوال فقط.
+    // المتصفح يدعم PIN للجهاز الذي فعّله المستخدم؛ البصمة تبقى لتطبيق الجوال.
     if (host == LoginHostKind.nativeMobile ||
         host == LoginHostKind.webMobile ||
         host == LoginHostKind.webDesktop) {
       try {
         pin = await FastLoginService.isPinEnabled();
         mode = await FastLoginService.resolveUnlockMode();
-        switch (mode) {
-          case FastUnlockMode.faceOnly:
-            face = true;
-            break;
-          case FastUnlockMode.fingerprintOnly:
-            fp = true;
-            break;
-          case FastUnlockMode.biometricOnly:
-            face = true;
-            fp = true;
-            break;
-          case FastUnlockMode.pinWithBiometric:
-            face = true;
-            fp = true;
-            break;
-          case FastUnlockMode.pinOnly:
-          case FastUnlockMode.password:
-            break;
+        if (host == LoginHostKind.nativeMobile) {
+          face = await FastLoginService.isFaceLoginPreferred();
+          fp = await FastLoginService.isFingerprintLoginPreferred();
         }
       } catch (_) {}
     }
@@ -240,6 +245,8 @@ abstract final class LoginMethodPolicy {
       fingerprintEnabled: fp,
       preferPassword: preferPassword,
       unlockMode: mode,
+      serverTrusted: serverTrusted,
+      retainedForeignLock: retainedForeign,
     );
   }
 }

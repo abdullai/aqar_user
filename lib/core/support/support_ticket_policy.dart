@@ -4,8 +4,8 @@ import '../../services/support_ticket_service.dart';
 abstract final class SupportTicketPolicy {
   SupportTicketPolicy._();
 
-  /// مهلة أول رد / أحقية التصعيد من وقت رفع التذكرة.
-  static const Duration escalateAfter = Duration(hours: 24);
+  /// مهلة الاستلام. التصعيد يظهر بعدها فقط إذا لم تستلم الإدارة التذكرة.
+  static const Duration escalateAfter = Duration(hours: 72);
 
   static bool isResolved(SupportTicketRow t) {
     final st = t.status.trim().toLowerCase();
@@ -83,11 +83,45 @@ abstract final class SupportTicketPolicy {
   static bool canMarkResolved(SupportTicketRow t) =>
       hasStaffReply(t) && !isResolved(t);
 
-  static bool canMarkUnresolved(SupportTicketRow t) =>
-      hasStaffReply(t) && !isResolved(t);
+  static DateTime? unresolvedLockedUntil(SupportTicketRow t) {
+    final raw = '${t.details['unresolved_next_at'] ?? ''}'.trim();
+    if (raw.isEmpty) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
 
+  static bool unresolvedCoolingDown(SupportTicketRow t, {DateTime? now}) {
+    final until = unresolvedLockedUntil(t);
+    if (until == null) return false;
+    return (now ?? DateTime.now()).isBefore(until);
+  }
+
+  /// الإدارة استلمت التذكرة إذا سُجّل الاستلام أو وصل رد حقيقي.
+  static bool wasReceived(SupportTicketRow t) {
+    if (t.receivedAt != null || t.receivedByName.isNotEmpty) return true;
+    final st = t.status.trim().toLowerCase();
+    if (st == 'in_progress' ||
+        st == 'awaiting_user' ||
+        st == 'resolved' ||
+        st == 'closed') {
+      return true;
+    }
+    return hasStaffReply(t);
+  }
+
+  /// «الحل لم يتم» بعد رد أو إغلاق، ويختفي 72 ساعة بعد كل إرسال.
+  static bool canMarkUnresolved(SupportTicketRow t, {DateTime? now}) {
+    if (unresolvedCoolingDown(t, now: now)) return false;
+    if (!(hasStaffReply(t) || isResolved(t))) return false;
+    final st = t.status.trim().toLowerCase();
+    if (st == 'closed' && t.userResolution.trim().toLowerCase() == 'closed') {
+      return false;
+    }
+    return true;
+  }
+
+  /// التصعيد مرة أخرى إذا مرّت 72 ساعة ولم تُستلم التذكرة.
   static bool canEscalate(SupportTicketRow t, {DateTime? now}) {
-    if (isResolved(t) || isEscalated(t)) return false;
+    if (isResolved(t) || isEscalated(t) || wasReceived(t)) return false;
     return slaElapsed(t, now: now);
   }
 }

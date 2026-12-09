@@ -6,10 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_sound_coordinator.dart';
 
-/// صوت تنبيه عند وصول رسالة من الطرف الآخر أثناء فتح شاشة المحادثة.
-///
-/// يُشغَّل أصل `assets/sounds/chat_incoming.wav` عبر [AppSoundCoordinator] على كل المنصات
-/// التي يدعمها `audioplayers`، مع اهتزاز خفيف على الجوال عند التفعيل.
+/// صوت خفيف عند وصول رسالة من الطرف الآخر. لا يُشغَّل لرسالة المرسل نفسه.
 abstract final class ChatMessageSoundPrefs {
   static const String _key = 'chat_message_sound_enabled';
 
@@ -35,8 +32,8 @@ void playChatIncomingMessageSound() {
   if (!ChatMessageSoundPrefs.isEnabled) return;
   unawaited(
     AppSoundCoordinator.playUiEffect(
-      assetPath: 'sounds/chat_incoming.wav',
-      volume: kIsWeb ? 0.60 : 0.52,
+      assetPath: 'sounds/chat_tone.wav',
+      volume: kIsWeb ? 0.42 : 0.36,
     ),
   );
   unawaited(_companionHapticsFallback());

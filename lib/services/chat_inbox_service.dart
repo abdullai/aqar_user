@@ -32,6 +32,18 @@ class ChatInboxService {
     await sb.rpc('unarchive_conversation_for_me', params: {'p_cid': cid});
   }
 
+  Future<void> markConversationRead(String conversationId) async {
+    final cid = conversationId.trim();
+    if (cid.isEmpty) return;
+    await sb.rpc('mark_conversation_read', params: {'p_cid': cid});
+  }
+
+  Future<void> markConversationUnread(String conversationId) async {
+    final cid = conversationId.trim();
+    if (cid.isEmpty) return;
+    await sb.rpc('mark_conversation_unread', params: {'p_cid': cid});
+  }
+
   Future<int> markAllConversationsRead() async {
     try {
       final res = await sb.rpc('mark_all_conversations_read');

@@ -1081,13 +1081,10 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
     if (currentName == route) return;
 
     _navigating = true;
-    try {
-      nav.pushNamedAndRemoveUntil(route, (r) => false);
-    } finally {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _navigating = false;
-      });
-    }
+    nav.pushNamedAndRemoveUntil(route, (r) => false);
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (mounted) _navigating = false;
+    });
   }
 
   @override
@@ -1371,6 +1368,17 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                           child: AppOutsideUnfocus(child: wrapped),
                         );
                       },
+                      onGenerateRoute: (settings) {
+                        // انزلاق iOS يعلق في منتصف الشاشة فيظهر قفل الدخول مرتين.
+                        if (settings.name != '/fastLogin') return null;
+                        return PageRouteBuilder<void>(
+                          settings: settings,
+                          transitionDuration: Duration.zero,
+                          reverseTransitionDuration: Duration.zero,
+                          pageBuilder: (_, __, ___) => const FastLoginScreen(),
+                          transitionsBuilder: (_, __, ___, child) => child,
+                        );
+                      },
                       routes: {
                         '/': (context) => StartRouter(lang: lang),
                         '/gate': (context) => const GateScreen(),
@@ -1416,7 +1424,6 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                 lang: lang,
                               ),
                         '/settings': (context) => const SettingsPage(),
-                        '/fastLogin': (context) => const FastLoginScreen(),
                         AppRoutes.deviceManagement: (context) {
                           final args =
                               ModalRoute.of(context)?.settings.arguments;
@@ -1585,6 +1592,7 @@ class StartRouter extends StatefulWidget {
 
 class _StartRouterState extends State<StartRouter> {
   bool _loading = true;
+  bool _fastLoginNavScheduled = false;
   Widget? _target;
   int _resolveGeneration = 0;
   int _resolvesInFlight = 0;
@@ -1809,13 +1817,29 @@ class _StartRouterState extends State<StartRouter> {
         unawaited(FastLoginService.syncBootstrapRoutePrefs());
 
         // عند كل فتح جديد للعملية: إن وُجد قفل سريع (PIN/بصمة) يُطلب قبل اللوحة.
+        final retainedForOtherAccount =
+            await FastLoginService.hasRetainedForeignLock() &&
+                !await FastLoginService.sessionMatchesDeviceLock();
         if (AuthChallengeService.allowQuickUnlockOnThisSurface() &&
             await FastLoginService.hasAnyLockEnabled() &&
-            !FastLoginService.hasUnlockedThisRuntimeSession) {
+            !FastLoginService.hasUnlockedThisRuntimeSession &&
+            !retainedForOtherAccount) {
           if (!_isCurrentResolve(generation)) return;
+          final alreadyLock =
+              ModalRoute.of(context)?.settings.name == '/fastLogin';
           setState(() {
-            _target = const FastLoginScreen();
             _loading = false;
+            _target = alreadyLock
+                ? const FastLoginScreen()
+                : const SizedBox.shrink();
+          });
+          if (alreadyLock || _fastLoginNavScheduled) return;
+          _fastLoginNavScheduled = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final name = ModalRoute.of(context)?.settings.name;
+            if (name == '/fastLogin') return;
+            Navigator.of(context).pushReplacementNamed('/fastLogin');
           });
           return;
         }

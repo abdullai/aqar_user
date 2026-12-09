@@ -575,7 +575,6 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
           content: Text(isAr ? 'تم حذف الجهاز' : 'Device removed'),
         ),
       );
-      unawaited(PostAuthNavigation.openDashboard(context));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -683,7 +682,6 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
       }
       await _load();
       if (!mounted) return;
-      unawaited(PostAuthNavigation.openDashboard(context));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -46,7 +46,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unlock with device PIN, fingerprint, or Face ID if you enabled it in Settings.';
 
   @override
-  String get forgotUsernameOrPassword => 'Forgot username or password?';
+  String get forgotUsernameOrPassword => 'Forgot sign-in details';
 
   @override
   String get theme => 'Appearance';
@@ -800,26 +800,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportTicketResolvedCta => 'Resolved';
 
   @override
-  String get supportTicketUnresolvedCta => 'Not resolved';
+  String get supportTicketUnresolvedCta => 'Solution not done';
 
   @override
   String get supportTicketEscalateHint =>
-      'Escalation appears 24 hours after submission if the ticket is still unresolved.';
+      'Escalation appears after 72 hours if administration has not received the ticket.';
 
   @override
   String get supportTicketEscalateReady =>
-      'The 24-hour window has passed and the ticket is still unresolved. You can escalate to administration.';
+      '72 hours have passed and the ticket was not received. You can escalate it to administration.';
 
   @override
   String get supportTicketUnresolvedLocked =>
-      '“Resolved” and “Not resolved” appear only after administration replies.';
+      '“Solution not done” appears after an admin reply or closure, then hides for 72 hours after each send.';
 
   @override
-  String get supportTicketUnresolvedOk => 'Ticket remains open.';
+  String get supportTicketUnresolvedOk =>
+      'The ticket was reopened for administration.';
 
   @override
   String get supportTicketSlaHours =>
-      'Escalation window: 24 hours from submission.';
+      'Escalation window: 72 hours from submission if it was not received.';
 
   @override
   String get supportTicketRateTitle => 'Rate the resolution';
@@ -861,10 +862,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get opsDeskSlaOverdue =>
-      'Past the 24-hour window — awaiting reply or escalation';
+      'Past the 72-hour window — awaiting receipt or escalation';
 
   @override
-  String get opsDeskSlaWaiting => 'Within the 24-hour window';
+  String get opsDeskSlaWaiting => 'Within the 72-hour window';
 
   @override
   String get opsDeskTicketNoStaffReply => 'No admin reply yet';
@@ -880,18 +881,42 @@ class AppLocalizationsEn extends AppLocalizations {
       'You have no published listings or market requests yet.';
 
   @override
-  String get cartMarketOffersSectionTitle => 'Deals you submitted';
+  String get cartMarketOffersSectionTitle => 'Property requests';
 
   @override
   String get cartMarketOffersEmptyHint =>
-      'When someone requests to complete a deal on your listing or request, it appears under Incoming offers.';
+      'Other people’s offers on your listing or request appear under My listings & requests.';
 
   @override
-  String get cartTabIncoming => 'Incoming offers';
+  String get cartTabIncoming => 'My listings & requests';
 
   @override
-  String get cartIncomingEmpty =>
-      'No complete-deal offers on your listings or requests yet.';
+  String get cartIncomingEmpty => 'No offers on your listings or requests yet.';
+
+  @override
+  String get cartPaneMineHint =>
+      'Tap an offer, then complete the deal. The owner sees it after they or the marketer allow it.';
+
+  @override
+  String get cartPaneOffersHint =>
+      'Withdrawing returns it to Home at once. After acceptance, only admin can withdraw.';
+
+  @override
+  String get cartWatchOnlyMarketer =>
+      'Watch only until completion. Actions stay with the publishing marketer.';
+
+  @override
+  String get ownerRequestDealView => 'Ask to follow this listing’s deals';
+
+  @override
+  String get cartWithdrawBlockedAfterAccept =>
+      'After the owner accepts, only admin can withdraw this offer.';
+
+  @override
+  String get cartPreviouslyOffered => 'You previously offered';
+
+  @override
+  String get cartMyListingOffersSection => 'Property listings';
 
   @override
   String get cartIncomingSectionRequests => 'On my requests';
@@ -959,7 +984,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cartOutgoingEmptyHint =>
-      'When you submit a complete-deal from Home it appears here.';
+      'When you request a deal from Home, your offer appears here. Withdrawing it returns the request or listing to Home immediately.';
 
   @override
   String cartApplicantCount(int used, int max) {
@@ -1037,7 +1062,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get cartTabActive => 'Open deals';
+  String get cartTabActive => 'My offers';
 
   @override
   String get cartTabCompleted => 'Completed';
@@ -1062,7 +1087,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String cartIncomingTapHint(int count) {
-    return '$count offer(s) — tap a row for details';
+    return '$count offer(s) — tap to choose and complete';
   }
 
   @override
@@ -1742,8 +1767,128 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your listings, marketing requests, offers, and contracts—in one place, aligned with your marketing role.';
 
   @override
+  String get onboardingMyAdsBodyMarketer =>
+      'This is your page as a marketer: the market, offers, permits, and publishing. We will walk its tabs before leaving.';
+
+  @override
+  String get onboardingMyAdsBodyOffice =>
+      'This is the office, institution, or company page: the market, offers, permits, and publishing for the organization.';
+
+  @override
   String get onboardingMyAdsBodyOwner =>
-      'Manage your listings and requests as a property owner from this tab.';
+      'This is your page as an owner: marketing requests, offers, permits, and your listings. We will walk its tabs before leaving.';
+
+  @override
+  String get onboardingOwnerTabWaitingTitle => 'Awaiting marketer offers';
+
+  @override
+  String get onboardingOwnerTabWaitingBody =>
+      'Your requests stay here until the first marketer offer arrives.';
+
+  @override
+  String get onboardingOwnerTabOffersTitle => 'Submitted offers';
+
+  @override
+  String get onboardingOwnerTabOffersBody =>
+      'Offers that arrived are here. Open a request to review them and choose a marketer.';
+
+  @override
+  String get onboardingOwnerTabPermitTitle => 'Awaiting permit';
+
+  @override
+  String get onboardingOwnerTabPermitBody =>
+      'After you choose a marketer, the case stays here until the permit is issued.';
+
+  @override
+  String get onboardingOwnerTabInactiveTitle => 'No action (72h)';
+
+  @override
+  String get onboardingOwnerTabInactiveBody =>
+      'Anything that stalled for 72 hours without action appears here.';
+
+  @override
+  String get onboardingOwnerTabCancelledTitle => 'Cancelled / terminated';
+
+  @override
+  String get onboardingOwnerTabCancelledBody =>
+      'Cancelled or terminated requests and listings stay here for review.';
+
+  @override
+  String get onboardingOwnerTabReservedTitle => 'Reserved properties';
+
+  @override
+  String get onboardingOwnerTabReservedBody =>
+      'Your listings reserved inside a deal appear in this tab.';
+
+  @override
+  String get onboardingOwnerTabCompletedTitle => 'Completed deals';
+
+  @override
+  String get onboardingOwnerTabCompletedBody =>
+      'Deals completed from your listings or requests are kept here.';
+
+  @override
+  String get onboardingOwnerTabListingsTitle => 'My listings';
+
+  @override
+  String get onboardingOwnerTabListingsBody =>
+      'Listings you published as an owner are here. Open a card for details.';
+
+  @override
+  String get onboardingMarketerTabMarketTitle => 'Property market';
+
+  @override
+  String get onboardingMarketerTabMarketBody =>
+      'Owner requests available to you as a marketer or organization. Open one to send an offer.';
+
+  @override
+  String get onboardingMarketerTabOffersTitle => 'My offers';
+
+  @override
+  String get onboardingMarketerTabOffersBody =>
+      'Offers you sent from My page stay here until the owner replies.';
+
+  @override
+  String get onboardingMarketerTabPermitTitle => 'Issue permit';
+
+  @override
+  String get onboardingMarketerTabPermitBody =>
+      'After the owner accepts, the case moves to issuing the permit.';
+
+  @override
+  String get onboardingMarketerTabPermit72Title => 'Permit 72h';
+
+  @override
+  String get onboardingMarketerTabPermit72Body =>
+      'The 72-hour permit window. Finish the action before it ends.';
+
+  @override
+  String get onboardingMarketerTabInactiveTitle => 'Inactive 72h';
+
+  @override
+  String get onboardingMarketerTabInactiveBody =>
+      'Anything that stalled for 72 hours without action appears here.';
+
+  @override
+  String get onboardingMarketerTabPublishedTitle => 'Published / reserved';
+
+  @override
+  String get onboardingMarketerTabPublishedBody =>
+      'Listings you published or that were reserved in a deal appear here.';
+
+  @override
+  String get onboardingMarketerTabTerminatedTitle => 'Terminated';
+
+  @override
+  String get onboardingMarketerTabTerminatedBody =>
+      'Terminated or cancelled cases stay here if you need them again.';
+
+  @override
+  String get onboardingSavedSearchTitle => 'Saved search';
+
+  @override
+  String get onboardingSavedSearchBody =>
+      'From this icon you type what you want and pin it. A matching listing or request sends an alert and a sound, and the number on the icon clears when you open the window.';
 
   @override
   String get onboardingFavoritesTitle => 'Favorites';
@@ -1764,14 +1909,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingQuickBrowseBody =>
-      'Browse short real-estate videos. Swipe between clips and open anything that catches your eye to learn more.';
+      'Opens short clips for a quick browse. Swipe between them and tap one to open its card.';
 
   @override
   String get onboardingCartTitle => 'My deals';
 
   @override
   String get onboardingCartBody =>
-      'Keep track of properties you added to My deals and revisit their details before moving forward.';
+      'My offers lists what you sent from Home. My listings & requests lists offers on your own listing or request. Choose an offer, then complete the deal.';
 
   @override
   String get onboardingChatTitle => 'Chats';
