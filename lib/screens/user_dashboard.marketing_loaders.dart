@@ -250,6 +250,8 @@ bool _marketerOfferExcludedFromOffersList(
     return true;
   }
 
+  if (stage == 'published' || stage == 'reserved') return true;
+
   if (lostAt.isNotEmpty || status == 'lost') return true;
 
   if (req != null) {
@@ -921,7 +923,10 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     final prevSelected =
         (row['prev_selected_marketer_id'] ?? '').toString().trim();
     final allowRetry = _allowPreviousMarketersRetry(row);
-    if (id.isNotEmpty && prevSelected == id && !allowRetry) return false;
+    if (id.isNotEmpty && prevSelected == id && !allowRetry) {
+      row['_regulatory_time_locked'] = true;
+      return true;
+    }
     final exclusive = _exclusiveReopenMarketerId(row);
     if (exclusive.isNotEmpty && exclusive != id) return false;
     return true;

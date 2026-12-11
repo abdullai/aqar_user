@@ -161,14 +161,17 @@ abstract final class AppBranding {
     return isAr ? companyNameAr : companyNameEn;
   }
 
-  /// عنوان الترحيب في شاشة الدخول حسب الحجم/المنصة.
+  /// ترحيب أول دخول فقط: حقل الاسم وكلمة المرور ظاهران.
+  /// التطبيق الأصلي يستخدم اسم المتجر، وويب ويندوز العريض اسم المؤسسة.
   static String welcomeHeadline(BuildContext context, {required bool isAr}) {
     if (prefersAppVisuals(context)) {
       return isAr
-          ? 'مرحبا بكم في تطبيق موثوق لاين العقاري'
-          : 'Welcome to Mawthuq Line Real Estate App';
+          ? 'أهلاً بك في $appStoreNameAr'
+          : 'Welcome to the $appStoreNameEn';
     }
-    return isAr ? companyNameAr : companyNameEn;
+    return isAr
+        ? 'أهلاً بك في $companyNameAr'
+        : 'Welcome to $companyNameEn';
   }
 
   /// بديل الإعلان/الطلب عند غياب صورة المستخدم.

@@ -112,8 +112,8 @@ abstract final class AppKeyboardInset {
     return base.copyWith(bottom: base.bottom + scrollContentBottomOf(context));
   }
 
-  /// صفر: تمرير Flutter الافتراضي كان يرفع الحقل لأعلى الشاشة.
-  /// الإظهار فوق الكيبورد تتولاه [AppSoftKeyboardEnsureVisible] بقفزة واحدة.
+  /// صفر دائماً: هامش Flutter الافتراضي يرفع النافذة كلها مع الحقل.
+  /// إظهار الحقل فوق اللوحة يتولاه التمرير الداخلي فقط.
   static EdgeInsets inputScrollPadding(BuildContext context) => EdgeInsets.zero;
 
   static double aqarKeyboardScrollBottom(BuildContext context) {

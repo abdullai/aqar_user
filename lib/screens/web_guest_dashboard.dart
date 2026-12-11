@@ -7,6 +7,7 @@ import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/app_branding.dart';
+import '../core/platform/viewport_scroll_policy.dart';
 import '../core/navigation/web_bootstrap_diag.dart';
 import '../core/navigation/web_interaction_recovery.dart';
 import '../core/utils/app_money.dart';
@@ -343,7 +344,11 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
         body: _tabIndex == 0 ? _buildHomeBody(cs) : _buildSupportBody(cs),
         bottomNavigationBar: LayoutBuilder(
           builder: (context, constraints) {
-            final iconOnly = constraints.maxWidth < 720;
+            final phoneLike = ViewportScrollPolicy.isMobileWebUserAgent() ||
+                (!kIsWeb &&
+                    (defaultTargetPlatform == TargetPlatform.android ||
+                        defaultTargetPlatform == TargetPlatform.iOS));
+            final iconOnly = phoneLike || constraints.maxWidth < 720;
             return NavigationBar(
               selectedIndex: selectedNav,
               height: iconOnly ? 64 : 80,

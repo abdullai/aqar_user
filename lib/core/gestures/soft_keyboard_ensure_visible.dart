@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_keyboard_inset.dart';
@@ -227,7 +228,9 @@ abstract final class AppSoftKeyboardEnsureVisible {
     final kb = AppKeyboardInset.rawInsetOf(ctx);
     final windowH = _windowHeight(ctx);
     if (kb < 8) return windowH;
-    return windowH - kb;
+    // شريط المتصفح فوق اللوحة (إخفاء/بطاقات) لا يدخل في ارتفاع اللوحة المبلّغ.
+    const accessory = kIsWeb ? 56.0 : 8.0;
+    return windowH - kb - accessory;
   }
 
   /// أقرب تمرير عمودي يستطيع تنفيذ الإزاحة، مع تخطي تمرير النص الداخلي.

@@ -41,9 +41,8 @@ class _AppKeyboardStableScopeState extends State<AppKeyboardStableScope>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      setState(() {});
-    }
+    // العودة من الخلفية لا تعيد بناء الشاشة: قياس النافذة يتذبذب لحظة
+    // ويحرّك نموذج الدخول وأيقونات الشريط.
   }
 
   @override
@@ -65,6 +64,10 @@ class _AppKeyboardStableScopeState extends State<AppKeyboardStableScope>
       final windowH = view.physicalSize.height / view.devicePixelRatio;
       if (kIsWeb) {
         final w = mq.size.width;
+        // إخفاء التبويب يبلّغ عرضاً أو ارتفاعاً صفرياً. نتجاهله حتى لا يقفز التخطيط.
+        if (w < 160 || height < 160 || windowH < 160) {
+          return widget.child;
+        }
         if (_lockedW == 0 || (w - _lockedW).abs() > 48) {
           _lockedW = w;
           _lockedH = windowH > height ? windowH : height;

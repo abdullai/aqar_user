@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/network/supabase_interceptor.dart';
@@ -335,7 +336,8 @@ class MarketingFlowService {
         '_marketer_phone': (prof?['phone'] ?? '').toString().trim(),
         '_marketer_avatar_url': (prof?['avatar_url'] ?? '').toString().trim(),
         '_marketer_license_no': (prof?['license_no'] ?? '').toString().trim(),
-        '_marketer_city': (prof?['city'] ?? '').toString().trim(),
+        '_marketer_city': (prof?['city'] ?? prof?['city_ar'] ?? '').toString().trim(),
+        '_marketer_district': (prof?['district'] ?? '').toString().trim(),
         '_marketer_lat': prof?['lat'] ?? prof?['latitude'],
         '_marketer_lng': prof?['lng'] ?? prof?['longitude'],
       };
@@ -1333,6 +1335,7 @@ class MarketingFlowService {
     required String notes,
   }) async {
     final uid = _uidOrThrow();
+    await _snapshotGrantedLocation(uid);
 
     await sb.from('listing_offers').insert({
       'request_id': requestId,
@@ -1352,6 +1355,31 @@ class MarketingFlowService {
         })
         .eq('id', inviteId)
         .eq('marketer_id', uid);
+  }
+
+  Future<void> ownerNudgeOfferMarketer(String offerId) async {
+    final id = offerId.trim();
+    if (id.isEmpty) return;
+    await sb.rpc('owner_nudge_offer_marketer', params: {'p_offer_id': id});
+  }
+
+  /// يحفظ إحداثيات الجهاز الحالي على الملف إن كان الإذن ممنوحاً مسبقاً.
+  Future<void> _snapshotGrantedLocation(String uid) async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always &&
+          perm != LocationPermission.whileInUse) {
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+        timeLimit: const Duration(seconds: 6),
+      );
+      await sb.from('users_profiles').update({
+        'lat': pos.latitude,
+        'lng': pos.longitude,
+      }).eq('user_id', uid);
+    } catch (_) {}
   }
 
   // ----------------------------
@@ -1407,6 +1435,7 @@ class MarketingFlowService {
     String? photographyDetails,
   }) async {
     await ensureMarketerProfileRow();
+    await _snapshotGrantedLocation(_uidOrThrow());
     String parseRes(dynamic res) {
       if (res is String) return res;
       if (res is Map && res['id'] != null) return res['id'].toString();

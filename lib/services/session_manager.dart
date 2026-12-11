@@ -55,7 +55,6 @@ abstract final class SessionManager {
   static Future<void> clearLocalAuthSessionForPublicReads(
     SupabaseClient client,
   ) async {
-    if (client.auth.currentSession == null) return;
     _publicSessionResetDepth++;
     try {
       await AuthLocalSignOut.signOutLocal(client);

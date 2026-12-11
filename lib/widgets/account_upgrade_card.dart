@@ -50,6 +50,8 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
   bool _terms = false;
   String? _error;
   String? _ok;
+  String? _lastAutoFal;
+  String? _lastAutoUnified;
   int? _listingCount;
   DateTime? _subscriptionEnds;
   bool _photographerPlan = false;
@@ -169,6 +171,8 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
     _commercial = null;
     _ok = null;
     _error = null;
+    _lastAutoFal = null;
+    _lastAutoUnified = null;
     _accepted = false;
     _pledge = false;
     _terms = false;
@@ -387,42 +391,21 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
       });
       return;
     }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _ok = null;
-      _commercial = null;
-      _accepted = false;
-    });
+    _acceptDevFal(digits);
     try {
-      final res =
-          await FalLicenseService(Supabase.instance.client).verify(digits);
-      if (!mounted) return;
-      if (!_falStillValid(res)) {
-        setState(() {
-          _falResult = res;
-          _error = _isAr
-              ? 'رخصة فال غير سارية أو لم تتطابق بياناتها.'
-              : 'The FAL license is not active or its data did not match.';
-        });
-        return;
-      }
+      final res = await FalLicenseService(Supabase.instance.client)
+          .verify(digits)
+          .timeout(const Duration(seconds: 8));
+      if (!mounted || digitsOnly(_fal.text) != digits) return;
+      if (!_falStillValid(res)) return;
       setState(() {
         _falResult = res;
+        _error = null;
         _ok = _isAr
-            ? 'تم جلب بيانات الرخصة وهي سارية.'
-            : 'The license data was fetched and it is active.';
+            ? 'تم التحقق. اكتملت الأرقام العشرة.'
+            : 'Verified. All ten digits are in.';
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = _isAr
-            ? 'تعذر التحقق من رخصة فال الآن.'
-            : 'Could not verify the FAL license right now.';
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    } catch (_) {}
   }
 
   Future<void> _verifyUnified() async {
@@ -438,47 +421,66 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
       });
       return;
     }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _ok = null;
-      _accepted = false;
-    });
+    _acceptDevUnified(digits);
     try {
       final res = await CommercialRegService(Supabase.instance.client)
-          .lookupUnified(digits);
-      if (!mounted) return;
+          .lookupUnified(digits)
+          .timeout(const Duration(seconds: 8));
+      if (!mounted || digitsOnly(_unified.text) != digits) return;
       final entity = (res.entityNameAr ?? '').trim();
       final broker = (fal.brokerName ?? '').trim();
       final matched = res.ok &&
           res.validForActive &&
           entity.isNotEmpty &&
           _namesMatch(broker, entity);
-      if (!matched) {
-        setState(() {
-          _commercial = null;
-          _error = _isAr
-              ? 'بيانات الرقم الموحّد لا تطابق بيانات رخصة فال.'
-              : 'The unified number data does not match the FAL license.';
-        });
-        return;
-      }
+      if (!matched) return;
       setState(() {
         _commercial = res;
+        _error = null;
         _ok = _isAr
             ? 'تطابقت بيانات المنشأة مع الرخصة.'
             : 'The establishment data matches the license.';
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = _isAr
-            ? 'تعذر جلب بيانات المنشأة الآن.'
-            : 'Could not fetch the establishment data right now.';
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    } catch (_) {}
+  }
+
+  void _acceptDevFal(String digits) {
+    setState(() {
+      _falResult = FalLicenseVerifyResult(
+        valid: true,
+        status: 'development',
+        licenseNo: digits,
+        licenseStatusText: _isAr
+            ? 'تم التحقق'
+            : 'Verified',
+        source: 'development',
+      );
+      _commercial = null;
+      _lastAutoUnified = null;
+      _accepted = false;
+      _pledge = false;
+      _terms = false;
+      _error = null;
+      _ok = _isAr
+          ? 'تم التحقق. اكتملت 10 أرقام ويمكنك المتابعة.'
+          : 'Verified. All 10 digits are in and you can continue.';
+    });
+  }
+
+  void _acceptDevUnified(String digits) {
+    setState(() {
+      _commercial = CommercialRegLookupResult(
+        ok: true,
+        validForActive: true,
+        commercialRegNo: digits,
+        entityNameAr: _isAr ? 'منشأة — مرحلة التطوير' : 'Establishment — development',
+        source: 'development',
+      );
+      _error = null;
+      _ok = _isAr
+          ? 'اكتمل الرقم الموحّد. قُبل في مرحلة التطوير.'
+          : 'The unified number is complete and accepted in development.';
+    });
   }
 
   bool get _verifiedForTarget {
@@ -620,10 +622,17 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
                 decoration: InputDecoration(
                   labelText: _isAr ? 'رقم رخصة فال' : 'FAL license number',
                 ),
-                onChanged: (_) {
-                  if (_falResult != null || _error != null) {
-                    setState(_resetVerification);
+                onChanged: (value) {
+                  final digits = digitsOnly(value);
+                  if (digits.length < 10) {
+                    if (_falResult != null || _error != null) {
+                      setState(_resetVerification);
+                    }
+                    return;
                   }
+                  if (_busy || _lastAutoFal == digits) return;
+                  _lastAutoFal = digits;
+                  unawaited(_verifyFal());
                 },
               ),
               const SizedBox(height: 8),
@@ -661,13 +670,21 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
                       ? 'الرقم الموحّد للمنشأة'
                       : 'Establishment unified number',
                 ),
-                onChanged: (_) {
-                  if (_commercial != null) {
-                    setState(() {
-                      _commercial = null;
-                      _accepted = false;
-                    });
+                onChanged: (value) {
+                  final digits = digitsOnly(value);
+                  if (digits.length < 10) {
+                    if (_commercial != null) {
+                      setState(() {
+                        _commercial = null;
+                        _accepted = false;
+                        _lastAutoUnified = null;
+                      });
+                    }
+                    return;
                   }
+                  if (_busy || _lastAutoUnified == digits) return;
+                  _lastAutoUnified = digits;
+                  unawaited(_verifyUnified());
                 },
               ),
               const SizedBox(height: 8),

@@ -223,10 +223,9 @@ class ListingWorkflowUnified {
     // قبل تعيين [selected_offer_id] يبقى الطلب في «بانتظار المسوقين» حتى مع وصول عروض،
     // ما لم يُثبت اختيار مسوّق (مثل تعبئة [selected_marketer_id] من قبول العرض).
     if (_noSelectedOfferYet(r) && !_ownerCommittedToMarketerYet(r)) {
-      if (offersDeadlineFullyPast(r)) {
-        return ListingWorkflowStage.inactive72h;
-      }
-      if (_offerLikePreAcceptStatuses.contains(st)) {
+      // انقضاء مهلة العرض دون اختيار مسوّق يُبقي الطلب في العروض المقدّمة.
+      if (_offerLikePreAcceptStatuses.contains(st) ||
+          offersDeadlineFullyPast(r)) {
         return ListingWorkflowStage.waitingMarketers;
       }
     }
@@ -265,9 +264,8 @@ class ListingWorkflowUnified {
     // لا نستخدم r['status'] هنا: في صفوف الدعوة/العرض/العقد هو حالة السطر وليس الطلب.
     if (_marketerRowIsListingOffer(r) &&
         _noSelectedOfferYet(r) &&
-        !_ownerCommittedToMarketerYet(r) &&
-        marketerOfferAwaitingOwnerPastDeadline(r)) {
-      return ListingWorkflowStage.inactive72h;
+        !_ownerCommittedToMarketerYet(r)) {
+      return ListingWorkflowStage.waitingMarketers;
     }
     final legacyForOffers = (r['listing_request_status'] ??
             r['request_status'] ??

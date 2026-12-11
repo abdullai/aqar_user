@@ -86,6 +86,34 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
     expect(observer.programmaticPopWasActive, isTrue);
   });
+
+  test('close ignores a stale home tab while the opened tab stays pinned', () {
+    final writes = <int>[];
+    DashboardReturnMemory.writeTab = writes.add;
+    DashboardReturnMemory.readTab = () => 2;
+    final openedFromSubmissions = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/dashboard/property-map'),
+      builder: (_) => const SizedBox.shrink(),
+    );
+    final staleHome = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/listing/details'),
+      builder: (_) => const SizedBox.shrink(),
+    );
+    DashboardReturnMemory.pin(2);
+    DashboardReturnMemory.attach(openedFromSubmissions);
+    DashboardReturnMemory.readTab = () => 0;
+    DashboardReturnMemory.attach(staleHome);
+
+    DashboardReturnMemory.restoreRoute(staleHome);
+    expect(writes, isEmpty);
+
+    DashboardReturnMemory.restoreRoute(openedFromSubmissions);
+    expect(writes, [2]);
+
+    DashboardReturnMemory.clearPin();
+    DashboardReturnMemory.writeTab = null;
+    DashboardReturnMemory.readTab = null;
+  });
 }
 
 class _ProgrammaticPopObserver extends NavigatorObserver {

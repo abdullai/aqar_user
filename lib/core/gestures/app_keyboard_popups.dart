@@ -39,32 +39,28 @@ class AppKeyboardDialogPad extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final top = mq.padding.top > 8 ? mq.padding.top : 8.0;
-    final maxW = math.min(720.0, math.max(280.0, mq.size.width - 16));
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxH = constraints.maxHeight.isFinite
-            ? constraints.maxHeight
-            : mq.size.height;
-        final slack = AppKeyboardInset.scrollContentBottomOf(context);
-        return MediaQuery(
-          data: mq.copyWith(viewInsets: EdgeInsets.zero),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-              padding: EdgeInsets.fromLTRB(8, top, 8, 12 + slack),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: math.min(maxW, mq.size.width - 16),
-                  maxWidth: maxW,
-                  maxHeight: math.max(160.0, maxH - top - 16),
-                ),
-                child: AppKeyboardLaneScope(child: child),
-              ),
+    final bottom = mq.padding.bottom > 8 ? mq.padding.bottom : 8.0;
+    final narrow = mq.size.width < 600;
+    final maxW = narrow
+        ? mq.size.width - 12
+        : math.min(720.0, math.max(320.0, mq.size.width - 48));
+    final maxH = math.max(220.0, mq.size.height - top - bottom);
+    return MediaQuery(
+      data: mq.copyWith(viewInsets: EdgeInsets.zero),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(narrow ? 6 : 16, top, narrow ? 6 : 16, bottom),
+        child: Align(
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: math.min(280, maxW),
+              maxWidth: maxW,
+              maxHeight: maxH,
             ),
+            child: AppKeyboardLaneScope(child: child),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

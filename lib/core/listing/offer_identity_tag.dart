@@ -10,11 +10,15 @@ abstract final class OfferIdentityTag {
     required PublicNameSource source,
     required String displayName,
     required String notes,
+    String? liabilityAck,
   }) {
     final name = displayName.replaceAll('|', ' ').replaceAll(_close, '').trim();
     final tag = '$_open${source.name}|$name$_close';
+    final ack = (liabilityAck ?? '').replaceAll(_close, '').trim();
+    final ackLine = ack.isEmpty ? '' : '\n⟦AQAR_ACK:$ack⟧';
     final n = notes.trim();
-    return n.isEmpty ? tag : '$tag\n$n';
+    if (n.isEmpty) return '$tag$ackLine';
+    return '$tag$ackLine\n$n';
   }
 
   static OfferIdentityParsed parse(String raw) {
@@ -30,7 +34,7 @@ abstract final class OfferIdentityTag {
     final pipe = inner.indexOf('|');
     final srcRaw = (pipe >= 0 ? inner.substring(0, pipe) : inner).trim();
     final name = (pipe >= 0 ? inner.substring(pipe + 1) : '').trim();
-    final rest = s.substring(end + _close.length).trim();
+    final rest = _stripMachine(s.substring(end + _close.length));
     return OfferIdentityParsed(
       source: srcRaw == PublicNameSource.display.name
           ? PublicNameSource.display
@@ -38,6 +42,15 @@ abstract final class OfferIdentityTag {
       displayName: name,
       notes: rest,
     );
+  }
+
+  static String _stripMachine(String raw) {
+    final kept = raw
+        .split('\n')
+        .where((line) => !line.trim().startsWith('⟦AQAR_'))
+        .join('\n')
+        .trim();
+    return kept;
   }
 }
 

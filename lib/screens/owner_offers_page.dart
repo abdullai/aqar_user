@@ -2,10 +2,15 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:intl/intl.dart' show NumberFormat;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/branding/branding_logo_image.dart';
 import '../core/input/input_normalizers.dart';
@@ -13,11 +18,12 @@ import '../core/marketing/listing_request_marketing_price.dart';
 import '../core/listing/offer_identity_tag.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/utils/app_money.dart';
+import '../core/utils/compound_display_name.dart';
 import '../core/utils/geo_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/chat_display_initials.dart';
-import '../core/marketing/marketing_offer_fee.dart';
 import '../core/workflow/listing_workflow_copy.dart';
+import '../core/workflow/listing_workflow_stage.dart';
 import '../core/workflow/listing_workflow_ui_context.dart';
 import '../core/haptics/app_haptics.dart';
 import '../core/notifications/in_app_notification_sound.dart';
@@ -30,6 +36,7 @@ import '../widgets/app_logo_loading.dart';
 import '../widgets/app_refresh_blocking_overlay.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/listing/request_summary_table.dart';
+import '../widgets/listing_pricing_breakdown.dart';
 import '../widgets/listing_media_preview.dart';
 import '../widgets/listing_workflow_progress_strip.dart';
 import '../widgets/user_presence_strip.dart';
@@ -200,11 +207,45 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return st == 'owner_accepted' || st == 'selected';
   }
 
+  bool get _officiallyPublished {
+    final st = (_request?['workflow_stage'] ?? _request?['status'] ?? '')
+        .toString()
+        .toLowerCase();
+    return st == 'published' || st == 'reserved' || st == 'live';
+  }
+
+  /// مرحلة التصريح مع مسوّق مختار، والمهلة لم تنقضِ بعد.
+  bool get _permitChoiceStillOpen {
+    if (_officiallyPublished || _selectedOfferId.isEmpty) return false;
+    final stage = _ctx?.stage;
+    const advanced = {
+      ListingWorkflowStage.marketerSelected,
+      ListingWorkflowStage.contractPending,
+      ListingWorkflowStage.contractSent,
+      ListingWorkflowStage.contractReturned,
+      ListingWorkflowStage.contractSigned,
+      ListingWorkflowStage.permitPending,
+      ListingWorkflowStage.permitIssued,
+    };
+    if (stage == null || !advanced.contains(stage)) return false;
+    return !_deadlinePassed;
+  }
+
   bool _canTapAccept(Map<String, dynamic> o) {
-    if (_acceptInFlight) return false;
-    final id = (o['id'] ?? '').toString();
+    if (_acceptInFlight || _officiallyPublished) return false;
+    if (_isAcceptedWinner(o)) return false;
     if (!_canOwnerDecide(o)) return false;
-    if (_anotherOfferWasSelected(id)) return _mayActAfterDeadline;
+    if (_permitChoiceStillOpen && _anotherOfferWasSelected((o['id'] ?? '').toString())) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _canDeclineOffer(Map<String, dynamic> o) {
+    if (_acceptInFlight || _officiallyPublished) return false;
+    if (_isAcceptedWinner(o)) return false;
+    if (!_canOwnerDecide(o)) return false;
+    if (_permitChoiceStillOpen) return false;
     return true;
   }
 
@@ -227,14 +268,86 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     if (signed != null) {
       return signed.toLocal().add(const Duration(hours: 72));
     }
+    if (_selectedOfferId.isNotEmpty) {
+      final selectedAt = DateTime.tryParse(
+        '${r['marketer_selected_at'] ?? r['updated_at'] ?? ''}',
+      );
+      if (selectedAt != null) {
+        return selectedAt.toLocal().add(const Duration(hours: 72));
+      }
+    }
     return null;
   }
 
-  bool get _requestPublished {
-    final st = (_request?['workflow_stage'] ?? _request?['status'] ?? '')
-        .toString()
-        .toLowerCase();
-    return st == 'published';
+  bool _canNudgeMarketer(Map<String, dynamic> o) {
+    if (!_canOwnerDecide(o)) return false;
+    if (_deadlinePassed) return true;
+    final created = DateTime.tryParse('${o['created_at']}')?.toLocal();
+    if (created == null) return false;
+    return DateTime.now().difference(created) >= const Duration(hours: 24);
+  }
+
+  Future<void> _returnLateRequestToMarket() async {
+    final requestId = widget.requestId.trim();
+    if (requestId.isEmpty) return;
+    final ok = await _confirmLegalAcknowledgement(
+      titleAr: 'إعادة إلى السوق العقاري',
+      titleEn: 'Return to the market',
+      bodyAr:
+          'إذا استخرج المسوق ترخيص إعلان من الجهة المختصة فالتواصل معه لإلغائه واجب عليك. التأخير لا يلغي الترخيص تلقائياً، ويُحفظ إقرارك لدى الإدارة.',
+      bodyEn:
+          'If the marketer already obtained an advertising permit, you must contact them to cancel it. Being late does not revoke that permit. Your acknowledgment is kept for administration.',
+      confirmAr: 'إعادة للسوق',
+      confirmEn: 'Return to market',
+    );
+    if (!ok || !mounted) return;
+    final res = await MarketingWorkflowAutomationService(
+      Supabase.instance.client,
+    ).returnRequestToMarket(
+      requestId: requestId,
+      allowSameMarketer: true,
+      legalAcknowledged: true,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res['ok'] == true
+              ? (_isAr
+                  ? 'أُعيد الطلب إلى السوق، والإقرار محفوظ.'
+                  : 'The request returned to the market and the acknowledgment was saved.')
+              : ListingWorkflowCopy.rpcFailedFriendly(_isAr, res['error']),
+        ),
+      ),
+    );
+    if (res['ok'] == true) await _reload();
+  }
+
+  Future<void> _nudgeMarketer(Map<String, dynamic> o) async {
+    final id = (o['id'] ?? '').toString().trim();
+    if (id.isEmpty) return;
+    try {
+      await _svc.ownerNudgeOfferMarketer(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr ? 'تم إرسال التنبيه إلى المسوق.' : 'The reminder was sent.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'يظهر التنبيه بعد 24 ساعة أو بعد انقضاء المهلة.'
+                : 'The reminder appears after 24 hours or when the window ends.',
+          ),
+        ),
+      );
+    }
   }
 
   bool get _deadlinePassed {
@@ -244,36 +357,48 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   }
 
   bool get _mayActAfterDeadline =>
-      _selectedOfferId.isNotEmpty && _deadlinePassed && !_requestPublished;
+      _selectedOfferId.isNotEmpty &&
+      !_officiallyPublished &&
+      (_deadlinePassed || _ctx?.stage == ListingWorkflowStage.inactive72h);
 
   String _distanceLine(Map<String, dynamic> o) {
+    final bits = <String>[];
+    final km = _distanceKm(o);
+    if (km != null) {
+      bits.add(
+        km < 1
+            ? (_isAr ? 'أقل من 1 كم' : 'Under 1 km')
+            : (_isAr
+                ? '${km.toStringAsFixed(1)} كم'
+                : '${km.toStringAsFixed(1)} km'),
+      );
+    }
+    for (final key in const [
+      '_marketer_region',
+      '_marketer_city',
+      '_marketer_district',
+    ]) {
+      final v = (o[key] ?? '').toString().trim();
+      if (v.isNotEmpty && !bits.contains(v)) bits.add(v);
+    }
+    return bits.join(' • ');
+  }
+
+  double? _distanceKm(Map<String, dynamic> o) {
     final oLat = _asCoord(_request?['lat']);
     final oLng = _asCoord(_request?['lng']);
     final mLat = _asCoord(o['_marketer_lat']);
     final mLng = _asCoord(o['_marketer_lng']);
-    if (oLat != null && oLng != null && mLat != null && mLng != null) {
-      final km = GeoHelper.distanceKm(
-        lat1: oLat,
-        lon1: oLng,
-        lat2: mLat,
-        lon2: mLng,
-      );
-      if (km.isFinite) {
-        final shown = km < 1
-            ? (_isAr ? 'أقل من 1 كم' : 'Under 1 km')
-            : (_isAr
-                ? '${km.toStringAsFixed(1)} كم'
-                : '${km.toStringAsFixed(1)} km');
-        return _isAr
-            ? 'المسافة عن موقعك: $shown'
-            : 'Distance from you: $shown';
-      }
+    if (oLat == null || oLng == null || mLat == null || mLng == null) {
+      return null;
     }
-    final city = (o['_marketer_city'] ?? '').toString().trim();
-    if (city.isNotEmpty) {
-      return _isAr ? 'موقع الجهة: $city' : 'Party location: $city';
-    }
-    return _isAr ? 'المسافة غير متوفرة بعد' : 'Distance not available yet';
+    final km = GeoHelper.distanceKm(
+      lat1: oLat,
+      lon1: oLng,
+      lat2: mLat,
+      lon2: mLng,
+    );
+    return km.isFinite ? km : null;
   }
 
   Future<bool> _confirmLegalAcknowledgement({
@@ -304,8 +429,8 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                 ),
                 title: Text(
                   _isAr
-                      ? 'أقر بصحة حالة الطلب والترخيص وأتحمل المسؤولية النظامية عن هذه الخطوة.'
-                      : 'I confirm the request and permit status and accept legal responsibility for this step.',
+                      ? 'أقر بالتواصل مع المسوق لإلغاء ترخيص الإعلان إن كان قد استخرجه من الجهة المختصة، ويُحفظ هذا الإقرار لدى الإدارة.'
+                      : 'I acknowledge I will contact the marketer to cancel an advertising permit if one was issued, and this acknowledgment is kept for administration.',
                   style: const TextStyle(fontSize: 12, height: 1.3),
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
@@ -336,9 +461,9 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       titleAr: 'إتاحة فرصة',
       titleEn: 'Grant another chance',
       bodyAr:
-          'يُعاد الطلب إلى السوق العقاري لهذا المسوّق فقط، وتُمسح خطوات التتبع السابقة مع وسم «معادة».',
+          'تُعاد له فرصة ثانية ويظهر الطلب في عروضه. إن كان قد استخرج ترخيص إعلان من الجهة المختصة فتواصل معه لإلغائه قبل المتابعة، ويُحفظ إقرارك لدى الإدارة.',
       bodyEn:
-          'The request returns to the market for this marketer only. Prior tracking steps are cleared and marked Returned.',
+          'He gets a second chance and the request returns to his offers. If he already obtained an advertising permit, contact him to cancel it first. Your acknowledgment is kept for administration.',
       confirmAr: 'إتاحة الفرصة',
       confirmEn: 'Grant chance',
     );
@@ -380,9 +505,9 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       titleAr: 'استبعاد المسوّق',
       titleEn: 'Exclude marketer',
       bodyAr:
-          'يختفي الطلب من تبويبات هذا المسوّق ما لم يكن منشوراً. يمكنك اختيار مسوّق معلّق آخر أو إعادة الطلب للسوق.',
+          'يظهر له أن الطلب تجاوز الوقت النظامي ولا يستطيع فتحه أو تقديم عرض، ما لم تمنحه فرصة لاحقاً. إن كان قد استخرج ترخيص إعلان فتواصل معه لإلغائه.',
       bodyEn:
-          'This request leaves that marketer’s tabs unless it is already published. You can pick another pending marketer or return it to the market.',
+          'He will see that the request passed the regulatory time and cannot open it or submit an offer unless you later grant a chance. If an advertising permit was issued, contact him to cancel it.',
       confirmAr: 'استبعاد',
       confirmEn: 'Exclude',
     );
@@ -712,7 +837,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     if (v == null) return null;
     final dt = DateTime.tryParse(v.toString());
     if (dt == null) return null;
-    return DateHelper.fmtClock(dt.toLocal());
+    return DateHelper.fmtClock(dt.toLocal(), withSeconds: true);
   }
 
   static const Color _brandTeal = Color(0xFF0F766E);
@@ -818,50 +943,395 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   }
 
   String _amountLine(Map<String, dynamic> o) {
-    final base = _propertyBasePriceSar;
-    final price = o['offer_amount'] ?? o['price'];
-    if (base > 0) {
-      final expected = MarketingOfferFee.totalDue(base);
-      final pct = MarketingOfferFee.commissionPercentLabel(isAr: _isAr);
-      final sub = _isAr
-          ? '($pct من مجموع قيمة العقار + ضريبة 5٪ على العقار)'
-          : '($pct of property value including 5% VAT on property)';
-      return _isAr
-          ? 'قيمة التسويق: ${AppMoney.sarPhrase(_fmtMoney(expected), isAr: true)} • $sub'
-          : 'Marketing fee: ${AppMoney.sarPhrase(_fmtMoney(expected), isAr: false)} • $sub';
+    final invoice = _listingInvoice();
+    if (invoice == null) return '';
+    return AppMoney.sarPhrase(
+      _fmtMoney(invoice.finalTotal),
+      isAr: _isAr,
+    );
+  }
+
+  Object? _listingField(String key) {
+    for (final src in [_linkedProperty, _request]) {
+      if (src == null) continue;
+      final direct = src[key];
+      if (direct != null && direct.toString().trim().isNotEmpty) return direct;
+      for (final bagKey in const ['payload_json', 'payload', 'details']) {
+        final bag = src[bagKey];
+        if (bag is Map && bag[key] != null && bag[key].toString().trim().isNotEmpty) {
+          return bag[key];
+        }
+      }
     }
-    final ct = (o['commission_type'] ?? '').toString().trim();
-    final cv = o['commission_value'];
-    if (ct.isNotEmpty && cv != null) {
-      return ListingWorkflowCopy.t(
-        _isAr,
-        'العمولة: $cv ($ct)',
-        'Commission: $cv ($ct)',
+    return null;
+  }
+
+  bool? _asBool(Object? v) {
+    if (v is bool) return v;
+    if (v is num) return v != 0;
+    if (v is String) {
+      final s = v.trim().toLowerCase();
+      if (s == 'true' || s == '1' || s == 'yes') return true;
+      if (s == 'false' || s == '0' || s == 'no') return false;
+    }
+    return null;
+  }
+
+  double? _asDouble(Object? v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v.trim());
+    return null;
+  }
+
+  ListingInvoiceModel? _listingInvoice({double? marketerOfferSar}) {
+    final base = _propertyBasePriceSar;
+    if (base <= 0) return null;
+    final kindRaw =
+        (_listingField('marketing_commission_kind') ?? 'none').toString().trim();
+    final kind =
+        const {'none', 'percent', 'fixed'}.contains(kindRaw) ? kindRaw : 'none';
+    return ListingInvoiceModel(
+      enteredPrice: base,
+      priceIncludesVat: _asBool(_listingField('price_includes_vat')) ?? false,
+      vatRate: _asDouble(_listingField('vat_rate')) ?? 0.05,
+      commissionKind: kind,
+      commissionRate:
+          _asDouble(_listingField('marketing_commission_rate')) ?? 0.025,
+      commissionAmount:
+          _asDouble(_listingField('marketing_commission_amount')) ?? 0,
+      marketerOfferSar: kind == 'none' ? marketerOfferSar : null,
+    );
+  }
+
+  int _attachmentCount() {
+    for (final key in const ['property_images', 'images', 'attachments']) {
+      final raw = _listingField(key);
+      if (raw is List) {
+        final n = raw
+            .where((e) => e != null && e.toString().trim().isNotEmpty)
+            .length;
+        if (n > 0) return n;
+      }
+    }
+    return 0;
+  }
+
+  String _place(List<String> keys) {
+    for (final key in keys) {
+      final v = (_listingField(key) ?? '').toString().trim();
+      if (v.isNotEmpty && v != '-' && v.toLowerCase() != 'null') return v;
+    }
+    return '';
+  }
+
+  String _titleWithoutPlace(String raw) {
+    var title = raw.trim();
+    final cut = title.indexOf(' في ');
+    if (cut > 0) title = title.substring(0, cut).trim();
+    return title;
+  }
+
+  bool _isOrganization(Map<String, dynamic> o) {
+    final at =
+        (o['_marketer_account_type'] ?? '').toString().trim().toLowerCase();
+    if (const {'office', 'company', 'establishment', 'org', 'organization'}
+        .contains(at)) {
+      return true;
+    }
+    final label = (o['_marketer_entity_label'] ?? '').toString();
+    return label.contains('مكتب') ||
+        label.contains('مؤسسة') ||
+        label.contains('شركة');
+  }
+
+  String _applicantShownName(String raw, Map<String, dynamic> o) {
+    final full = CompoundDisplayName.normalize(raw);
+    if (full.isEmpty || _isOrganization(o)) return full;
+    final units = CompoundDisplayName.units(full);
+    if (units.length <= 3) return full;
+    final narrow = MediaQuery.sizeOf(context).width < 420;
+    if (!narrow) return full;
+    return units.take(3).join(' ');
+  }
+
+  Widget _scaledName(String text) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerEnd,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        textAlign: TextAlign.end,
+        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+      ),
+    );
+  }
+
+  String _phoneDigits(String raw) {
+    var s = normalizeAsciiDigits(raw).replaceAll(RegExp(r'[^\d]'), '');
+    if (s.startsWith('00')) s = s.substring(2);
+    return s;
+  }
+
+  String _whatsappNumber(String digits) {
+    if (digits.startsWith('966')) return digits;
+    if (digits.startsWith('0') && digits.length >= 10) {
+      return '966${digits.substring(1)}';
+    }
+    return digits;
+  }
+
+  Widget _alignedIcon({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+    );
+  }
+
+  Widget _phoneValue(String raw) {
+    final digits = _phoneDigits(raw);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _alignedIcon(
+          icon: Icons.copy_rounded,
+          tooltip: _isAr ? 'نسخ الرقم' : 'Copy number',
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: digits));
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(_isAr ? 'تم نسخ الرقم' : 'Number copied'),
+              ),
+            );
+          },
+        ),
+        _alignedIcon(
+          icon: Icons.chat_rounded,
+          tooltip: _isAr ? 'مراسلة واتساب' : 'WhatsApp',
+          onPressed: () async {
+            final uri = Uri.parse('https://wa.me/${_whatsappNumber(digits)}');
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          },
+        ),
+        Flexible(
+          child: Text(
+            digits,
+            maxLines: 1,
+            softWrap: false,
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _moneyActions(double amount) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _alignedIcon(
+          icon: Icons.receipt_long_outlined,
+          tooltip: _isAr ? 'فاتورة مفصلة' : 'Detailed invoice',
+          onPressed: _openInvoice,
+        ),
+        _alignedIcon(
+          icon: Icons.subject_rounded,
+          tooltip: _isAr ? 'تفاصيل الإجمالي' : 'Total details',
+          onPressed: _openTotalNotes,
+        ),
+        Flexible(
+          child: RequestSummaryMoneyValue(amount: amount, isAr: _isAr),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openInvoice() async {
+    final invoice = _listingInvoice();
+    if (invoice == null || !mounted) return;
+    await showAppDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'فاتورة الإعلان' : 'Listing invoice'),
+        content: SingleChildScrollView(
+          child: ListingPricingBreakdown(
+            invoice: invoice,
+            isAr: _isAr,
+            showTitle: false,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Share.share(_invoiceShareText(invoice)),
+            child: Text(_isAr ? 'مشاركة' : 'Share'),
+          ),
+          TextButton(
+            onPressed: () => _printLines(
+              _isAr ? 'فاتورة الإعلان' : 'Listing invoice',
+              _invoiceNoteLines(invoice),
+            ),
+            child: Text(_isAr ? 'طباعة' : 'Print'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isAr ? 'إغلاق' : 'Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openTotalNotes() async {
+    final invoice = _listingInvoice();
+    if (invoice == null || !mounted) return;
+    final lines = _invoiceNoteLines(invoice);
+    await showAppDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'تفاصيل الإجمالي' : 'Total details'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final line in lines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(line, style: const TextStyle(height: 1.35)),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Share.share(lines.join('\n')),
+            child: Text(_isAr ? 'مشاركة' : 'Share'),
+          ),
+          TextButton(
+            onPressed: () => _printLines(
+              _isAr ? 'تفاصيل الإجمالي' : 'Total details',
+              lines,
+            ),
+            child: Text(_isAr ? 'طباعة' : 'Print'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isAr ? 'إغلاق' : 'Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _moneyWords(double amount) =>
+      AppMoney.formatWithCurrencyCode(amount, isAr: _isAr, maxFractionDigits: 0);
+
+  List<String> _invoiceNoteLines(ListingInvoiceModel invoice) {
+    final lines = <String>[
+      _isAr
+          ? 'قيمة العقار: ${_moneyWords(invoice.enteredPrice)}'
+          : 'Property value: ${_moneyWords(invoice.enteredPrice)}',
+    ];
+    if (invoice.vatApplies) {
+      lines.add(
+        _isAr
+            ? 'الضريبة المضافة ضمن السعر: ${_moneyWords(invoice.vatAmount)}'
+            : 'VAT included in the price: ${_moneyWords(invoice.vatAmount)}',
       );
     }
-    return ListingWorkflowCopy.t(
-      _isAr,
-      'قيمة العرض: ${AppMoney.sarPhrase('$price', isAr: true)}',
-      'Offer: ${AppMoney.sarPhrase('$price', isAr: false)}',
+    if (invoice.commissionKind == 'percent' && invoice.commissionTotal > 0) {
+      final pct = invoice.commissionRate * 100;
+      final pctLabel = pct == pct.roundToDouble()
+          ? '${pct.toInt()}%'
+          : '${pct.toStringAsFixed(1)}%';
+      lines.add(
+        _isAr
+            ? 'عمولة التسويق $pctLabel: ${_moneyWords(invoice.commissionTotal)}'
+            : 'Marketing commission $pctLabel: ${_moneyWords(invoice.commissionTotal)}',
+      );
+    } else if (invoice.commissionKind == 'fixed' &&
+        invoice.commissionTotal > 0) {
+      lines.add(
+        _isAr
+            ? 'عمولة مبلغ مقطوع: ${_moneyWords(invoice.commissionTotal)}'
+            : 'Fixed commission: ${_moneyWords(invoice.commissionTotal)}',
+      );
+    }
+    lines.add(
+      _isAr
+          ? 'الإجمالي: ${_moneyWords(invoice.finalTotal)}'
+          : 'Total: ${_moneyWords(invoice.finalTotal)}',
     );
+    return lines;
+  }
+
+  Future<void> _printLines(String title, List<String> lines) async {
+    final regular = pw.Font.ttf(
+      await rootBundle.load('fonts/Cairo-Regular.ttf'),
+    );
+    final doc = pw.Document();
+    doc.addPage(
+      pw.Page(
+        theme: pw.ThemeData.withFont(base: regular),
+        textDirection: _isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(title, style: pw.TextStyle(font: regular, fontSize: 18)),
+            pw.SizedBox(height: 14),
+            for (final line in lines)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 8),
+                child: pw.Text(
+                  line,
+                  style: pw.TextStyle(font: regular, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+  }
+
+  String _invoiceShareText(ListingInvoiceModel invoice) {
+    final title = _titleWithoutPlace(
+      (_linkedProperty?['title'] ?? _request?['title'] ?? '').toString(),
+    );
+    return [
+      if (title.isNotEmpty) title,
+      ..._invoiceNoteLines(invoice),
+    ].join('\n');
   }
 
   Widget _buildPropertyHero(ColorScheme cs) {
     final req = _request;
     if (req == null) return const SizedBox.shrink();
 
-    final title =
-        (_linkedProperty?['title'] ?? req['title'] ?? '').toString().trim();
-    final city =
-        (req['city'] ?? _linkedProperty?['city'] ?? '').toString().trim();
-    final loc = (req['location'] ??
-            req['address_line'] ??
-            _linkedProperty?['location'] ??
-            _linkedProperty?['address_line'] ??
-            '')
-        .toString()
-        .trim();
+    final title = _titleWithoutPlace(
+      (_linkedProperty?['title'] ?? req['title'] ?? '').toString(),
+    );
+    final region = _place(const ['region', 'region_ar', 'rega_region']);
+    final governorate =
+        _place(const ['governorate', 'province', 'governorate_ar']);
+    final city = _place(const ['city', 'city_ar']);
+    final district = _place(const ['district', 'district_ar', 'neighborhood']);
     final price = _propertyBasePriceSar;
+    final area = _asDouble(_listingField('area')) ??
+        _asDouble(_listingField('area_sqm')) ??
+        _asDouble(_listingField('rega_area_sqm'));
+    final attachments = _attachmentCount();
     final deedNo = _pickDeedNumber();
     final deedDate = _pickDeedDate();
     final roundLabel = ListingWorkflowCopy.marketingRoundLabel(
@@ -877,22 +1347,39 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           label: _isAr ? 'العنوان' : 'Title',
           value: title,
           emphasize: true,
+          maxLines: 2,
+        ),
+      if (region.isNotEmpty)
+        RequestSummaryRow(label: _isAr ? 'المنطقة' : 'Region', value: region),
+      if (governorate.isNotEmpty)
+        RequestSummaryRow(
+          label: _isAr ? 'المحافظة' : 'Governorate',
+          value: governorate,
         ),
       if (city.isNotEmpty)
+        RequestSummaryRow(label: _isAr ? 'المدينة' : 'City', value: city),
+      if (district.isNotEmpty)
         RequestSummaryRow(
-          label: _isAr ? 'المدينة' : 'City',
-          value: city,
-        ),
-      if (loc.isNotEmpty)
-        RequestSummaryRow(
-          label: _isAr ? 'الموقع' : 'Location',
-          value: loc,
+          label: _isAr ? 'الحي' : 'District',
+          value: district,
         ),
       if (price > 0)
         RequestSummaryRow(
           label: _isAr ? 'قيمة العقار' : 'Property value',
-          value: AppMoney.sarPhrase(_fmtMoney(price), isAr: _isAr),
+          valueWidget: _moneyActions(price),
           emphasize: true,
+        ),
+      if (area != null && area > 0)
+        RequestSummaryRow(
+          label: _isAr ? 'المساحة' : 'Area',
+          value: _isAr
+              ? '${_fmtMoney(area)} م²'
+              : '${_fmtMoney(area)} m²',
+        ),
+      if (attachments > 0)
+        RequestSummaryRow(
+          label: _isAr ? 'المرفقات' : 'Attachments',
+          value: _isAr ? '$attachments مرفق' : '$attachments',
         ),
       if (deedNo.isNotEmpty)
         RequestSummaryRow(
@@ -909,7 +1396,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
         value: roundLabel,
       ),
       RequestSummaryRow(
-        label: _isAr ? 'عروض الشركاء' : 'Partner offers',
+        label: _isAr ? 'عدد العروض' : 'Offers',
         value: _isAr ? '${_offers.length} عرض' : '${_offers.length} offer(s)',
       ),
     ];
@@ -1185,15 +1672,17 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     final identity = OfferIdentityTag.parse(notesRaw);
     final notes = identity.notes.trim();
     final taggedName = identity.displayName.trim();
-    final name = taggedName.isNotEmpty
-        ? taggedName
-        : (o['_marketer_display_name'] ?? '').toString().trim();
+    final profileName = (o['_marketer_display_name'] ?? '').toString().trim();
+    final usedAlias = identity.source == PublicNameSource.display &&
+        taggedName.isNotEmpty;
+    final name = usedAlias
+        ? (profileName.isNotEmpty ? profileName : taggedName)
+        : (taggedName.isNotEmpty ? taggedName : profileName);
     final busy = _busyOfferId == id;
     final statusRaw = (o['status'] ?? '').toString();
     final winner = _isAcceptedWinner(o);
     final canAccept = _canTapAccept(o);
-    final canDecline =
-        _canOwnerDecide(o) && !_anotherOfferWasSelected(id) && !_acceptInFlight;
+    final canDecline = _canDeclineOffer(o);
     final longStatus = ListingWorkflowCopy.offerStatusLong(_isAr, statusRaw);
     final mid = (o['marketer_id'] ?? '').toString().trim();
     final rating = mid.isEmpty ? null : _ratingByMarketerId[mid];
@@ -1245,14 +1734,8 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${_isAr ? 'عرض $order' : 'Offer $order'} · ${name.isNotEmpty ? name : ListingWorkflowCopy.t(_isAr, 'مسوّق عقاري', 'Marketer')}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                    ),
+                  _scaledName(
+                    '${_isAr ? 'عرض $order' : 'Offer $order'} · ${name.isNotEmpty ? _applicantShownName(name, o) : ListingWorkflowCopy.t(_isAr, 'مسوّق عقاري', 'Marketer')}',
                   ),
                   if ((o['_marketer_entity_label'] ?? '')
                       .toString()
@@ -1331,25 +1814,33 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
+                onPressed: () => unawaited(_returnLateRequestToMarket()),
+                icon: const Icon(Icons.storefront_outlined),
+                label: Text(_isAr ? 'إعادة للسوق' : 'Return to market'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
                 onPressed: () => unawaited(_excludeSelectedMarketer(o)),
                 icon: const Icon(Icons.person_off_outlined),
-                label: Text(_isAr ? 'استبعاد' : 'Exclude'),
+                label: Text(_isAr ? 'إخفاء عن هذا المسوق' : 'Hide from this marketer'),
               ),
               const SizedBox(height: 12),
             ],
           ],
           RequestSummaryTable(
-            title: _isAr ? 'بيانات الشريك والعرض' : 'Partner & offer details',
+            title: _isAr ? 'بيانات المتقدم والعرض' : 'Applicant and offer',
             rows: [
               RequestSummaryRow(
-                label: _isAr ? 'اسم الشريك' : 'Partner name',
-                value: name.isNotEmpty
-                    ? name
-                    : ListingWorkflowCopy.t(
-                        _isAr,
-                        'شريك مسوّق',
-                        'Partner marketer',
-                      ),
+                label: _isAr ? 'المتقدم' : 'Applicant',
+                valueWidget: _scaledName(
+                  name.isNotEmpty
+                      ? _applicantShownName(name, o)
+                      : ListingWorkflowCopy.t(
+                          _isAr,
+                          'مسوّق عقاري',
+                          'Marketer',
+                        ),
+                ),
                 emphasize: true,
               ),
               RequestSummaryRow(
@@ -1361,18 +1852,16 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                     ? (o['_marketer_entity_label'] ?? '').toString().trim()
                     : _accountTypeHuman(o),
               ),
-              RequestSummaryRow(
-                label: _isAr ? 'المسافة عن المالك' : 'Distance from owner',
-                value: _distanceLine(o),
-              ),
-              RequestSummaryRow(
-                label: _isAr ? 'الاسم المعتمد' : 'Approved display name',
-                value: identity.source == PublicNameSource.display
-                    ? (_isAr ? 'اسم مستعار' : 'Alias')
-                    : (_isAr
-                        ? 'الاسم المعتمد (رباعي / مكتب / مؤسسة / شركة)'
-                        : 'Official (quad / office / institution / company)'),
-              ),
+              if (_distanceLine(o).isNotEmpty)
+                RequestSummaryRow(
+                  label: _isAr ? 'المسافة عن المالك' : 'Distance from owner',
+                  value: _distanceLine(o),
+                ),
+              if (usedAlias)
+                RequestSummaryRow(
+                  label: _isAr ? 'الاسم المستعار' : 'Alias',
+                  value: taggedName,
+                ),
               if (mid.isNotEmpty)
                 RequestSummaryRow(
                   label: _isAr ? 'آخر ظهور' : 'Last seen',
@@ -1380,34 +1869,47 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                     userId: mid,
                     isAr: _isAr,
                     compact: true,
+                    plain: true,
                     surface: PresenceDisplaySurface.listingCards,
                   ),
                 ),
               if (phone.isNotEmpty)
                 RequestSummaryRow(
                   label: _isAr ? 'الجوال' : 'Phone',
-                  value: _fmtNumericUi(phone),
+                  valueWidget: _phoneValue(phone),
                 ),
               if (license.isNotEmpty)
                 RequestSummaryRow(
-                  label: _isAr ? 'ترخيص الشريك' : 'Partner license',
+                  label: _isAr ? 'ترخيص المتقدم' : 'Applicant license',
                   value: normalizeAsciiDigits(license),
                 ),
               RequestSummaryRow(
                 label: _isAr ? 'حالة العرض' : 'Offer status',
                 value: longStatus,
               ),
-              RequestSummaryRow(
-                label: _isAr ? 'قيمة العرض' : 'Offer amount',
-                value: _amountLine(o),
-                emphasize: true,
-              ),
-              if (photography != null)
+              if (_listingInvoice(
+                    marketerOfferSar:
+                        _asDouble(o['offer_amount']) ?? _asDouble(o['price']),
+                  ) !=
+                  null)
+                RequestSummaryRow(
+                  label: _isAr ? 'الإجمالي' : 'Total',
+                  valueWidget: _moneyActions(
+                    _listingInvoice(
+                      marketerOfferSar: _asDouble(o['offer_amount']) ??
+                          _asDouble(o['price']),
+                    )!
+                        .finalTotal,
+                  ),
+                  emphasize: true,
+                ),
+              if (photography != null &&
+                  (((photography['amount_sar'] as num?) ?? 0) > 0))
                 RequestSummaryRow(
                   label: _isAr ? 'أتعاب التصوير' : 'Photography fee',
-                  value: AppMoney.sarPhrase(
-                    ((photography['amount_sar'] as num?) ?? 0)
-                        .toStringAsFixed(0),
+                  valueWidget: RequestSummaryMoneyValue(
+                    amount: ((photography['amount_sar'] as num?) ?? 0)
+                        .toDouble(),
                     isAr: _isAr,
                   ),
                   emphasize: true,
@@ -1422,7 +1924,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               ),
               if (rating != null && rating.count > 0)
                 RequestSummaryRow(
-                  label: _isAr ? 'تقييم الشريك' : 'Partner rating',
+                  label: _isAr ? 'تقييم المتقدم' : 'Applicant rating',
                   value: _isAr
                       ? '${_fmtNumericUi(rating.avg.toStringAsFixed(1))} • ${_fmtNumericUi('${rating.count}')} تقييم'
                       : '${rating.avg.toStringAsFixed(1)} • ${rating.count} ratings',
@@ -1431,21 +1933,30 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           ),
           if (notes.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              _isAr ? 'رسالة العرض' : 'Offer message',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 12,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              notes,
-              style: TextStyle(
-                color: cs.onSurfaceVariant,
-                height: 1.35,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  _isAr ? 'تفاصيل العرض' : 'Offer details',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    notes,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: cs.onSurface,
+                      height: 1.45,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
           if ((photography?['details'] ?? '').toString().trim().isNotEmpty) ...[
@@ -1501,8 +2012,8 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           ],
           if (!canAccept &&
               _canOwnerDecide(o) &&
-              _anotherOfferWasSelected(id) &&
-              !_mayActAfterDeadline) ...[
+              _permitChoiceStillOpen &&
+              _anotherOfferWasSelected(id)) ...[
             const SizedBox(height: 10),
             Text(
               ListingWorkflowCopy.t(
@@ -1562,6 +2073,19 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                           ),
                   ),
                 if (canAccept && canDecline) const SizedBox(height: 10),
+                if (_canNudgeMarketer(o)) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: (_loading || _refreshing || busy)
+                        ? null
+                        : () => _nudgeMarketer(o),
+                    icon: const Icon(Icons.notifications_active_outlined),
+                    label: Text(
+                      _isAr ? 'تنبيه للمسوق' : 'Remind the marketer',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
                 if (canDecline) ...[
                   OutlinedButton.icon(
                     onPressed:

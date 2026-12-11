@@ -24,6 +24,7 @@ class UserPresenceStrip extends StatefulWidget {
     this.surface = PresenceDisplaySurface.listingCards,
     this.showInfoButton = true,
     this.photoOverlay = false,
+    this.plain = false,
   });
 
   final String userId;
@@ -33,6 +34,9 @@ class UserPresenceStrip extends StatefulWidget {
   final PresenceDisplaySurface surface;
   final bool showInfoButton;
   final bool photoOverlay;
+
+  /// بلا إطار ولا خلفية، وعلامة التعجب قبل النص.
+  final bool plain;
 
   @override
   State<UserPresenceStrip> createState() => _UserPresenceStripState();
@@ -223,6 +227,35 @@ class _UserPresenceStripState extends State<UserPresenceStrip> {
         : (widget.isAr ? 'جاري التحديث…' : 'Updating…');
     final online = line == (widget.isAr ? 'متصل الآن' : 'Online');
     final isDark = cs.brightness == Brightness.dark;
+
+    if (widget.plain) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.showInfoButton)
+              PresenceFeatureInfoButton(
+                isAr: widget.isAr,
+                compact: widget.compact,
+              ),
+            Flexible(
+              child: Text(
+                line,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: widget.compact ? 12 : 13,
+                  fontWeight: FontWeight.w800,
+                  color: online ? const Color(0xFF15803D) : cs.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Align(
       alignment: AlignmentDirectional.centerStart,

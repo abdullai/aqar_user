@@ -17,6 +17,8 @@ abstract final class ChatOverlayNavigation {
     String? supportUserId,
     String? marketRequestId,
     String? initialDraftMessage,
+    bool seedComposerOnly = false,
+    String? peerAvatarUrl,
   }) {
     return ChatNavigation.push(
       context,
@@ -30,6 +32,8 @@ abstract final class ChatOverlayNavigation {
       supportUserId: supportUserId,
       marketRequestId: marketRequestId,
       initialDraftMessage: initialDraftMessage,
+      seedComposerOnly: seedComposerOnly,
+      peerAvatarUrl: peerAvatarUrl,
     );
   }
 }
@@ -50,6 +54,8 @@ abstract final class ChatNavigation {
     String? supportUserId,
     String? marketRequestId,
     String? initialDraftMessage,
+    bool seedComposerOnly = false,
+    String? peerAvatarUrl,
   }) {
     final page = ChatPage(
       isAr: isAr,
@@ -63,6 +69,8 @@ abstract final class ChatNavigation {
       supportUserId: supportUserId,
       marketRequestId: marketRequestId,
       initialDraftMessage: initialDraftMessage,
+      seedComposerOnly: seedComposerOnly,
+      initialPeerAvatarUrl: peerAvatarUrl,
     );
     return PageRouteBuilder<void>(
       opaque: true,
@@ -116,6 +124,8 @@ abstract final class ChatNavigation {
     String? supportUserId,
     String? marketRequestId,
     String? initialDraftMessage,
+    bool seedComposerOnly = false,
+    String? peerAvatarUrl,
   }) {
     return Navigator.of(context, rootNavigator: true).push<void>(
       materialRoute(
@@ -130,6 +140,8 @@ abstract final class ChatNavigation {
         supportUserId: supportUserId,
         marketRequestId: marketRequestId,
         initialDraftMessage: initialDraftMessage,
+        seedComposerOnly: seedComposerOnly,
+        peerAvatarUrl: peerAvatarUrl,
       ),
     );
   }

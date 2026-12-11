@@ -17,8 +17,8 @@ import '../core/marketing/listing_request_marketing_price.dart';
 import '../core/listing/offer_identity_tag.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/utils/app_money.dart';
+import '../core/utils/owner_display_lookup.dart';
 import '../core/utils/date_helper.dart';
-import '../core/marketing/marketing_offer_fee.dart';
 import '../core/subscription/marketing_subscription_resume_intent.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_ui_context.dart';
@@ -41,7 +41,7 @@ import 'aqar_text_field.dart';
 import 'saudi_riyal_symbol_icon.dart';
 import 'app_page_close_button.dart';
 
-/// نموذج موحّد: أتعاب التسويق من [MarketingOfferFee] على (قيمة العقار + ضريبة 5٪ على العقار).
+/// نافذة عرض التسويق: السعر يتبع مدخلات المعلن، والعمولة من المسوق إذا اختار «من المسوقين».
 /// يُستخدم داخل حوار منبثق أو [SubmitOfferPage].
 class MarketingOfferSubmitPanel extends StatefulWidget {
   final String requestId;
@@ -78,6 +78,7 @@ class MarketingOfferSubmitPanel extends StatefulWidget {
 
 class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   final _notes = TextEditingController();
+  final _marketerCommission = TextEditingController();
   final _photographyNotes = TextEditingController();
   final _photographyAmount = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -89,6 +90,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
 
   bool _loading = true;
   bool _submitting = false;
+  bool _liabilityAck = false;
+  String _advertiserLegalName = '';
   bool _sendingLastCall = false;
   Map<String, dynamic>? _request;
   Map<String, dynamic>? _linkedProperty;
@@ -127,12 +130,16 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   @override
   void initState() {
     super.initState();
+    _marketerCommission.addListener(() {
+      if (mounted) setState(() {});
+    });
     _load();
   }
 
   @override
   void dispose() {
     _notes.dispose();
+    _marketerCommission.dispose();
     _photographyNotes.dispose();
     _photographyAmount.dispose();
     super.dispose();
@@ -247,13 +254,31 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       await PublisherIdentityPrefs.instance.ensureLoaded();
       if (!mounted) return;
       final id = PublisherIdentityPrefs.instance;
+      final request = results[0] as Map<String, dynamic>?;
+      var advertiser = (request?['owner_full_name'] ??
+              request?['request_owner_full_name'] ??
+              '')
+          .toString()
+          .trim();
+      final oid = (request?['owner_id'] ?? '').toString().trim();
+      if (advertiser.isEmpty && oid.isNotEmpty) {
+        try {
+          advertiser = await fetchOwnerDisplayName(
+            Supabase.instance.client,
+            ownerUserId: oid,
+            isAr: widget.isAr,
+          );
+        } catch (_) {}
+      }
+      if (!mounted) return;
       setState(() {
-        _request = results[0] as Map<String, dynamic>?;
+        _request = request;
         _liveOffer = results[1] as Map<String, dynamic>?;
         _linkedProperty = results[2] as Map<String, dynamic>?;
         _offerNameSource = id.nameSource;
         _offerOfficialName = id.officialName(isAr: widget.isAr);
         _offerAliasName = id.aliasName(isAr: widget.isAr);
+        _advertiserLegalName = advertiser;
         _loading = false;
       });
     } catch (e) {
@@ -266,11 +291,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   }
 
   // ---------------------------------------------------------------------------
-  // «إشعار آخر» — Last Call (v8 — أتمتة 48 ساعة).
-  //
-  // - الزر يظهر فقط عندما يكون للمسوّق عرض نشط في الجولة الحالية.
-  // - يُعطَّل قبل مرور 48 ساعة على إنشاء العرض/آخر إشعار (cooldown).
-  // - يختفي تماماً إن اختار المالك مسوّقاً آخر، أو إن لم يَعُد العرض نشطاً.
+  // «تنبيه آخر» — يظهر بعد 24 ساعة أو بعد انقضاء مهلة العرض.
   // ---------------------------------------------------------------------------
   DateTime? _liveOfferLastEventUtc() {
     final o = _liveOffer;
@@ -283,15 +304,17 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   }
 
   bool get _lastCallReady {
+    final exp = DateTime.tryParse('${_liveOffer?['expires_at'] ?? ''}')?.toUtc();
+    if (exp != null && DateTime.now().toUtc().isAfter(exp)) return true;
     final ref = _liveOfferLastEventUtc();
     if (ref == null) return false;
-    return DateTime.now().toUtc().difference(ref) >= const Duration(hours: 48);
+    return DateTime.now().toUtc().difference(ref) >= const Duration(hours: 24);
   }
 
   Duration? get _lastCallRemaining {
     final ref = _liveOfferLastEventUtc();
     if (ref == null) return null;
-    final eligibleAt = ref.add(const Duration(hours: 48));
+    final eligibleAt = ref.add(const Duration(hours: 24));
     final remaining = eligibleAt.difference(DateTime.now().toUtc());
     return remaining.isNegative ? Duration.zero : remaining;
   }
@@ -331,8 +354,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
               : 'Owner has selected another marketer.';
         } else if (reason == 'cooldown' || reason == 'before_first_window') {
           msg = widget.isAr
-              ? 'لا يمكن إرسال إشعار آخر قبل مرور 48 ساعة على آخر تواصل.'
-              : 'You can send a last-call only 48 hours after the previous one.';
+              ? 'لا يمكن إرسال تنبيه آخر قبل مرور 24 ساعة.'
+              : 'You can send another reminder only 24 hours later.';
         } else if (reason == 'offer_not_active') {
           msg = widget.isAr
               ? 'هذا العرض لم يَعد نشطاً.'
@@ -355,8 +378,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           SnackBar(
             content: Text(
               widget.isAr
-                  ? 'تم إرسال إشعار صوتي للمالك وتجديد عرضك 48 ساعة أخرى.'
-                  : 'A sound alert was sent to the owner and your offer was renewed for 48 hours.',
+                  ? 'تم إرسال تنبيه آخر للمالك.'
+                  : 'Another reminder was sent to the owner.',
             ),
           ),
         );
@@ -450,13 +473,91 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   ///   * إن كانت العمولة `percent` أو `fixed` على الإعلان: نستخدم قيمتها فعلياً.
   ///   * إن كانت `none`: نَعود للقيمة القديمة (2.5% من المجموع شامل ضريبة)
   ///     حتى لا يتعطّل الإرسال على الإعلانات القديمة قبل أن يحدّث المالك السؤالين.
+  bool get _commissionFromMarketer =>
+      (_listingInvoice?.commissionKind ?? 'none') == 'none';
+
+  double? get _marketerCommissionSar {
+    final raw = _marketerCommission.text.trim().replaceAll(',', '');
+    final n = double.tryParse(raw);
+    if (n == null || n <= 0) return null;
+    return n;
+  }
+
   double get _autoTotalDueSar {
     final inv = _listingInvoice;
-    if (inv != null && inv.commissionTotal > 0) {
-      return inv.commissionTotal;
+    if (inv == null) return 0;
+    if (_commissionFromMarketer) return _marketerCommissionSar ?? 0;
+    return inv.commissionTotal;
+  }
+
+  String _liabilityPledge() {
+    final marketer = _offerOfficialName.trim().isEmpty
+        ? (widget.isAr ? 'المسوق' : 'the marketer')
+        : _offerOfficialName.trim();
+    final owner = _advertiserLegalName.trim().isEmpty
+        ? (widget.isAr ? 'المعلن صاحب هذا الطلب' : 'the advertiser on this request')
+        : _advertiserLegalName.trim();
+    if (widget.isAr) {
+      return 'نعم أنا $marketer. أقر وأتعهد بعدم مطالبة مالك المنصة أو من في حكمه بأي حق إذا لم يقبل عرضي المعلن $owner. '
+          'وأخلي مسؤولية المنصة عن عدم اختياري بين المسوقين، ويُحفظ هذا الإقرار لدى الإدارة.';
     }
-    final base = _effectiveBaseSar;
-    return base > 0 ? MarketingOfferFee.totalDue(base) : 0.0;
+    return 'Yes, I am $marketer. I acknowledge and pledge not to claim anything from the platform owner, or anyone in that position, if my offer is not accepted by the advertiser $owner. '
+        'I release the platform from liability for not being selected among marketers, and this acknowledgment is kept for administration.';
+  }
+
+  Widget _submitFooter() {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surface,
+      elevation: 6,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _liabilityAck,
+              onChanged: _submitting
+                  ? null
+                  : (v) => setState(() => _liabilityAck = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                _liabilityPledge(),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (_liabilityAck)
+              FilledButton(
+                onPressed: (_submitting || _effectiveBaseSar <= 0) ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _brandTeal,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: _submitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        ListingWorkflowCopy.btnSendOffer(widget.isAr),
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   String? _blockedExplanation() {
@@ -515,6 +616,21 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       return;
     }
     if (_photographyRequired && !await _ensurePhotographerPlan()) return;
+    if (!_liabilityAck) return;
+    if (_commissionFromMarketer && _marketerCommissionSar == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.isAr
+                  ? 'سجّل العمولة التي تريدها قبل الإرسال.'
+                  : 'Enter the commission you want before sending.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     setState(() => _submitting = true);
     try {
@@ -526,13 +642,15 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           : (_offerOfficialName.trim().isNotEmpty
               ? _offerOfficialName.trim()
               : _offerAliasName.trim());
-      await _svc.marketerSubmitOffer(
+      final offerId = await _svc.marketerSubmitOffer(
         requestId: widget.requestId,
         price: total,
         notes: OfferIdentityTag.wrap(
           source: offerSource,
           displayName: resolvedName,
           notes: _notes.text.trim(),
+          liabilityAck:
+              '${_offerOfficialName.trim()}|${_advertiserLegalName.trim()}|${DateTime.now().toUtc().toIso8601String()}',
         ),
         photographyAmountSar: photoAmount,
         photographyDetails: _photographyRequired ? photoDetails : null,
@@ -548,6 +666,20 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           }).eq('id', iid);
         } catch (_) {}
       }
+      try {
+        final oid = offerId.trim();
+        if (RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(oid)) {
+          await Supabase.instance.client.rpc(
+            'record_listing_offer_liability_ack',
+            params: {
+              'p_request_id': widget.requestId,
+              'p_offer_id': oid,
+              'p_marketer_legal_name': _offerOfficialName.trim(),
+              'p_advertiser_legal_name': _advertiserLegalName.trim(),
+            },
+          );
+        }
+      } catch (_) {}
       try {
         await _svc.notifyOwnerNewMarketingOffer(requestId: widget.requestId);
       } catch (_) {}
@@ -1208,12 +1340,55 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
               },
             ),
             const SizedBox(height: 18),
+            if (_listingInvoice != null) ...[
+              ListingPricingBreakdown(
+                invoice: ListingInvoiceModel(
+                  enteredPrice: _listingInvoice!.enteredPrice,
+                  priceIncludesVat: _listingInvoice!.priceIncludesVat,
+                  vatRate: _listingInvoice!.vatRate,
+                  commissionKind: _listingInvoice!.commissionKind,
+                  commissionRate: _listingInvoice!.commissionRate,
+                  commissionAmount: _listingInvoice!.commissionAmount,
+                  marketerOfferSar: _marketerCommissionSar,
+                ),
+                isAr: widget.isAr,
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (_commissionFromMarketer) ...[
+              AqarTextField(
+                controller: _marketerCommission,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: widget.isAr
+                      ? 'عمولتك لهذا الإعلان'
+                      : 'Your commission for this listing',
+                  helperText: widget.isAr
+                      ? 'تظهر ضمن تفصيل السعر بعد اختيارك، وفي الفاتورة حتى النشر.'
+                      : 'Shown in the price detail after you are chosen, and on the invoice through publish.',
+                  suffixIcon: AqarCurrencyMark(
+                    isAr: widget.isAr,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 40,
+                    maxWidth: 56,
+                    maxHeight: 40,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             AqarTextField(
               controller: _notes,
               keyboardType: TextInputType.multiline,
               textInputAction: TextInputAction.newline,
               minLines: 3,
-              maxLines: 8,
+              maxLines: 6,
+              maxLength: 400,
               decoration: InputDecoration(
                 labelText: ListingWorkflowCopy.offerNotesToOwnerLabel(
                   widget.isAr,
@@ -1264,44 +1439,30 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed:
-                  (_submitting || _effectiveBaseSar <= 0) ? null : _submit,
-              style: FilledButton.styleFrom(
-                backgroundColor: _brandTeal,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              child: _submitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      ListingWorkflowCopy.btnSendOffer(widget.isAr),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-            ),
           ],
         ],
       );
 
+      final scroll = SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+        padding: contentPadding,
+        child: innerContent,
+      );
       body = Form(
         key: _formKey,
         child: widget.useInnerScroll
-            ? SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.manual,
-                padding: contentPadding,
-                child: innerContent,
+            ? Column(
+                children: [
+                  Expanded(child: scroll),
+                  _submitFooter(),
+                ],
               )
-            : Padding(
-                padding: contentPadding,
-                child: innerContent,
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(padding: contentPadding, child: innerContent),
+                  _submitFooter(),
+                ],
               ),
       );
     }
@@ -1366,6 +1527,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   ///   • بعد 48 ساعة: مُفعَّل ويُجدّد العرض تلقائياً عبر RPC.
   Widget _buildLastCallSection(ColorScheme cs) {
     final ready = _lastCallReady;
+    if (!ready) return const SizedBox.shrink();
     final remaining = _lastCallRemaining;
     final count = (_liveOffer?['last_call_count'] as num?)?.toInt() ?? 0;
 
@@ -1373,36 +1535,36 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         ? (count > 0
             ? ListingWorkflowCopy.t(
                 widget.isAr,
-                'إشعار آخر للمالك (${count + 1})',
-                'Send last-call (${count + 1})',
+                'تنبيه آخر (${count + 1})',
+                'Another reminder (${count + 1})',
               )
             : ListingWorkflowCopy.t(
                 widget.isAr,
-                'إشعار آخر للمالك',
-                'Send last-call',
+                'تنبيه آخر',
+                'Another reminder',
               ))
         : ListingWorkflowCopy.t(
             widget.isAr,
-            'إشعار آخر للمالك — يُفعَّل بعد 48 ساعة',
-            'Last-call — unlocks after 48h',
+            'تنبيه آخر',
+            'Another reminder',
           );
 
     final hint = ready
         ? ListingWorkflowCopy.t(
             widget.isAr,
-            'تذكير صوتي مباشر للمالك مع تجديد عرضك 48 ساعة أخرى.',
-            'A sound alert to the owner and your offer is renewed for another 48h.',
+            'تذكير للمالك بأن عرضك ما زال بانتظاره.',
+            'A reminder that your offer is still waiting.',
           )
         : (remaining != null && remaining > Duration.zero
             ? ListingWorkflowCopy.t(
                 widget.isAr,
-                'يمكنك إرسال «إشعار آخر» بعد ${_formatRemaining(remaining)}.',
-                'You can send a last-call in ${_formatRemaining(remaining)}.',
+                'يمكنك إرسال «تنبيه آخر» بعد ${_formatRemaining(remaining)}.',
+                'You can send another reminder in ${_formatRemaining(remaining)}.',
               )
             : ListingWorkflowCopy.t(
                 widget.isAr,
-                'يمكنك إرسال «إشعار آخر» بعد 48 ساعة من إتمام الصفقة.',
-                'You can send a last-call 48 hours after completing your deal.',
+                'يظهر «تنبيه آخر» بعد 24 ساعة أو بعد انقضاء المهلة.',
+                'Another reminder appears after 24 hours or when the window ends.',
               ));
 
     return Column(
@@ -1604,8 +1766,9 @@ Future<void> showMarketingOfferSubmitSheet(
       final padding = MediaQuery.paddingOf(ctx);
       final availableH = (h - padding.vertical).clamp(240.0, 2000.0);
       final sidePad = w < 400 ? 10.0 : 20.0;
-      final maxW = math.min(560.0, w - sidePad * 2);
-      final maxH = math.min(availableH * 0.92, 820.0);
+      final landscape = w > h;
+      final maxW = math.min(landscape ? 920.0 : 560.0, w - sidePad * 2);
+      final maxH = math.min(availableH * (landscape ? 0.96 : 0.92), 820.0);
       return Dialog(
         insetPadding: EdgeInsets.fromLTRB(sidePad, 10, sidePad, 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

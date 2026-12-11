@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/listing/offer_identity_tag.dart';
+import '../core/utils/compound_display_name.dart';
+import '../core/utils/date_helper.dart';
 import '../core/l10n/locale_content.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/utils/users_profiles_safe_select.dart';
@@ -163,6 +165,17 @@ class _ListingMarketingTrackingBodyState
         };
       });
     } catch (_) {}
+  }
+
+  bool _isOrgAccount(String raw) {
+    final at = raw.trim().toLowerCase();
+    if (const {'office', 'company', 'establishment', 'org', 'organization'}
+        .contains(at)) {
+      return true;
+    }
+    return raw.contains('مكتب') ||
+        raw.contains('مؤسسة') ||
+        raw.contains('شركة');
   }
 
   Widget _sectionTitle(String t) {
@@ -340,20 +353,40 @@ class _ListingMarketingTrackingBodyState
     final offers = ((bundle['offers'] as List?) ?? const [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
-    final latest = offers.isNotEmpty ? offers.first : null;
+    final round = (req?['marketing_round'] as num?)?.toInt() ?? 1;
+    final currentOffers = offers.where((o) {
+      final rno = (o['round_no'] as num?)?.toInt() ?? 1;
+      return rno == round;
+    }).toList();
+    final collectingOffers =
+        ListingWorkflowUnified.requestActivelyCollectingOffers(
+      req ?? const <String, dynamic>{},
+    );
+    final priorOfferOnly =
+        currentOffers.isEmpty && offers.isNotEmpty && collectingOffers;
+    final latest = currentOffers.isNotEmpty
+        ? currentOffers.first
+        : (priorOfferOnly ? null : (offers.isNotEmpty ? offers.first : null));
     final ost = (latest?['status'] ?? '').toString().trim().toLowerCase();
     final identity = OfferIdentityTag.parse(
       (latest?['notes'] ?? '').toString(),
     );
     final offerNotes = identity.notes.trim();
-    final senderName = identity.displayName.trim();
-    final senderRole = identity.source == PublicNameSource.display
-        ? (l10n?.trackingOfferRoleDisplay ??
-            (ar ? 'الاسم المستعار للتسويق' : 'Marketing display name'))
-        : identity.source == PublicNameSource.official
-            ? (l10n?.trackingOfferRoleOfficial ??
-                (ar ? 'الاسم الرباعي المعتمد' : 'Official registered name'))
-            : '';
+    final profileName =
+        (latest?['_marketer_display_name'] ?? '').toString().trim();
+    final usedAlias = identity.source == PublicNameSource.display &&
+        identity.displayName.trim().isNotEmpty;
+    final senderName = usedAlias
+        ? (profileName.isNotEmpty ? profileName : identity.displayName.trim())
+        : (identity.displayName.trim().isNotEmpty
+            ? identity.displayName.trim()
+            : profileName);
+    final aliasName = usedAlias ? identity.displayName.trim() : '';
+    final accountType =
+        (latest?['_marketer_account_type'] ?? '').toString().trim();
+    final waitingOwner = latest != null &&
+        const {'', 'submitted', 'pending'}.contains(ost) &&
+        !priorOfferOnly;
 
     final stage = req != null
         ? ListingWorkflowUnified.fromMergedOwnerHubRow(
@@ -363,7 +396,6 @@ class _ListingMarketingTrackingBodyState
     final stageLabel = ar
         ? ListingStageUiHelper.stageLabelAr(stage)
         : ListingStageUiHelper.stageLabelEn(stage);
-    final round = (req?['marketing_round'] as num?)?.toInt() ?? 1;
     final relists = (req?['relist_count'] as num?)?.toInt() ?? 0;
 
     final submitted = latest != null;
@@ -392,10 +424,12 @@ class _ListingMarketingTrackingBodyState
       ListingWorkflowStage.reserved,
       ListingWorkflowStage.permitIssued,
     }.contains(stage);
-    final collectingOffers =
-        ListingWorkflowUnified.requestActivelyCollectingOffers(
-      req ?? const <String, dynamic>{},
-    );
+    final showOwnerReply = !waitingOwner &&
+        !priorOfferOnly &&
+        latest?['owner_responded_at'] != null &&
+        (stage == ListingWorkflowStage.permitPending ||
+            stage == ListingWorkflowStage.permitIssued);
+    final ownerReplyAt = _parseDt(latest?['owner_responded_at']);
 
     Widget step(String text, bool done) {
       return Padding(
@@ -467,51 +501,83 @@ class _ListingMarketingTrackingBodyState
         RequestSummaryTable(
           title: ar ? 'ملخص العرض' : 'Offer summary',
           rows: [
-            RequestSummaryRow(
-              label: l10n?.trackingOfferSentAt ??
-                  (ar ? 'تاريخ إرسال العرض' : 'Offer sent date'),
-              value: _formatTrackDate(_parseDt(latest?['created_at']), ar),
-            ),
-            if (senderName.isNotEmpty)
+            if (priorOfferOnly)
               RequestSummaryRow(
-                label: l10n?.trackingOfferSender ??
-                    (ar ? 'مرسل العرض' : 'Offer sender'),
-                value: senderName,
-              ),
-            if (senderRole.isNotEmpty)
-              RequestSummaryRow(
-                label: l10n?.trackingOfferSenderRole ??
-                    (ar ? 'صفة المرسل' : 'Sender role'),
-                value: senderRole,
-              ),
-            RequestSummaryRow(
-              label: ar ? 'حالة العرض' : 'Offer status',
-              value: WorkflowDisplayTexts.offerStatus(ost, ar),
-            ),
-            RequestSummaryRow(
-              label: ar
-                  ? 'تاريخ مشاهدة المالك لصفحة العروض'
-                  : 'Owner viewed offers page',
-              value: _formatTrackDate(
-                  _parseDt(req?['owner_viewed_offers_at']), ar),
-            ),
-            RequestSummaryRow(
-              label: ar
-                  ? 'تاريخ رد المالك على عرضك'
-                  : 'Owner response on your offer',
-              value:
-                  _formatTrackDate(_parseDt(latest?['owner_responded_at']), ar),
-            ),
-            if (offerNotes.isNotEmpty)
-              RequestSummaryRow(
-                label: l10n?.trackingOfferDetails ??
-                    (ar ? 'تفاصيل العرض' : 'Offer details'),
-                value: LocaleContent.forUi(offerNotes, isAr: ar),
-              ),
-            if ((latest?['owner_decline_reason'] ?? '')
-                .toString()
-                .trim()
-                .isNotEmpty)
+                label: ar ? 'عروضي' : 'My offers',
+                value: ar
+                    ? 'سبق أن قدمت عرضاً في جولة سابقة'
+                    : 'You already submitted an offer in a previous round',
+              )
+            else ...[
+              if (_parseDt(latest?['created_at']) != null)
+                RequestSummaryRow(
+                  label: l10n?.trackingOfferSentAt ??
+                      (ar ? 'تاريخ إرسال العرض' : 'Offer sent date'),
+                  value: _formatTrackDate(_parseDt(latest?['created_at']), ar),
+                ),
+              if (senderName.isNotEmpty)
+                RequestSummaryRow(
+                  label: l10n?.trackingOfferSender ??
+                      (ar ? 'مرسل العرض' : 'Offer sender'),
+                  valueWidget: _OfferPartyName(
+                    name: senderName,
+                    organization: _isOrgAccount(accountType),
+                  ),
+                ),
+              if (aliasName.isNotEmpty)
+                RequestSummaryRow(
+                  label: ar ? 'الاسم المستعار' : 'Alias',
+                  valueWidget: _OfferPartyName(
+                    name: aliasName,
+                    organization: false,
+                  ),
+                ),
+              if (latest != null)
+                RequestSummaryRow(
+                  label: ar ? 'حالة العرض' : 'Offer status',
+                  value: WorkflowDisplayTexts.offerStatus(ost, ar),
+                ),
+              if (_parseDt(req?['owner_viewed_offers_at']) != null &&
+                  !priorOfferOnly)
+                RequestSummaryRow(
+                  label: ar
+                      ? 'تاريخ مشاهدة المالك لصفحة العروض'
+                      : 'Owner viewed offers page',
+                  value: _formatTrackDate(
+                      _parseDt(req?['owner_viewed_offers_at']), ar),
+                ),
+              if (showOwnerReply && ownerReplyAt != null)
+                RequestSummaryRow(
+                  label: ar
+                      ? 'تاريخ رد المالك على عرضك'
+                      : 'Owner response on your offer',
+                  value: DateHelper.fmtCivilDateTime(
+                    ownerReplyAt.toLocal(),
+                    isAr: ar,
+                    withSeconds: true,
+                  ),
+                ),
+              if (offerNotes.isNotEmpty)
+                RequestSummaryRow(
+                  label: l10n?.trackingOfferDetails ??
+                      (ar ? 'تفاصيل العرض' : 'Offer details'),
+                  centerCross: true,
+                  valueWidget: Text(
+                    LocaleContent.forUi(offerNotes, isAr: ar),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+            ],
+            if (!priorOfferOnly &&
+                !waitingOwner &&
+                (latest?['owner_decline_reason'] ?? '')
+                    .toString()
+                    .trim()
+                    .isNotEmpty)
               RequestSummaryRow(
                 label: ar ? 'سبب رفض المالك' : 'Owner decline reason',
                 value:
@@ -521,27 +587,40 @@ class _ListingMarketingTrackingBodyState
         ),
         const SizedBox(height: 12),
         _sectionTitle(ar ? 'سير العمل' : 'Workflow'),
-        if (collectingOffers && !submitted)
+        if (priorOfferOnly)
           step(
             ar
-                ? 'الطلب في السوق — بانتظار إتمام صفقتك'
-                : 'On market — awaiting your deal',
+                ? 'الطلب عاد إلى السوق. عرضك السابق لا يُعرض في هذه الجولة.'
+                : 'The request is back on the market. Your previous offer is not shown in this round.',
             true,
-          ),
-        step(
-            ar ? 'تم إرسال عرضك إلى المالك' : 'Offer sent to owner', submitted),
-        step(
-          ar ? 'بانتظار مراجعة المالك للعرض' : 'Awaiting owner review',
-          ownerViewed || ownerResponded || accepted || contractFlow,
-        ),
-        step(
-          ar ? 'إصدار التصريح' : 'Permit issuance',
-          permitOrLater,
-        ),
-        step(
-          ar ? 'نشر الإعلان' : 'Publish listing',
-          publishedLike,
-        ),
+          )
+        else ...[
+          if (collectingOffers && !submitted)
+            step(
+              ar
+                  ? 'الطلب في السوق — بانتظار إتمام صفقتك'
+                  : 'On market — awaiting your deal',
+              true,
+            ),
+          step(
+              ar ? 'تم إرسال عرضك إلى المالك' : 'Offer sent to owner',
+              submitted),
+          if (!waitingOwner || ownerViewed)
+            step(
+              ar ? 'بانتظار مراجعة المالك للعرض' : 'Awaiting owner review',
+              ownerViewed || ownerResponded || accepted || contractFlow,
+            ),
+          if (permitOrLater || contractFlow)
+            step(
+              ar ? 'إصدار التصريح' : 'Permit issuance',
+              permitOrLater,
+            ),
+          if (publishedLike)
+            step(
+              ar ? 'نشر الإعلان' : 'Publish listing',
+              publishedLike,
+            ),
+        ],
       ],
     );
   }
@@ -588,5 +667,80 @@ class _ListingMarketingTrackingBodyState
         return _marketerBody(bundle);
       },
     );
+  }
+}
+
+/// اسم مرسل العرض: سطر واحد ما أمكن، ثم تقسيم ذكي حسب نوع الاسم وعرض الشاشة.
+class _OfferPartyName extends StatelessWidget {
+  const _OfferPartyName({
+    required this.name,
+    required this.organization,
+  });
+
+  final String name;
+  final bool organization;
+
+  @override
+  Widget build(BuildContext context) {
+    final units = CompoundDisplayName.units(name);
+    if (units.isEmpty) return const SizedBox.shrink();
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    const style = TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5, height: 1.25);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final tight = width < 220 || scale > 1.35;
+        final medium = width < 340 || scale > 1.12;
+        final lines = organization
+            ? _orgLines(units, medium: medium)
+            : _personLines(units, tight: tight, medium: medium);
+        if (lines.length == 1) {
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              lines.first,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.end,
+              style: style,
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final line in lines)
+              Text(line, textAlign: TextAlign.end, style: style),
+          ],
+        );
+      },
+    );
+  }
+
+  List<String> _personLines(
+    List<String> units, {
+    required bool tight,
+    required bool medium,
+  }) {
+    if (units.length <= 3 || !medium) return [units.join(' ')];
+    if (!tight && units.length >= 3) {
+      return ['${units.first} ${units[1]} ${units.last}'];
+    }
+    final head = units.take(3).join(' ');
+    final tail = units.length > 3 ? units.sublist(3).join(' ') : '';
+    return [head, if (tail.isNotEmpty) tail];
+  }
+
+  List<String> _orgLines(
+    List<String> units, {
+    required bool medium,
+  }) {
+    if (!medium || units.length <= 2) return [units.join(' ')];
+    return [
+      '${units[0]} ${units[1]}',
+      units.skip(2).join(' '),
+    ];
   }
 }

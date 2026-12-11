@@ -78,6 +78,22 @@ class MarketingWorkflowAutomationService {
     }
   }
 
+  /// يمدد مهلة التصريح 24 ساعة من وقت الخادم.
+  Future<Map<String, dynamic>> grantPermitGrace24h({
+    required String requestId,
+  }) async {
+    try {
+      final res = await _sb.rpc(
+        'owner_grant_permit_grace_24h',
+        params: {'p_request_id': requestId},
+      );
+      if (res is Map) return Map<String, dynamic>.from(res);
+      return {'ok': true, 'request_id': requestId};
+    } catch (e) {
+      return {'ok': false, 'error': '$e'};
+    }
+  }
+
   Future<Map<String, dynamic>> returnRequestToMarket({
     required String requestId,
     bool allowSameMarketer = false,

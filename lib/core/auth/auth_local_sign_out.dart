@@ -69,9 +69,19 @@ abstract final class AuthLocalSignOut {
     bool tryRemoteRevoke = false,
   }) async {
     final now = DateTime.now();
-    if (_signOutInFlight) return;
-    if (_lastSignOutAt != null &&
-        now.difference(_lastSignOutAt!) < const Duration(seconds: 3)) {
+    final recent = _lastSignOutAt != null &&
+        now.difference(_lastSignOutAt!) < const Duration(seconds: 3);
+    if (_signOutInFlight || recent) {
+      // الخروج الثاني خلال ثوانٍ (ضيف بعد خروج) كان يُتخطّى فيبقى JWT
+      // ويعلّق الدخول كضيف حتى إغلاق المتصفح.
+      if (client.auth.currentSession != null) {
+        try {
+          await client.auth
+              .signOut(scope: SignOutScope.local)
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {}
+      }
+      await _purgePersistedAuthToken();
       return;
     }
 

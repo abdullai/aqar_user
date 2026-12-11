@@ -6,7 +6,9 @@ import 'package:aqar_user/main.dart';
 import '../core/auth/login_method_policy.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/haptics/app_haptics.dart';
+import '../core/platform/viewport_scroll_policy.dart';
 import '../core/session/user_appearance_session.dart';
+import '../core/theme/occasion_themes.dart';
 import 'app_page_close_button.dart';
 import 'auth_support_dialog.dart';
 
@@ -31,7 +33,28 @@ class AuthTopChrome extends StatelessWidget {
   final bool busy;
   final bool appearanceOnly;
 
-  static const Color _bank = Color(0xFF0F766E);
+  Color get _bank {
+    final theme =
+        OccasionThemeCatalog.byId(OccasionThemeCatalog.selectedId.value);
+    return theme?.seed ?? const Color(0xFF0F766E);
+  }
+
+  /// يمنع اختفاء النص ثم ظهوره عندما يتذبذب عرض النافذة عند الخلفية.
+  static bool _labelsLatched = false;
+
+  static bool labelsForWidth(double width) {
+    if (ViewportScrollPolicy.isMobileWebUserAgent()) return false;
+    if (width < 160) return _labelsLatched;
+    if (width >= 780) {
+      _labelsLatched = true;
+      return true;
+    }
+    if (width < 640) {
+      _labelsLatched = false;
+      return false;
+    }
+    return _labelsLatched;
+  }
 
   bool get _isAr => langNotifier.value != 'en';
   bool get _isLight =>
@@ -48,28 +71,26 @@ class AuthTopChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([langNotifier, themeModeNotifier]),
+      listenable: Listenable.merge([
+        langNotifier,
+        themeModeNotifier,
+        OccasionThemeCatalog.selectedId,
+        OccasionThemeCatalog.publishedIds,
+      ]),
       builder: (context, _) {
         final t = AppLocalizations.of(context);
         return LayoutBuilder(
           builder: (context, _) {
             final screen = MediaQuery.sizeOf(context);
-            final wide = screen.shortestSide >= 600 && screen.width >= 840;
+            final wide = labelsForWidth(screen.width);
             final iconOnly = !wide;
             final h = wide ? 48.0 : 44.0;
             final iconSize = wide ? 20.0 : 22.0;
             final fontSize = wide ? 13.0 : 12.0;
 
             final langLabel = wide ? (_isAr ? 'اللغة' : 'Language') : '';
-            final themeLabel = iconOnly
-                ? ''
-                : switch (themeModeNotifier.value) {
-                    ThemeMode.system =>
-                      t?.themeSystem ?? (_isAr ? 'النظام' : 'System'),
-                    ThemeMode.light =>
-                      t?.themeLight ?? (_isAr ? 'نهاري' : 'Light'),
-                    ThemeMode.dark => t?.themeDark ?? (_isAr ? 'ليلي' : 'Dark'),
-                  };
+            final themeLabel =
+                iconOnly ? '' : (t?.theme ?? (_isAr ? 'المظهر' : 'Appearance'));
             final methodLabel = appearanceOnly || iconOnly
                 ? ''
                 : (_isAr ? 'طريقة الدخول' : 'Sign-in');
@@ -121,11 +142,17 @@ class AuthTopChrome extends StatelessWidget {
                         child: _segment(
                           tooltip:
                               t?.theme ?? (_isAr ? 'المظهر' : 'Appearance'),
-                          icon: switch (themeModeNotifier.value) {
-                            ThemeMode.system => Icons.brightness_auto_rounded,
-                            ThemeMode.light => Icons.light_mode_rounded,
-                            ThemeMode.dark => Icons.dark_mode_rounded,
-                          },
+                          icon: OccasionThemeCatalog.isCustom
+                              ? (OccasionThemeCatalog.byId(
+                                        OccasionThemeCatalog.selectedId.value,
+                                      )?.icon ??
+                                  Icons.palette_rounded)
+                              : switch (themeModeNotifier.value) {
+                                  ThemeMode.system =>
+                                    Icons.brightness_auto_rounded,
+                                  ThemeMode.light => Icons.light_mode_rounded,
+                                  ThemeMode.dark => Icons.dark_mode_rounded,
+                                },
                           label: themeLabel,
                           iconSize: iconSize,
                           fontSize: fontSize,
@@ -296,9 +323,11 @@ class AuthTopChrome extends StatelessWidget {
           subtitle: _isAr
               ? 'يتبع وضع الجهاز تلقائياً'
               : 'Follows the device appearance',
-          selected: themeModeNotifier.value == ThemeMode.system,
+          selected: themeModeNotifier.value == ThemeMode.system &&
+              !OccasionThemeCatalog.isCustom,
           onTap: () async {
             Navigator.pop(context);
+            await OccasionThemeCatalog.clearSelection();
             await setAppTheme(ThemeMode.system);
           },
         ),
@@ -307,9 +336,11 @@ class AuthTopChrome extends StatelessWidget {
           icon: Icons.light_mode_rounded,
           title: t?.themeLight ?? (_isAr ? 'فاتح' : 'Light'),
           subtitle: _isAr ? 'نهاري' : 'Light',
-          selected: themeModeNotifier.value == ThemeMode.light,
+          selected: themeModeNotifier.value == ThemeMode.light &&
+              !OccasionThemeCatalog.isCustom,
           onTap: () async {
             Navigator.pop(context);
+            await OccasionThemeCatalog.clearSelection();
             await setAppTheme(ThemeMode.light);
           },
         ),
@@ -318,12 +349,69 @@ class AuthTopChrome extends StatelessWidget {
           icon: Icons.dark_mode_rounded,
           title: t?.themeDark ?? (_isAr ? 'داكن' : 'Dark'),
           subtitle: _isAr ? 'ليلي' : 'Dark',
-          selected: themeModeNotifier.value == ThemeMode.dark,
+          selected: themeModeNotifier.value == ThemeMode.dark &&
+              !OccasionThemeCatalog.isCustom,
           onTap: () async {
             Navigator.pop(context);
+            await OccasionThemeCatalog.clearSelection();
             await setAppTheme(ThemeMode.dark);
           },
         ),
+        const SizedBox(height: 8),
+        _optionTile(
+          icon: Icons.palette_rounded,
+          title: _isAr ? 'مخصص' : 'Custom',
+          subtitle: OccasionThemeCatalog.published.isEmpty
+              ? (_isAr
+                  ? 'لا يوجد مظهر من الإدارة. اللون التالي لهذا الرقم فقط'
+                  : 'No administration theme. The next color is for this number only')
+              : (_isAr
+                  ? 'مظاهر نشرتها الإدارة'
+                  : 'Themes published by administration'),
+          selected: OccasionThemeCatalog.isCustom,
+          onTap: () {},
+        ),
+        if (OccasionThemeCatalog.published.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final color in OccasionThemeCatalog.personalPalette)
+                  InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await OccasionThemeCatalog.savePersonal(seed: color);
+                    },
+                    child: Ink(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color,
+                        border: Border.all(color: _outline, width: 1.4),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          for (final theme in OccasionThemeCatalog.published) ...[
+            const SizedBox(height: 8),
+            _optionTile(
+              icon: theme.icon,
+              title: theme.name(isAr: _isAr),
+              subtitle: theme.detail(isAr: _isAr),
+              selected: OccasionThemeCatalog.selectedId.value == theme.id,
+              onTap: () async {
+                Navigator.pop(context);
+                await OccasionThemeCatalog.select(theme.id);
+              },
+            ),
+          ],
       ],
     );
   }

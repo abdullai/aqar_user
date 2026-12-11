@@ -18,8 +18,39 @@ void _advanceOrUnfocus(BuildContext context) {
   }
 }
 
-/// صفر حتى لا يرفع Flutter الحقل إلى أعلى الشاشة عند التركيز.
-EdgeInsets aqarFieldScrollPadding(BuildContext context) => EdgeInsets.zero;
+/// هامش التمرير الموحّد: صفر والكيبورد مغلق، وهامش قصير فوق شريط المتصفح عند الفتح.
+EdgeInsets aqarFieldScrollPadding(BuildContext context) =>
+    AppKeyboardInset.inputScrollPadding(context);
+
+final Map<int, DateTime> _aqarFieldTapAt = <int, DateTime>{};
+
+/// نقر مزدوج = تحديد الكل. النقر الطويل يبقى قائمة الجهاز (نسخ/لصق) لا شريط اللوحة.
+void aqarFieldTap({
+  required TextEditingController? controller,
+  required bool selectAllOnDoubleTap,
+  VoidCallback? onTap,
+}) {
+  if (selectAllOnDoubleTap && controller != null) {
+    final now = DateTime.now();
+    final id = identityHashCode(controller);
+    final prev = _aqarFieldTapAt[id];
+    _aqarFieldTapAt[id] = now;
+    if (_aqarFieldTapAt.length > 64) {
+      _aqarFieldTapAt.remove(_aqarFieldTapAt.keys.first);
+    }
+    if (prev != null &&
+        now.difference(prev) < const Duration(milliseconds: 320)) {
+      aqarSelectAllText(controller);
+    }
+  }
+  onTap?.call();
+}
+
+/// قائمة فارغة تُطفئ اقتراح البطاقات وحفظ كلمة المرور في المتصفح.
+Iterable<String> aqarAutofillHints(Iterable<String>? hints) {
+  if (hints == null || hints.isEmpty) return const <String>[];
+  return hints;
+}
 
 /// تحديد كامل للنص عند النقر المزدوج — بدون اعتراض إيماءات التحديد الجزئي.
 void aqarSelectAllText(TextEditingController? controller) {
@@ -102,7 +133,11 @@ class AqarTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void handleTap() {
-      onTap?.call();
+      aqarFieldTap(
+        controller: controller,
+        selectAllOnDoubleTap: selectAllOnDoubleTap,
+        onTap: onTap,
+      );
     }
 
     final mergedDecoration = decoration != null
@@ -140,6 +175,9 @@ class AqarTextField extends StatelessWidget {
     );
 
     final effectiveStyle = AqarEditableDefaults.styleFor(context, style);
+    final hints = aqarAutofillHints(autofillHints);
+    final quietKeyboard =
+        hints.isEmpty || kIsWeb || compact || numeric || obscureText;
 
     final field = TextField(
       controller: controller,
@@ -164,9 +202,11 @@ class AqarTextField extends StatelessWidget {
       textAlignVertical:
           multiline ? TextAlignVertical.top : TextAlignVertical.center,
       textDirection: resolvedDirection,
-      autofillHints: autofillHints,
-      enableSuggestions: numeric || obscureText ? false : enableSuggestions,
-      autocorrect: numeric || obscureText ? false : autocorrect,
+      autofillHints: hints,
+      enableSuggestions: quietKeyboard ? false : enableSuggestions,
+      autocorrect: quietKeyboard ? false : autocorrect,
+      spellCheckConfiguration:
+          quietKeyboard ? const SpellCheckConfiguration.disabled() : null,
       cursorColor: cursorColor,
       cursorHeight: AqarEditableDefaults.cursorHeightFor(effectiveStyle),
       cursorRadius: const Radius.circular(1.2),
@@ -236,13 +276,14 @@ class AqarTextFormField extends FormField<String> {
     this.selectAllOnDoubleTap = true,
     this.textCapitalization = TextCapitalization.none,
     this.localeScript,
-    super.initialValue,
+    String? initialValue,
     super.validator,
     super.onSaved,
     super.enabled,
     super.autovalidateMode,
     super.restorationId,
   }) : super(
+          initialValue: initialValue,
           builder: (FormFieldState<String> field) {
             final state = field as _AqarTextFormFieldState;
             final ctx = field.context;
@@ -282,10 +323,17 @@ class AqarTextFormField extends FormField<String> {
             );
 
             void handleTap() {
-              onTap?.call();
+              aqarFieldTap(
+                controller: state._effectiveController,
+                selectAllOnDoubleTap: selectAllOnDoubleTap,
+                onTap: onTap,
+              );
             }
 
             final effectiveStyle = AqarEditableDefaults.styleFor(ctx, style);
+            final hints = aqarAutofillHints(autofillHints);
+            final quietKeyboard =
+                hints.isEmpty || kIsWeb || compact || numeric || obscureText;
 
             return TextField(
               controller: state._effectiveController,
@@ -315,10 +363,11 @@ class AqarTextFormField extends FormField<String> {
               textAlignVertical:
                   multiline ? TextAlignVertical.top : TextAlignVertical.center,
               textDirection: resolvedDirection,
-              autofillHints: autofillHints,
-              enableSuggestions:
-                  numeric || obscureText ? false : enableSuggestions,
-              autocorrect: numeric || obscureText ? false : autocorrect,
+              autofillHints: hints,
+              enableSuggestions: quietKeyboard ? false : enableSuggestions,
+              autocorrect: quietKeyboard ? false : autocorrect,
+              spellCheckConfiguration:
+                  quietKeyboard ? const SpellCheckConfiguration.disabled() : null,
               textCapitalization: textCapitalization,
               enableInteractiveSelection: !obscureText,
               mouseCursor: SystemMouseCursors.text,
@@ -397,6 +446,10 @@ class _AqarTextFormFieldState extends FormFieldState<String> {
     super.initState();
     if (widget.controller == null) {
       _controller = TextEditingController(text: widget.initialValue ?? '');
+    } else if ((value ?? '') != widget.controller!.text) {
+      // النص موجود في المتحكم قبل إنشاء الحقل (الرجوع لخطوة الصك).
+      // بدونه يبقى value فارغاً ويظهر «مطلوب» رغم أن الرقم ظاهر.
+      setValue(widget.controller!.text);
     }
     widget.controller?.addListener(_handleControllerChanged);
   }
@@ -430,6 +483,15 @@ class _AqarTextFormFieldState extends FormFieldState<String> {
     widget.controller?.removeListener(_handleControllerChanged);
     _controller?.dispose();
     super.dispose();
+  }
+
+  @override
+  bool validate() {
+    final live = _effectiveController.text;
+    if (live != (value ?? '')) {
+      super.didChange(live);
+    }
+    return super.validate();
   }
 
   @override

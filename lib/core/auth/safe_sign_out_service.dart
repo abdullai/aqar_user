@@ -25,6 +25,7 @@ import '../navigation/root_overlay_guard.dart';
 import '../navigation/web_in_app_nav.dart';
 import '../../services/user_session_coordination_service.dart';
 import '../../services/fast_login_service.dart';
+import '../profile/profile_avatar_hub.dart';
 
 /// خروج موحّد من الحساب — على الويب يُنقَل إلى `/login` فوراً ثم يُكمَل signOut في الخلفية
 /// لتجنّب تجمّد تبويب Chrome عند `await auth.signOut()` بدون مهلة.
@@ -48,6 +49,7 @@ abstract final class SafeSignOutService {
 
     InactivityAuthLanding.begin(route: '/fastLogin');
     FastLoginService.clearRuntimeUnlock();
+    ProfileAvatarHub.clear();
     InAppNotificationHub.setSessionUsername(null);
     InAppNotificationHub.setSessionUserId(null);
     InAppNotificationHub.clearQueueAndToast();
@@ -105,6 +107,7 @@ abstract final class SafeSignOutService {
       } catch (_) {}
     }
 
+    ProfileAvatarHub.clear();
     InAppNotificationHub.setSessionUsername(null);
     InAppNotificationHub.setSessionUserId(null);
     SubscriptionService.teardownRealtimeChannel();
@@ -247,6 +250,7 @@ abstract final class SafeSignOutService {
             } catch (_) {}
             try {
               InAppNotificationHub.clearQueueAndToast();
+              ProfileAvatarHub.clear();
               InAppNotificationHub.setSessionUsername(null);
               InAppNotificationHub.setSessionUserId(null);
               MarketingBucketsCache.instance.clearAll();

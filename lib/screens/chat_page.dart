@@ -176,6 +176,11 @@ List<Map<String, dynamic>> chatMergeOptimisticIntoStream(
   return <Map<String, dynamic>>[...pending, ...streamRows];
 }
 
+String? _blankToNull(dynamic raw) {
+  final s = (raw ?? '').toString().trim();
+  return s.isEmpty ? null : s;
+}
+
 String _chatInitialLetter(String name) {
   final t = name.trim();
   if (t.isEmpty) return '?';
@@ -211,6 +216,8 @@ class _ChatListRow {
   final int unreadCount;
   /// عند kind = org_team_channel (من get_chat_list2).
   final String? orgId;
+  final String? propertyId;
+  final String? marketRequestId;
 
   const _ChatListRow({
     required this.conversationId,
@@ -224,7 +231,27 @@ class _ChatListRow {
     required this.lastMessageAt,
     required this.unreadCount,
     this.orgId,
+    this.propertyId,
+    this.marketRequestId,
   });
+
+  _ChatListRow copyUnread(int unread) {
+    return _ChatListRow(
+      conversationId: conversationId,
+      kind: kind,
+      title: title,
+      otherUserId: otherUserId,
+      otherFullName: otherFullName,
+      otherPhone: otherPhone,
+      otherAvatarUrl: otherAvatarUrl,
+      lastMessage: lastMessage,
+      lastMessageAt: lastMessageAt,
+      unreadCount: unread,
+      orgId: orgId,
+      propertyId: propertyId,
+      marketRequestId: marketRequestId,
+    );
+  }
 
   static _ChatListRow fromMap(Map<String, dynamic> m) {
     DateTime? dt;
@@ -258,6 +285,8 @@ class _ChatListRow {
       lastMessageAt: dt,
       unreadCount: unread,
       orgId: orgStr.isEmpty ? null : orgStr,
+      propertyId: _blankToNull(m['property_id']),
+      marketRequestId: _blankToNull(m['market_request_id']),
     );
   }
 }
@@ -290,17 +319,31 @@ class ChatPage extends StatefulWidget {
   /// نص يُملأ في حقل الإرسال بعد اكتمال التهيئة (مثلاً تمهيد عربي من مسار التسويق).
   final String? initialDraftMessage;
 
+  /// يضع المسودة في حقل الكتابة دون إرسال، ليعدّلها المرسل أو يحذفها.
+  final bool seedComposerOnly;
+
   /// داخل [UserDashboard] / مركز تواصل بلا [AppBar] مزدوج: الشريط الخارجي للوحة يحمل العنوان والرجوع.
   final bool embedInParentDashboardShell;
 
   /// يُستدعى بعد قراءة محادثة أو تحديث الصندوق (شارة الجرس وتبويب المحادثات).
   final VoidCallback? onInboxSurfaceChanged;
 
+  /// صورة الطرف الآخر إن عُرفت قبل فتح المحادثة (من قائمة المحادثات).
+  final String? initialPeerAvatarUrl;
+
+  /// يرفع قائمة النقاط الثلاث إلى صف العنوان بدل صف التصفية.
+  final void Function(
+    List<InboxOverflowAction> actions,
+    ValueChanged<String> onSelected,
+  )? onBindOverflow;
+
   const ChatPage({
     super.key,
     this.isAr = true,
     this.embedInParentDashboardShell = false,
     this.onInboxSurfaceChanged,
+    this.initialPeerAvatarUrl,
+    this.onBindOverflow,
     this.conversationId,
     this.propertyId,
     this.reservationId,
@@ -310,6 +353,7 @@ class ChatPage extends StatefulWidget {
     this.supportUserId,
     this.marketRequestId,
     this.initialDraftMessage,
+    this.seedComposerOnly = false,
   });
 
   @override
@@ -378,9 +422,30 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   bool _legacyIntroRepairStarted = false;
 
+  List<InboxOverflowAction> _inboxOverflow = const [];
+  ValueChanged<String>? _onInboxOverflow;
+
+  void _bindInboxOverflow(
+    List<InboxOverflowAction> actions,
+    ValueChanged<String> onSelected,
+  ) {
+    if (!mounted) return;
+    _onInboxOverflow = onSelected;
+    final same = _inboxOverflow.length == actions.length &&
+        [
+          for (var i = 0; i < actions.length; i++)
+            _inboxOverflow[i].value == actions[i].value &&
+                _inboxOverflow[i].label == actions[i].label,
+        ].every((ok) => ok);
+    if (same) return;
+    setState(() => _inboxOverflow = actions);
+  }
+
   @override
   void initState() {
     super.initState();
+    final seeded = (widget.initialPeerAvatarUrl ?? '').trim();
+    if (seeded.isNotEmpty) _peerAvatarUrl = seeded;
     WidgetsBinding.instance.addObserver(this);
     _tc.addListener(_onComposerTyping);
     _boot();
@@ -555,7 +620,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       setState(() {
         _peerDisplayName = ChatPeerService.displayName(row, widget.isAr);
         final av = (row?['avatar_url'] ?? '').toString().trim();
-        _peerAvatarUrl = av.isNotEmpty ? av : null;
+        _peerAvatarUrl = av.isNotEmpty ? av : _peerAvatarUrl;
       });
     } catch (_) {}
   }
@@ -998,25 +1063,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     var draft = (widget.initialDraftMessage ?? '').trim();
     if (draft.isEmpty) return;
 
-    try {
-      final existing = await _sb
-          .from('messages')
-          .select('id, sender_id, content')
-          .eq('conversation_id', cid)
-          .order('created_at', ascending: true)
-          .limit(40);
-      final rows = existing;
-      for (final e in rows) {
-        final content = (e['content'] ?? '').toString();
-        if (MarketerOwnerChatIntroAr.looksLikeOpeningIntro(content)) {
-          return;
+    if (!widget.seedComposerOnly) {
+      try {
+        final existing = await _sb
+            .from('messages')
+            .select('id, sender_id, content')
+            .eq('conversation_id', cid)
+            .order('created_at', ascending: true)
+            .limit(40);
+        final rows = existing;
+        for (final e in rows) {
+          final content = (e['content'] ?? '').toString();
+          if (MarketerOwnerChatIntroAr.looksLikeOpeningIntro(content)) {
+            return;
+          }
         }
+        // إن وُجدت محادثة سابقة بلا افتتاحية قديمة — لا نفرض إرسال تلقائي.
+        if (rows.isNotEmpty) return;
+      } catch (_) {
+        // عند فشل الفحص: لا تُرسل تلقائياً لتجنّب التكرار.
+        return;
       }
-      // إن وُجدت محادثة سابقة بلا افتتاحية قديمة — لا نفرض إرسال تلقائي.
-      if (rows.isNotEmpty) return;
-    } catch (_) {
-      // عند فشل الفحص: لا تُرسل تلقائياً لتجنّب التكرار.
-      return;
     }
 
     final peerId = (_activeCounterpartyId ?? '').trim();
@@ -1028,7 +1095,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     if (!mounted || draft.trim().isEmpty) return;
     if (_tc.text.trim().isEmpty) {
       _tc.text = draft;
+      _tc.selection = TextSelection.collapsed(offset: _tc.text.length);
     }
+    if (widget.seedComposerOnly) return;
     await _sendChatPayload(content: draft, clearInput: true);
   }
 
@@ -1432,6 +1501,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       counterpartyId: otherId.isNotEmpty ? otherId : null,
       title: t,
       kind: kind,
+      peerAvatarUrl: row.otherAvatarUrl,
     );
     if (!mounted) return;
     setState(() => _listReloadTick++);
@@ -1979,6 +2049,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           lastMessageAt: r.lastMessageAt,
           unreadCount: r.unreadCount,
           orgId: r.orgId,
+          propertyId: r.propertyId,
+          marketRequestId: r.marketRequestId,
         );
       }).toList();
     }
@@ -2062,6 +2134,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         tooltip: widget.isAr ? 'إغلاق' : 'Close',
         onPressed: () => SafeOverlayPop.pop(context),
       ),
+      actions: inThread || _inboxOverflow.isEmpty
+          ? null
+          : [
+              inboxOverflowMenuButton(
+                actions: _inboxOverflow,
+                onSelected: _onInboxOverflow,
+                tooltip: widget.isAr ? 'المزيد' : 'More',
+              ),
+            ],
     );
   }
 
@@ -2090,6 +2171,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     sb: _sb,
                     load: _loadChatList,
                     onOpen: _openConversationFromList,
+                    onBindOverflow: widget.onBindOverflow ?? _bindInboxOverflow,
                     onInboxChanged: () {
                       widget.onInboxSurfaceChanged?.call();
                       InAppNotificationHub.onInboxInvalidate?.call();
@@ -2317,22 +2399,11 @@ class _ChatAppBarLead extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            CircleAvatar(
+            _ChatListAvatar(
+              isSupport: false,
+              name: name,
+              avatarUrl: avatarUrl,
               radius: 18,
-              backgroundColor: cs.primaryContainer,
-              backgroundImage: (avatarUrl ?? '').trim().isNotEmpty
-                  ? CachedNetworkImageProvider(avatarUrl!.trim())
-                  : null,
-              child: (avatarUrl ?? '').trim().isEmpty
-                  ? Text(
-                      _chatInitialLetter(name),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: cs.onPrimaryContainer,
-                        fontSize: 16,
-                      ),
-                    )
-                  : null,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -2405,57 +2476,69 @@ class _ChatListAvatar extends StatelessWidget {
   final bool isOrgTeamChannel;
   final String name;
   final String? avatarUrl;
+  final double radius;
 
   const _ChatListAvatar({
     required this.isSupport,
     this.isOrgTeamChannel = false,
     required this.name,
     required this.avatarUrl,
+    this.radius = 26,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (isOrgTeamChannel) {
-      return CircleAvatar(
-        radius: 26,
-        backgroundColor: cs.primary.withValues(alpha: 0.12),
-        child: Icon(
-          Icons.campaign_outlined,
-          color: cs.primary,
-          size: 28,
-        ),
-      );
-    }
-    if (isSupport) {
-      return CircleAvatar(
-        radius: 26,
-        backgroundColor: Colors.blue.withValues(alpha: 0.15),
-        child: Icon(
-          Icons.support_agent,
-          color: Colors.blue.shade700,
-          size: 28,
-        ),
-      );
-    }
     final url = (avatarUrl ?? '').trim();
-    if (url.isNotEmpty) {
+    Widget fallback() {
+      if (isOrgTeamChannel && url.isEmpty) {
+        return CircleAvatar(
+          radius: radius,
+          backgroundColor: cs.primary.withValues(alpha: 0.12),
+          child: Icon(
+            Icons.campaign_outlined,
+            color: cs.primary,
+            size: radius,
+          ),
+        );
+      }
+      if (isSupport && url.isEmpty) {
+        return CircleAvatar(
+          radius: radius,
+          backgroundColor: Colors.blue.withValues(alpha: 0.15),
+          child: Icon(
+            Icons.support_agent,
+            color: Colors.blue.shade700,
+            size: radius,
+          ),
+        );
+      }
       return CircleAvatar(
-        radius: 26,
+        radius: radius,
         backgroundColor: cs.primaryContainer,
-        backgroundImage: CachedNetworkImageProvider(url),
+        child: Text(
+          _chatInitialLetter(name),
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: radius * 0.72,
+            color: cs.onPrimaryContainer,
+          ),
+        ),
       );
     }
-    return CircleAvatar(
-      radius: 26,
-      backgroundColor: cs.primaryContainer,
-      child: Text(
-        _chatInitialLetter(name),
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
-          fontSize: 20,
-          color: cs.onPrimaryContainer,
-        ),
+
+    if (url.isEmpty) return fallback();
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: radius * 2,
+        height: radius * 2,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback(),
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return fallback();
+        },
       ),
     );
   }
@@ -2568,6 +2651,10 @@ class _ConversationsListRpc extends StatefulWidget {
   final Future<List<_ChatListRow>> Function({bool archivedOnly}) load;
   final Future<void> Function(_ChatListRow row) onOpen;
   final VoidCallback? onInboxChanged;
+  final void Function(
+    List<InboxOverflowAction> actions,
+    ValueChanged<String> onSelected,
+  )? onBindOverflow;
 
   const _ConversationsListRpc({
     super.key,
@@ -2577,6 +2664,7 @@ class _ConversationsListRpc extends StatefulWidget {
     required this.load,
     required this.onOpen,
     this.onInboxChanged,
+    this.onBindOverflow,
   });
 
   @override
@@ -2593,6 +2681,8 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
   final Set<String> _selectedIds = {};
   RealtimeChannel? _inboxChannel;
   Timer? _reloadDebounce;
+  List<_ChatListRow> _pinned = const [];
+  String _overflowSig = '';
 
   @override
   void initState() {
@@ -2713,10 +2803,26 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     });
   }
 
+  void _dropLocal(Iterable<String> ids) {
+    final drop = ids.toSet();
+    if (drop.isEmpty) return;
+    setState(() {
+      _pinned = _pinned
+          .where((r) => !drop.contains(r.conversationId))
+          .toList(growable: false);
+      _future = Future.value(List<_ChatListRow>.from(_pinned));
+      _selectedIds.removeAll(drop);
+    });
+  }
+
   Future<void> _bulkArchive(List<_ChatListRow> swipable) async {
     final ids = _selectedIds.isEmpty
         ? swipable.map((r) => r.conversationId).toList()
         : _selectedIds.toList();
+    _dropLocal(ids);
+    if (mounted) {
+      setState(() => _selectMode = false);
+    }
     for (final id in ids) {
       try {
         if (_showArchived) {
@@ -2727,28 +2833,24 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
       } catch (_) {}
     }
     if (!mounted) return;
-    setState(() {
-      _selectedIds.clear();
-      _selectMode = false;
-    });
-    await _reload();
+    await _reload(silent: true);
   }
 
   Future<void> _bulkDelete(List<_ChatListRow> swipable) async {
     final ids = _selectedIds.isEmpty
         ? swipable.map((r) => r.conversationId).toList()
         : _selectedIds.toList();
+    _dropLocal(ids);
+    if (mounted) {
+      setState(() => _selectMode = false);
+    }
     for (final id in ids) {
       try {
         await _inboxSvc.deleteConversation(id);
       } catch (_) {}
     }
     if (!mounted) return;
-    setState(() {
-      _selectedIds.clear();
-      _selectMode = false;
-    });
-    await _reload();
+    await _reload(silent: true);
   }
 
   Future<void> _markSelectedRead() async {
@@ -2784,6 +2886,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
   }
 
   Future<void> _swipeArchive(_ChatListRow r) async {
+    _dropLocal([r.conversationId]);
     try {
       if (_showArchived) {
         await _inboxSvc.unarchiveConversation(r.conversationId);
@@ -2792,15 +2895,55 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
       }
     } catch (_) {}
     if (!mounted) return;
-    await _reload();
+    await _reload(silent: true);
   }
 
   Future<void> _swipeDelete(_ChatListRow r) async {
+    _dropLocal([r.conversationId]);
     try {
       await _inboxSvc.deleteConversation(r.conversationId);
     } catch (_) {}
     if (!mounted) return;
-    await _reload();
+    await _reload(silent: true);
+  }
+
+  String _threadGroupKey(_ChatListRow r) {
+    final peer = (r.otherUserId ?? '').trim();
+    final prop = (r.propertyId ?? '').trim();
+    final req = (r.marketRequestId ?? '').trim();
+    final ad = prop.isNotEmpty ? prop : req;
+    if (peer.isNotEmpty && ad.isNotEmpty) return '${r.kind}|$ad|$peer';
+    final title = (r.title ?? '').trim().toLowerCase();
+    final kind = r.kind.toLowerCase().trim();
+    if (peer.isNotEmpty &&
+        title.isNotEmpty &&
+        (kind == 'property' || kind == 'market_request')) {
+      return '$kind|t:$title|$peer';
+    }
+    return 'id:${r.conversationId}';
+  }
+
+  List<_ChatListRow> _groupSameAdRows(List<_ChatListRow> rows) {
+    final best = <String, _ChatListRow>{};
+    final unread = <String, int>{};
+    final order = <String>[];
+    for (final r in rows) {
+      final key = _threadGroupKey(r);
+      unread[key] = (unread[key] ?? 0) + r.unreadCount;
+      final prev = best[key];
+      if (prev == null) {
+        best[key] = r;
+        order.add(key);
+        continue;
+      }
+      final a = prev.lastMessageAt;
+      final b = r.lastMessageAt;
+      if (a == null || (b != null && b.isAfter(a))) best[key] = r;
+    }
+    return [
+      for (final key in order)
+        best[key]!.copyUnread(unread[key] ?? best[key]!.unreadCount),
+    ];
   }
 
   bool _isTeamChannel(_ChatListRow r) =>
@@ -2852,22 +2995,26 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     return FutureBuilder<List<_ChatListRow>>(
       future: _future,
       builder: (context, snap) {
-        final waiting = snap.connectionState == ConnectionState.waiting;
-
-        if (waiting) {
-          return const Center(child: AppLogoLoading());
-        }
-
-        if (snap.hasError) {
+        if (snap.hasError && _pinned.isEmpty) {
           return Center(
               child: Text(widget.isAr
                   ? 'تعذر تحميل المحادثات'
                   : 'Failed to load chats'));
         }
 
-        final rows = snap.data ?? const <_ChatListRow>[];
+        if (snap.hasData && snap.data != null) {
+          _pinned = snap.data!;
+        }
+        final rows = snap.hasData ? (snap.data ?? _pinned) : _pinned;
+        final waiting = snap.connectionState == ConnectionState.waiting &&
+            rows.isEmpty &&
+            !snap.hasData;
+        if (waiting) {
+          return const Center(child: AppLogoLoading());
+        }
+        final grouped = _groupSameAdRows(rows);
         final filtered = sortChatInboxRows<_ChatListRow>(
-          rows: rows.where(_rowMatches).toList(),
+          rows: grouped.where(_rowMatches).toList(),
           sort: _sort,
           conversationId: (r) => r.conversationId,
           unreadCount: (r) => r.unreadCount,
@@ -2894,6 +3041,67 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
             }
           }
 
+          final overflow = <InboxOverflowAction>[
+            InboxOverflowAction(
+              value: 'mark_all',
+              icon: Icons.mark_email_read_outlined,
+              label: widget.isAr ? 'قراءة الكل' : 'Mark all read',
+            ),
+            InboxOverflowAction(
+              value: 'select',
+              icon: _selectMode ? Icons.close_rounded : Icons.checklist_rounded,
+              label: _selectMode
+                  ? (widget.isAr ? 'إنهاء التحديد' : 'Done')
+                  : (widget.isAr ? 'تحديد' : 'Select'),
+            ),
+            InboxOverflowAction(
+              value: 'sort',
+              icon: Icons.sort_rounded,
+              label: _sortLabel(),
+            ),
+            InboxOverflowAction(
+              value: 'archive',
+              icon: _showArchived ? Icons.inbox : Icons.archive_outlined,
+              label: _showArchived
+                  ? (widget.isAr ? 'الوارد' : 'Inbox')
+                  : (widget.isAr ? 'الأرشيف' : 'Archive'),
+            ),
+          ];
+          void onOverflow(String value) {
+            switch (value) {
+              case 'mark_all':
+                unawaited(_markAllRead());
+                break;
+              case 'select':
+                setState(() {
+                  _selectMode = !_selectMode;
+                  if (!_selectMode) _selectedIds.clear();
+                });
+                break;
+              case 'sort':
+                unawaited(_pickSort());
+                break;
+              case 'archive':
+                setState(() {
+                  _showArchived = !_showArchived;
+                  _selectedIds.clear();
+                  _selectMode = false;
+                  _pinned = const [];
+                  _future = widget.load(archivedOnly: _showArchived);
+                });
+                break;
+            }
+          }
+
+          final sig = overflow.map((a) => '${a.value}:${a.label}').join('|');
+          if (widget.onBindOverflow != null && sig != _overflowSig) {
+            _overflowSig = sig;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              widget.onBindOverflow!(overflow, onOverflow);
+            });
+          }
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2903,63 +3111,14 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                     InboxFilterTab(
                       label: lab(f),
                       selected: _filter == f,
-                      badge: _unreadForFilter(rows, f),
+                      badge: _unreadForFilter(grouped, f),
                       onTap: () => setState(() => _filter = f),
                     ),
                 ],
                 overflowTooltip: widget.isAr ? 'المزيد' : 'More',
-                overflowActions: [
-                  InboxOverflowAction(
-                    value: 'mark_all',
-                    icon: Icons.mark_email_read_outlined,
-                    label: widget.isAr ? 'قراءة الكل' : 'Mark all read',
-                  ),
-                  InboxOverflowAction(
-                    value: 'select',
-                    icon: _selectMode
-                        ? Icons.close_rounded
-                        : Icons.checklist_rounded,
-                    label: _selectMode
-                        ? (widget.isAr ? 'إنهاء التحديد' : 'Done')
-                        : (widget.isAr ? 'تحديد' : 'Select'),
-                  ),
-                  InboxOverflowAction(
-                    value: 'sort',
-                    icon: Icons.sort_rounded,
-                    label: _sortLabel(),
-                  ),
-                  InboxOverflowAction(
-                    value: 'archive',
-                    icon: _showArchived ? Icons.inbox : Icons.archive_outlined,
-                    label: _showArchived
-                        ? (widget.isAr ? 'الوارد' : 'Inbox')
-                        : (widget.isAr ? 'الأرشيف' : 'Archive'),
-                  ),
-                ],
-                onOverflowSelected: (value) {
-                  switch (value) {
-                    case 'mark_all':
-                      unawaited(_markAllRead());
-                      break;
-                    case 'select':
-                      setState(() {
-                        _selectMode = !_selectMode;
-                        if (!_selectMode) _selectedIds.clear();
-                      });
-                      break;
-                    case 'sort':
-                      unawaited(_pickSort());
-                      break;
-                    case 'archive':
-                      setState(() {
-                        _showArchived = !_showArchived;
-                        _selectedIds.clear();
-                        _selectMode = false;
-                        _future = widget.load(archivedOnly: _showArchived);
-                      });
-                      break;
-                  }
-                },
+                overflowActions:
+                    widget.onBindOverflow == null ? overflow : const [],
+                onOverflowSelected: onOverflow,
               ),
               if (_selectedIds.length > 1)
                 InboxBulkToolbar(
@@ -3290,24 +3449,6 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                                         ],
                                       ],
                                     ),
-                                    if ((r.otherUserId ?? '')
-                                            .trim()
-                                            .isNotEmpty &&
-                                        widget.currentUserId
-                                            .trim()
-                                            .isNotEmpty &&
-                                        (r.otherUserId ?? '').trim() !=
-                                            widget.currentUserId.trim() &&
-                                        !isOrgChannel) ...[
-                                      const SizedBox(height: 4),
-                                      UserPresenceStrip(
-                                        userId: (r.otherUserId ?? '').trim(),
-                                        isAr: widget.isAr,
-                                        compact: true,
-                                        surface: PresenceDisplaySurface.chat,
-                                        showInfoButton: false,
-                                      ),
-                                    ],
                                     if (singleActions) ...[
                                       const SizedBox(height: 2),
                                       Align(
@@ -3372,23 +3513,39 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
   }
 
   String _fmtListTime(DateTime dt) {
-    final now = DateTime.now();
     final local = dt.toLocal();
-    if (local.year == now.year &&
-        local.month == now.month &&
-        local.day == now.day) {
-      return _fmtTimeLocal(local);
+    var diff = DateTime.now().difference(local);
+    if (diff.isNegative) diff = Duration.zero;
+    if (diff >= const Duration(hours: 72)) {
+      return DateHelper.fmtCivilDate(local, isAr: widget.isAr);
     }
-    final yesterday = now.subtract(const Duration(days: 1));
-    if (local.year == yesterday.year &&
-        local.month == yesterday.month &&
-        local.day == yesterday.day) {
-      return widget.isAr ? 'أمس' : 'Yesterday';
+    final mins = diff.inMinutes;
+    final hours = diff.inHours;
+    final days = diff.inDays;
+    if (widget.isAr) {
+      if (mins < 1) return 'قبل أقل من دقيقة';
+      if (mins == 1) return 'قبل دقيقة';
+      if (mins == 2) return 'قبل دقيقتين';
+      if (mins <= 10) return 'قبل $mins دقائق';
+      if (mins < 60) return 'قبل $mins دقيقة';
+      if (hours == 1) return 'قبل ساعة';
+      if (hours == 2) return 'قبل ساعتين';
+      if (hours <= 10) return 'قبل $hours ساعات';
+      if (hours < 24) return 'قبل $hours ساعة';
+      if (days <= 1) return 'قبل يوم';
+      if (days == 2) return 'قبل يومين';
+      return 'قبل $days أيام';
     }
-    return DateHelper.fmtCivilDate(local, isAr: widget.isAr);
+    if (mins < 1) return 'Just now';
+    if (mins == 1) return '1 minute ago';
+    if (mins < 60) return '$mins minutes ago';
+    if (hours == 1) return '1 hour ago';
+    if (hours < 24) return '$hours hours ago';
+    if (days <= 1) return '1 day ago';
+    if (days == 2) return '2 days ago';
+    return '$days days ago';
   }
 
-  String _fmtTimeLocal(DateTime dt) => DateHelper.fmtClock(dt);
 }
 
 /// علامات واتساب: ساعة = قيد الإرسال، ✓ مرسل، ✓✓ وصل، ✓✓ مقروء.

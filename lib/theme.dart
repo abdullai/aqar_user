@@ -208,6 +208,12 @@ class AppTheme {
       visualDensity: VisualDensity.standard,
       pageTransitionsTheme: _pageTransitions,
       scaffoldBackgroundColor: cs.surface,
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (context) => Icon(
+          Icons.close_rounded,
+          color: IconTheme.of(context).color,
+        ),
+      ),
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0.5,

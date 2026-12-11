@@ -282,7 +282,7 @@ class WebInAppNavObserver extends NavigatorObserver {
     if (previousRoute == null) return;
     WebInAppNav.notePush(route, nested: nested);
     if (!nested && DashboardReturnMemory.tracks(route)) {
-      DashboardReturnMemory.remember();
+      DashboardReturnMemory.attach(route);
     }
   }
 
@@ -290,7 +290,14 @@ class WebInAppNavObserver extends NavigatorObserver {
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     WebInAppNav.notePop(route, nested: nested);
     if (!nested && DashboardReturnMemory.tracks(route)) {
-      DashboardReturnMemory.restore();
+      DashboardReturnMemory.restoreRoute(route);
+    }
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (!nested && DashboardReturnMemory.tracks(route)) {
+      DashboardReturnMemory.restoreRoute(route);
     }
   }
 }

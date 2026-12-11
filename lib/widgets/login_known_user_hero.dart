@@ -78,7 +78,7 @@ class LoginKnownUserHero extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              welcomeText ?? (isAr ? 'أهلاً بك' : 'Welcome'),
+              welcomeText ?? (isAr ? 'مرحباً بك' : 'Welcome'),
               textAlign: TextAlign.center,
               maxLines: 1,
               softWrap: false,

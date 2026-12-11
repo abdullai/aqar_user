@@ -8,6 +8,7 @@ import '../core/input/password_arabic_script_guard.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show langNotifier, themeModeNotifier, suspendAutoLock;
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_page_close_button.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/field_group_frame.dart';
 
@@ -210,7 +211,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             resizeToAvoidBottomInset: false,
             backgroundColor: _pageBg,
             appBar: AppBar(
-              automaticallyImplyLeading: !widget.mandatoryTeamReset,
+              automaticallyImplyLeading: false,
+              leading: widget.mandatoryTeamReset
+                  ? null
+                  : AppPageCloseButton(isArabic: _isAr),
               title: Text(t.changePasswordTitle),
             ),
             body: SafeArea(

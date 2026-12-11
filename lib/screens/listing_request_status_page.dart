@@ -19,7 +19,8 @@ import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_post_publish_ui_helper.dart';
 import '../core/workflow/listing_workflow_ui_context.dart';
 import '../core/workflow/listing_workflow_stage.dart';
-import '../routes.dart';
+import '../core/workflow/permit_owner_window.dart';
+import '../services/marketing_workflow_automation_service.dart';
 import '../core/navigation/post_auth_navigation.dart';
 import 'submit_permits_page.dart';
 import 'owner_offers_page.dart';
@@ -71,6 +72,8 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
   bool _contractBusy = false;
   bool _permitBusy = false;
   bool _ackRegulatoryBusy = false;
+  int _liveOfferCount = 0;
+  bool _permitActionBusy = false;
 
   /// بيانات مدمجة من `payload_json` لعرض الصور والمساحة ونوع العقار.
   Map<String, dynamic> _payloadDetail = {};
@@ -292,8 +295,30 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             coverVid;
       }
 
+      var liveOffers = 0;
+      try {
+        final offerRows = await _sb
+            .from('listing_offers')
+            .select('id,status')
+            .eq('request_id', widget.requestId);
+        for (final raw in (offerRows as List)) {
+          if (raw is! Map) continue;
+          final st = (raw['status'] ?? '').toString().toLowerCase().trim();
+          if (const {
+            'submitted',
+            'pending',
+            'owner_accepted',
+            'accepted',
+            'selected',
+          }.contains(st)) {
+            liveOffers++;
+          }
+        }
+      } catch (_) {}
+
       if (!mounted) return;
       setState(() {
+        _liveOfferCount = liveOffers;
         _row = rowMap;
         _contract = cRow;
         _publishedPropertyId = publishedPid;
@@ -832,6 +857,13 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
 
     setState(() => _permitBusy = true);
     try {
+      final raw = _latestPermit?['payload'];
+      if (raw is Map) {
+        await _flow.syncPropertyMarketingLicenseSnapshot(
+          requestId: widget.requestId,
+          permitPayload: Map<String, dynamic>.from(raw),
+        );
+      }
       await _flow.publishListingDispatch(
         requestId: widget.requestId,
         preferPermitPath: true,
@@ -980,39 +1012,6 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString())),
       );
-    }
-  }
-
-  Future<void> _runIssuePermit() async {
-    setState(() => _permitBusy = true);
-    try {
-      await _flow.issueListingPermit(requestId: widget.requestId);
-      if (!mounted) return;
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      final msg = e.toString().toLowerCase();
-      if (msg.contains('permit_data_incomplete')) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text(ListingWorkflowCopy.errPermitDataIncomplete(_isAr))),
-        );
-      } else if (msg.contains('permit_rega_package_incomplete')) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text(ListingWorkflowCopy.errRegaPackageIncomplete(_isAr))),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text(ListingWorkflowCopy.errCannotIssuePermitHere(_isAr))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _permitBusy = false);
     }
   }
 
@@ -1600,13 +1599,18 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       return 0.05;
     }
 
+    final kind = _commissionKindOf();
+    final offered = _dynNum(
+      _selectedOffer?['offer_amount'] ?? _selectedOffer?['price'],
+    );
     return ListingInvoiceModel(
       enteredPrice: enteredPrice,
       priceIncludesVat: inclVat(),
       vatRate: vat(),
-      commissionKind: _commissionKindOf(),
+      commissionKind: kind,
       commissionRate: rate(),
       commissionAmount: fixedAmt(),
+      marketerOfferSar: kind == 'none' && offered > 0 ? offered : null,
       currencyCode: currency.trim().isEmpty ? 'SAR' : currency,
     );
   }
@@ -2092,56 +2096,71 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      ListingWorkflowCopy.txtPermitPending(_isAr),
+                      isOwner
+                          ? (_isAr
+                              ? 'التصريح قيد المراجعة'
+                              : 'Permit is under review')
+                          : ListingWorkflowCopy.txtPermitPending(_isAr),
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
-                    if (!regaReady) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        ListingWorkflowCopy.txtWaitingRegaProof(_isAr),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                    const SizedBox(height: 8),
+                    Text(
+                      isOwner
+                          ? (_isAr
+                              ? 'بانتظار المسوق لاستخراج رقم ترخيص الإعلان من الهيئة العامة للعقار.'
+                              : 'Waiting for the marketer to obtain the advertising license number from the Real Estate General Authority.')
+                          : (regaReady
+                              ? ListingWorkflowCopy.txtWaitingRegaProof(_isAr)
+                              : ListingWorkflowCopy.txtWaitingRegaProof(_isAr)),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (isOwner) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _permitActionBusy
+                            ? null
+                            : () => unawaited(_ownerMessageMarketer(row)),
+                        icon: const Icon(Icons.forum_outlined),
+                        label: Text(_isAr ? 'مراسلة' : 'Message'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 10),
-                    if (isOwner) ...[
-                      if (regaReady)
-                        FilledButton.icon(
-                          onPressed: _permitBusy ? null : _runIssuePermit,
-                          icon: const Icon(Icons.verified_outlined),
-                          label:
-                              Text(ListingWorkflowCopy.btnIssuePermit(_isAr)),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _permitActionBusy
+                                  ? null
+                                  : () => unawaited(_ownerPromptGrace(row)),
+                              child: Text(
+                                _isAr ? 'إمهال' : 'Grace',
+                                style: const TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                            ),
                           ),
-                        )
-                      else
-                        Tooltip(
-                          message: ListingWorkflowCopy.errRegaPackageIncomplete(
-                              _isAr),
-                          child: OutlinedButton.icon(
-                            onPressed: _permitBusy
-                                ? null
-                                : () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          ListingWorkflowCopy
-                                              .errRegaPackageIncomplete(_isAr),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            icon: const Icon(Icons.verified_outlined),
-                            label:
-                                Text(ListingWorkflowCopy.btnIssuePermit(_isAr)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _permitActionBusy
+                                  ? null
+                                  : () => unawaited(_ownerPromptCancel(row)),
+                              child: Text(
+                                _isAr ? 'إلغاء' : 'Cancel',
+                                style: const TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
+                      ),
                     ],
                   ],
                 );
@@ -2213,7 +2232,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             }),
           ],
           const SizedBox(height: 14),
-          if (wfCtx.showOwnerOffersEntry && !_ownerPastContractSign(row))
+          if (wfCtx.showOwnerOffersEntry && _liveOfferCount > 0)
             FilledButton.icon(
               onPressed: () {
                 Navigator.of(context)
@@ -2263,27 +2282,385 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
               label: Text(_isAr ? 'طلب مراجعة إدارية' : 'Request admin review'),
             ),
           ],
-          if (!_ownerPastContractSign(row)) ...[
+          if (_showStatusHomeButton(wfCtx)) ...[
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context, rootNavigator: true)
-                  .pushNamed(AppRoutes.inAppNotifications),
-              icon: const Icon(Icons.notifications_active_outlined),
-              label: Text(
-                  _isAr ? 'الإشعارات داخل التطبيق' : 'In-app notifications'),
+            ElevatedButton.icon(
+              onPressed: () => unawaited(
+                  PostAuthNavigation.openDashboard(context),
+                ),
+              icon: const Icon(Icons.home_outlined),
+              label: Text(_isAr ? 'العودة للرئيسية' : 'Back to Home'),
             ),
           ],
-          const SizedBox(height: 10),
-          ElevatedButton.icon(
-            onPressed: () => unawaited(
-                PostAuthNavigation.openDashboard(context),
-              ),
-            icon: const Icon(Icons.home_outlined),
-            label: Text(_isAr ? 'العودة للرئيسية' : 'Back to Home'),
+        ],
+      ),
+    );
+  }
+
+  bool _showStatusHomeButton(ListingWorkflowUiContext wfCtx) {
+    if (wfCtx.stage == ListingWorkflowStage.waitingMarketers) return false;
+    if (wfCtx.stage == ListingWorkflowStage.permitPending) return false;
+    if (wfCtx.showOwnerOffersEntry && _liveOfferCount > 0) return false;
+    return true;
+  }
+
+  String _linkedPropertyId() => (_propPreview?['id'] ?? '').toString().trim();
+
+  String _selectedMarketerId(Map<String, dynamic> row) =>
+      (row['selected_marketer_id'] ?? row['marketer_id'] ?? '')
+          .toString()
+          .trim();
+
+  Future<void> _ownerMessageMarketer(Map<String, dynamic> row) async {
+    final code = PermitOwnerWindow.listingCode(row);
+    final title = PermitOwnerWindow.listingTitle(row);
+    final chatTitle = _isAr
+        ? (code.isEmpty ? 'إعلان عقاري' : 'إعلان رقم $code')
+        : (code.isEmpty ? 'Property listing' : 'Listing no. $code');
+    try {
+      await PermitOwnerWindow.openEditableChat(
+        context,
+        isAr: _isAr,
+        propertyId: _linkedPropertyId(),
+        title: chatTitle,
+        draft: PermitOwnerWindow.messageDraft(
+          isAr: _isAr,
+          code: code,
+          title: title,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr ? 'تعذر فتح المحادثة.' : 'Could not open the chat.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _ownerPromptGrace(Map<String, dynamic> row) async {
+    final mode = await showAppDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'إمهال 24 ساعة' : '24-hour grace'),
+        content: Text(
+          _isAr
+              ? 'تبدأ المهلة من تاريخ ووقت الخادم فور التأكيد، وتنتهي بعد 24 ساعة.'
+              : 'The grace period starts from the server time the moment you confirm, and ends after 24 hours.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isAr ? 'تراجع' : 'Back'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'only'),
+            child: Text(_isAr ? 'إمهال فقط' : 'Grace only'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'message'),
+            child: Text(_isAr ? 'إمهال مع رسالة' : 'Grace with a message'),
           ),
         ],
       ),
     );
+    if (mode == null || !mounted) return;
+    setState(() => _permitActionBusy = true);
+    try {
+      final until = await PermitOwnerWindow.grantGrace24h(
+        _sb,
+        requestId: widget.requestId,
+      );
+      final deadline = until ?? DateTime.now().add(const Duration(hours: 24));
+      final code = PermitOwnerWindow.listingCode(row);
+      final title = PermitOwnerWindow.listingTitle(row);
+      final chatTitle = _isAr
+          ? (code.isEmpty ? 'إعلان عقاري' : 'إعلان رقم $code')
+          : (code.isEmpty ? 'Property listing' : 'Listing no. $code');
+      final body = PermitOwnerWindow.graceDraft(
+        isAr: _isAr,
+        code: code,
+        title: title,
+        until: deadline,
+      );
+      if (mode == 'message') {
+        await PermitOwnerWindow.notifyMarketer(
+          _sb,
+          isAr: _isAr,
+          propertyId: _linkedPropertyId(),
+          marketerId: _selectedMarketerId(row),
+          title: chatTitle,
+          body: body,
+          requestId: widget.requestId,
+          notifType: 'permit_grace_deadline',
+          notifTitleAr: 'مهلة 24 ساعة لاستخراج الترخيص',
+          notifTitleEn: '24 hours to obtain the license',
+          notifBodyAr: body,
+          notifBodyEn: PermitOwnerWindow.graceDraft(
+            isAr: false,
+            code: code,
+            title: title,
+            until: deadline,
+          ),
+        );
+        if (!mounted) return;
+        final pid = _linkedPropertyId();
+        if (pid.isNotEmpty) {
+          await PermitOwnerWindow.openEditableChat(
+            context,
+            isAr: _isAr,
+            propertyId: pid,
+            title: chatTitle,
+            draft: '',
+          );
+        }
+      } else {
+        await PermitOwnerWindow.notifyMarketer(
+          _sb,
+          isAr: _isAr,
+          propertyId: '',
+          marketerId: _selectedMarketerId(row),
+          title: chatTitle,
+          body: body,
+          requestId: widget.requestId,
+          notifType: 'permit_grace_deadline',
+          notifTitleAr: 'مهلة 24 ساعة لاستخراج الترخيص',
+          notifTitleEn: '24 hours to obtain the license',
+          notifBodyAr: body,
+          notifBodyEn: PermitOwnerWindow.graceDraft(
+            isAr: false,
+            code: code,
+            title: title,
+            until: deadline,
+          ),
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'بدأت مهلة 24 ساعة من الآن.'
+                : 'The 24-hour grace period has started.',
+          ),
+        ),
+      );
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
+      );
+    } finally {
+      if (mounted) setState(() => _permitActionBusy = false);
+    }
+  }
+
+  Future<void> _ownerPromptCancel(Map<String, dynamic> row) async {
+    final choice = await showAppDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'إلغاء التسويق' : 'Cancel marketing'),
+        content: Text(
+          _isAr
+              ? 'اختر إن كان هذا المسوق يحصل على فرصة أخرى بعد الإلغاء.'
+              : 'Choose whether this marketer gets another chance after cancellation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isAr ? 'تراجع' : 'Back'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'no'),
+            child: Text(
+              _isAr ? 'إلغاء وعدم إعطاء فرصة' : 'Cancel without a chance',
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'yes'),
+            child: Text(
+              _isAr ? 'إلغاء وإعطاء فرصة' : 'Cancel and grant a chance',
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'no') {
+      await _ownerCancelWithoutChance(row);
+      return;
+    }
+    final dest = await showAppDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isAr ? 'الفرصة المتاحة' : 'Available chance'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isAr ? 'تراجع' : 'Back'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'market'),
+            child: Text(_isAr ? 'إعادته إلى السوق العقاري' : 'Return to the market'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'offers'),
+            child: Text(_isAr ? 'إعادته إلى عروضي' : 'Return to My offers'),
+          ),
+        ],
+      ),
+    );
+    if (dest == null || !mounted) return;
+    await _ownerCancelWithChance(row, toMarket: dest == 'market');
+  }
+
+  Future<void> _ownerCancelWithoutChance(Map<String, dynamic> row) async {
+    final mid = _selectedMarketerId(row);
+    final name = await PermitOwnerWindow.marketerLegalName(
+      _sb,
+      marketerId: mid,
+      isAr: _isAr,
+    );
+    if (!mounted) return;
+    final ok = await PermitOwnerWindow.confirmLegalCancel(
+      context,
+      isAr: _isAr,
+      legalName: name,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _permitActionBusy = true);
+    try {
+      final res = await MarketingWorkflowAutomationService(_sb)
+          .returnRequestToMarket(
+        requestId: widget.requestId,
+        allowSameMarketer: false,
+        legalAcknowledged: true,
+      );
+      if (res['ok'] != true && res['ok'] != 'true') {
+        throw Exception('${res['error'] ?? 'cancel_failed'}');
+      }
+      final code = PermitOwnerWindow.listingCode(row);
+      await PermitOwnerWindow.notifyMarketer(
+        _sb,
+        isAr: _isAr,
+        propertyId: _linkedPropertyId(),
+        marketerId: mid,
+        title: _isAr ? 'إعلان رقم $code' : 'Listing no. $code',
+        body: _isAr
+            ? 'أُلغي التسويق على الإعلان رقم $code، دون فرصة جديدة. الاسم المسجّل لدى الإدارة: $name.'
+            : 'Marketing for listing no. $code was cancelled with no new chance. The name kept for administration: $name.',
+        requestId: widget.requestId,
+        notifType: 'permit_cancel_marketer',
+        notifTitleAr: 'أُلغي التسويق دون فرصة',
+        notifTitleEn: 'Marketing cancelled without a chance',
+        notifBodyAr:
+            'أُلغي التسويق على الإعلان رقم $code. لا يمكن فتحه أو تقديم عرض عليه.',
+        notifBodyEn:
+            'Marketing for listing no. $code was cancelled. It cannot be opened or offered on.',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'حُفظ الإقرار وأُلغي التسويق مع $name.'
+                : 'The acknowledgment was saved and marketing with $name was cancelled.',
+          ),
+        ),
+      );
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
+      );
+    } finally {
+      if (mounted) setState(() => _permitActionBusy = false);
+    }
+  }
+
+  Future<void> _ownerCancelWithChance(
+    Map<String, dynamic> row, {
+    required bool toMarket,
+  }) async {
+    final ok = await PermitOwnerWindow.confirmChance(
+      context,
+      isAr: _isAr,
+      toMarket: toMarket,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _permitActionBusy = true);
+    try {
+      final auto = MarketingWorkflowAutomationService(_sb);
+      final Map<String, dynamic> res;
+      if (toMarket) {
+        res = await auto.returnRequestToMarket(
+          requestId: widget.requestId,
+          allowSameMarketer: true,
+          legalAcknowledged: true,
+        );
+      } else {
+        res = await auto.grantExclusiveChance(
+          requestId: widget.requestId,
+          legalAcknowledged: true,
+        );
+      }
+      if (res['ok'] != true && res['ok'] != 'true') {
+        throw Exception('${res['error'] ?? 'chance_failed'}');
+      }
+      final code = PermitOwnerWindow.listingCode(row);
+      final mid = _selectedMarketerId(row);
+      await PermitOwnerWindow.notifyMarketer(
+        _sb,
+        isAr: _isAr,
+        propertyId: _linkedPropertyId(),
+        marketerId: mid,
+        title: _isAr ? 'إعلان رقم $code' : 'Listing no. $code',
+        body: toMarket
+            ? (_isAr
+                ? 'أُغلق تتبع الجولة السابقة على الإعلان رقم $code. يمكنكم تقديم عرض جديد من السوق العقاري.'
+                : 'The previous round on listing no. $code is closed. You may send a new offer from the market.')
+            : (_isAr
+                ? 'أُعيد الإعلان رقم $code إلى عروضكم كجولة جديدة. أرقام الجولة السابقة أُغلقت حتى مرحلة لاحقة.'
+                : 'Listing no. $code is back in your offers as a new round. Previous numbers stay closed until a later stage.'),
+        requestId: widget.requestId,
+        notifType: 'permit_cancel_marketer',
+        notifTitleAr: toMarket ? 'فرصة من السوق العقاري' : 'أُعيد إلى عروضكم',
+        notifTitleEn: toMarket ? 'A market chance' : 'Back in your offers',
+        notifBodyAr: toMarket
+            ? 'يمكنكم تقديم عرض جديد على الإعلان رقم $code. التتبع السابق أُغلق.'
+            : 'الإعلان رقم $code عاد إلى عروضكم بمرحلة جديدة.',
+        notifBodyEn: toMarket
+            ? 'You can send a new offer on listing no. $code. Prior tracking is closed.'
+            : 'Listing no. $code is back in your offers at a new stage.',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            toMarket
+                ? (_isAr
+                    ? 'أُعيد الطلب إلى السوق، والإقرار محفوظ.'
+                    : 'The request returned to the market and the acknowledgment was saved.')
+                : (_isAr
+                    ? 'أُعيد إلى عروض المسوق كجولة جديدة.'
+                    : 'It returned to the marketer’s offers as a new round.'),
+          ),
+        ),
+      );
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
+      );
+    } finally {
+      if (mounted) setState(() => _permitActionBusy = false);
+    }
   }
 
   Future<void> _openPublishedPropertyDetails(String propertyId) async {

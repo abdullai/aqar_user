@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,19 +13,32 @@ import '../routes.dart';
 import '../screens/subscriptions/subscriptions_root_screen.dart';
 import 'in_app_notification_hub.dart';
 import 'marketing_flow_service.dart';
+import '../widgets/property_viewing_panel.dart';
 
 /// توجيه موحّد عالمي من صف `in_app_notifications` — أي شاشة في التطبيق تستخدم [open] فقط.
 class InAppNotificationRouter {
   InAppNotificationRouter._();
 
   /// مسارات الجذر (مع [AppOrphanRouteChrome] في [main.dart]) — لا تُفتح داخل [Navigator] الداخلي للوحة.
+  static bool _hubIsCurrent(BuildContext context) {
+    final name = (ModalRoute.of(context)?.settings.name ?? '').trim();
+    return name == CommunicationHubNavigation.routeName;
+  }
+
+  static void _leaveHubIfCovering(NavigatorState nav, BuildContext context) {
+    if (!_hubIsCurrent(context)) return;
+    if (nav.canPop()) nav.pop();
+  }
+
   static Future<T?> _pushRootNamed<T extends Object?>(
     BuildContext context,
     String name, {
     Object? arguments,
   }) {
     if (!context.mounted) return Future<T?>.value(null);
-    return Navigator.of(context, rootNavigator: true).pushNamed<T>(
+    final nav = Navigator.of(context, rootNavigator: true);
+    _leaveHubIfCovering(nav, context);
+    return nav.pushNamed<T>(
       name,
       arguments: arguments,
     );
@@ -55,14 +70,22 @@ class InAppNotificationRouter {
     String lang,
   ) async {
     final copy = Map<String, dynamic>.from(row);
-    if (_onUserDashboardRoute(context)) {
-      InAppDashboardDeepLink.pending.value = copy;
+    final nav = Navigator.of(context, rootNavigator: true);
+    final onHub = _hubIsCurrent(context);
+    if (onHub) _leaveHubIfCovering(nav, context);
+    if (_onUserDashboardRoute(context) || onHub) {
+      // المركز يغطي اللوحة. إغلاقه ثم تسليم الرابط فوراً، دون انتظار إغلاق اللوحة.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        InAppDashboardDeepLink.pending.value = copy;
+      });
       return;
     }
-    await Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      PostAuthNavigation.resolveDashboardRoute('/userDashboard'),
-      (r) => false,
-      arguments: <String, dynamic>{'lang': lang},
+    unawaited(
+      nav.pushNamedAndRemoveUntil(
+        PostAuthNavigation.resolveDashboardRoute('/userDashboard'),
+        (r) => false,
+        arguments: <String, dynamic>{'lang': lang},
+      ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       InAppDashboardDeepLink.pending.value = copy;
@@ -330,6 +353,13 @@ class InAppNotificationRouter {
 
     if (deepRoute == InAppDeepRoutes.chat) {
       await _goDashboard(context, enriched, lang);
+      return;
+    }
+
+    if (typeLower.startsWith('viewing_')) {
+      if (context.mounted) {
+        await openViewingRequestSheet(context, row: enriched, isAr: isAr);
+      }
       return;
     }
 

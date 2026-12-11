@@ -60,4 +60,30 @@ void main() {
 
     expect(focus.hasFocus, isFalse);
   });
+
+  testWidgets('validation reads text already in the controller', (tester) async {
+    final controller = TextEditingController(text: '1010100');
+    addTearDown(controller.dispose);
+    final formKey = GlobalKey<FormState>();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Form(
+            key: formKey,
+            child: AqarTextFormField(
+              controller: controller,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(formKey.currentState!.validate(), isTrue);
+    await tester.pump();
+    expect(find.text('مطلوب'), findsNothing);
+    expect(find.text('1010100'), findsOneWidget);
+  });
 }

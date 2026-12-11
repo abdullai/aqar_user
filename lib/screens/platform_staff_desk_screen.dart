@@ -24,6 +24,7 @@ import '../core/utils/profile_greeting_from_row.dart';
 import '../core/utils/profile_verification_status.dart';
 import '../core/workflow/app_role_helper.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/occasion_theme_admin_panel.dart';
 import '../main.dart' show langNotifier, setAppLang, setAppTheme;
 import '../models.dart';
 import '../services/account_management_service.dart';
@@ -36,6 +37,7 @@ import '../widgets/aqar_text_field.dart';
 import '../widgets/subscription_staff_reports_panel.dart';
 import '../widgets/pdf_print_preview_overlay.dart';
 import '../widgets/staff_listing_integrity_panel.dart';
+import '../widgets/staff_offer_acks_panel.dart';
 import '../widgets/support/support_labeled_table.dart';
 
 /// لوحة تشغيل المنصة — قرارات مالية/حظر عبر RPC + تدقيق فقط.
@@ -3479,6 +3481,21 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           title: Text(l10n.themeDark),
           onTap: () => unawaited(setAppTheme(ThemeMode.dark)),
         ),
+        const SizedBox(height: 18),
+        Text(
+          widget.lang == 'en'
+              ? 'Occasion themes'
+              : 'مظاهر المناسبات',
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          widget.lang == 'en'
+              ? 'Published themes appear under Appearance → Custom. National Day, Founding Day, and later occasions are managed here.'
+              : 'المظاهر المنشورة تظهر تحت المظهر ثم مخصص. اليوم الوطني ويوم التأسيس والمناسبات اللاحقة تُدار من هنا.',
+          style: const TextStyle(height: 1.4, fontWeight: FontWeight.w600),
+        ),
+        OccasionThemeAdminPanel(isAr: widget.lang != 'en'),
       ],
     );
   }
@@ -3811,6 +3828,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             icon: Icons.local_offer_outlined,
             label: l10n.opsDeskTabPromos,
             page: _promoTab(l10n),
+          ),
+        if (_isOwner || _canFinance || _canSupport)
+          (
+            id: 'acks',
+            icon: Icons.gavel_outlined,
+            label: _isAr ? 'الإقرارات' : 'Acknowledgments',
+            page: StaffOfferAcksPanel(isAr: _isAr),
           ),
         if (_canFinance)
           (

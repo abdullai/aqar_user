@@ -68,6 +68,7 @@ class RequestSummaryRow {
     this.valueWidget,
     this.emphasize = false,
     this.maxLines = 8,
+    this.centerCross = false,
   });
 
   final String label;
@@ -77,6 +78,9 @@ class RequestSummaryRow {
 
   /// `null` = التفاف كامل دون قص. الرقم = حد أقصى مع نقاط إن تجاوز.
   final int? maxLines;
+
+  /// يوسّط عنوان الخانة مقابل النص عندما يمتد على أكثر من سطر.
+  final bool centerCross;
 
   bool get hasContent {
     if (valueWidget != null) return true;
@@ -115,7 +119,9 @@ class _SummaryTableRow extends StatelessWidget {
         ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: row.centerCross
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
           Expanded(
             flex: narrow ? 4 : 5,

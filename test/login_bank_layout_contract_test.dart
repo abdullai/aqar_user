@@ -84,7 +84,7 @@ void main() {
     final chrome = File('lib/widgets/auth_top_chrome.dart').readAsStringSync();
     expect(
       chrome,
-      contains('screen.shortestSide >= 600 && screen.width >= 840'),
+      contains('labelsForWidth'),
     );
 
     final settings = File('lib/screens/settings_page.dart').readAsStringSync();

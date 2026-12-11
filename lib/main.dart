@@ -85,6 +85,7 @@ import 'services/session_manager.dart';
 import 'services/connectivity_guard.dart';
 import 'theme.dart';
 import 'core/theme/app_accent.dart';
+import 'core/theme/occasion_themes.dart';
 import 'core/theme/app_appearance_bridge.dart';
 import 'core/gestures/app_keyboard_inset.dart';
 import 'core/gestures/app_outside_unfocus.dart';
@@ -417,6 +418,7 @@ Future<void> main() async {
     ChatMessageSoundPrefs.loadFromPrefs(),
     ListingDateDisplay.loadFromPrefs(),
     loadAppAccentFromPrefs(),
+    OccasionThemeCatalog.load(),
     AccountRoleCache.loadFromPrefs(),
   ]);
   reloadAppAppearanceFromStoredPrefs = () async {
@@ -449,6 +451,9 @@ Future<void> main() async {
     url: SupabaseConfig.supabaseUrl,
     anonKey: supabaseAnon,
   );
+  OccasionThemeCatalog.onApplyMode = setAppTheme;
+  OccasionThemeCatalog.currentMode = () => themeModeNotifier.value;
+  await OccasionThemeCatalog.load();
 
   await UserAppearanceSession.applyNotifiersToMatchStoredSession(
     langNotifier: langNotifier,
@@ -1485,7 +1490,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                             final l = (args['lang'] ?? '').toString();
                             if (l.isNotEmpty) resolvedLang = l;
                           }
-                          if (requestId.isEmpty) return const GateScreen();
+                          if (requestId.isEmpty) return const _DropToHome();
                           return ListingRequestStatusPage(
                             requestId: requestId,
                             lang: resolvedLang,
@@ -1501,7 +1506,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                             final l = (args['lang'] ?? '').toString();
                             if (l.isNotEmpty) resolvedLang = l;
                           }
-                          if (requestId.isEmpty) return const GateScreen();
+                          if (requestId.isEmpty) return const _DropToHome();
                           return OwnerOffersPage(
                             requestId: requestId,
                             lang: resolvedLang,
@@ -1519,7 +1524,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                             final l = (args['lang'] ?? '').toString();
                             if (l.isNotEmpty) resolvedLang = l;
                           }
-                          if (requestId.isEmpty) return const GateScreen();
+                          if (requestId.isEmpty) return const _DropToHome();
                           return SubmitOfferPage(
                             requestId: requestId,
                             lang: resolvedLang,
@@ -1536,7 +1541,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                             final l = (args['lang'] ?? '').toString();
                             if (l.isNotEmpty) resolvedLang = l;
                           }
-                          if (requestId.isEmpty) return const GateScreen();
+                          if (requestId.isEmpty) return const _DropToHome();
                           return SubmitPermitsPage(
                             requestId: requestId,
                             lang: resolvedLang,
@@ -1559,7 +1564,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                             if (l.isNotEmpty) resolvedLang = l;
                           }
                           if (contractId.trim().isEmpty) {
-                            return const GateScreen();
+                            return const _DropToHome();
                           }
                           return ContractVerifyPage(
                             contractId: contractId.trim(),
@@ -1580,6 +1585,29 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
       },
     );
   }
+}
+
+/// مسار بلا معرّف (رابط ناقص أو تحديث صفحة فقد الوسائط) — العودة للبداية
+/// بدل بوابة الدخول التي لا تخص هذا الطلب.
+class _DropToHome extends StatefulWidget {
+  const _DropToHome();
+
+  @override
+  State<_DropToHome> createState() => _DropToHomeState();
+}
+
+class _DropToHomeState extends State<_DropToHome> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class StartRouter extends StatefulWidget {
@@ -1744,16 +1772,30 @@ class _StartRouterState extends State<StartRouter> {
     final sb = Supabase.instance.client;
     Session? session = sb.auth.currentSession;
 
-    // جلسة Auth حية تلغي prefs الضيف المتأخرة (كانت تسبب إقلاع مزدوج على الويب).
+    // ضيف صريح مع JWT متبقٍ من خروج سابق: امسح الجلسة وابقَ ضيفاً.
+    // جلسة مستخدم حيّة (entryMode = user) تلغي علامة ضيف متأخرة.
+    if (session != null && (guestMode || entryMode == 'guest')) {
+      final explicitGuest = entryMode == 'guest';
+      if (explicitGuest) {
+        try {
+          await SessionManager.clearLocalAuthSessionForPublicReads(sb);
+        } catch (_) {}
+        if (sb.auth.currentSession != null) {
+          try {
+            await AuthLocalSignOut.signOutLocal(sb);
+          } catch (_) {}
+        }
+        session = null;
+      } else {
+        try {
+          await prefs.setBool(kPrefGuestMode, false);
+          await prefs.setString(kPrefEntryMode, 'user');
+        } catch (_) {}
+        if (!_isCurrentResolve(generation)) return;
+      }
+    }
     final bool isGuest =
         (session == null) && (guestMode || entryMode == 'guest');
-    if (session != null && (guestMode || entryMode == 'guest')) {
-      try {
-        await prefs.setBool(kPrefGuestMode, false);
-        await prefs.setString(kPrefEntryMode, 'user');
-      } catch (_) {}
-      if (!_isCurrentResolve(generation)) return;
-    }
 
     if (kIsWeb && session != null && !isGuest) {
       final forceReauth = await shouldForceWebReauthDueToIdle();

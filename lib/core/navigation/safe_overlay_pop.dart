@@ -164,11 +164,16 @@ abstract final class SafeOverlayPop {
   }
 }
 
-/// يتذكّر تبويب اللوحة عند فتح أي صفحة ويعيده عند إغلاقها.
+/// يربط كل صفحة بالتبويب الذي فُتحت منه.
+///
+/// الإغلاق يعيد تبويب تلك الصفحة فقط. أي استرجاع لتبويب آخر (غالباً الرئيسية
+/// من مسار قديم أو من رجوع المتصفح بعد زر X) يُتجاهل ما دام [pin] فعالاً.
 abstract final class DashboardReturnMemory {
   static int? Function()? readTab;
   static void Function(int tab)? writeTab;
-  static final List<int> _tabs = <int>[];
+  static final Expando<int> _routeTab = Expando<int>('dashboardTab');
+  static int? pinnedTab;
+  static DateTime? pinUntil;
 
   static bool tracks(Route<dynamic> route) {
     if (route is PopupRoute<dynamic>) return false;
@@ -176,15 +181,48 @@ abstract final class DashboardReturnMemory {
     return !SafeOverlayPop.isShellRoute(route);
   }
 
-  static void remember() {
-    final tab = readTab?.call();
-    if (tab == null) return;
-    _tabs.add(tab);
+  /// يثبت تبويب المستخدم طوال فتح الصفحة وبعد إغلاقها بمدة قصيرة.
+  static void pin(int tab, {Duration tail = const Duration(milliseconds: 900)}) {
+    pinnedTab = tab;
+    pinUntil = DateTime.now().add(tail);
   }
 
-  static void restore() {
-    if (_tabs.isEmpty) return;
-    final tab = _tabs.removeLast();
+  /// يمدّد الحماية دون استبدال تبويب الفتح الأول.
+  static void extendPin(
+    int tab, {
+    Duration tail = const Duration(milliseconds: 900),
+  }) {
+    pinnedTab ??= tab;
+    pinUntil = DateTime.now().add(tail);
+  }
+
+  static void clearPin() {
+    pinnedTab = null;
+    pinUntil = null;
+  }
+
+  static bool blocks(int saved) {
+    final pin = pinnedTab;
+    final until = pinUntil;
+    if (pin == null || until == null) return false;
+    if (!DateTime.now().isBefore(until)) {
+      pinnedTab = null;
+      pinUntil = null;
+      return false;
+    }
+    return saved != pin;
+  }
+
+  static void attach(Route<dynamic> route) {
+    final tab = readTab?.call();
+    if (tab == null) return;
+    _routeTab[route] = tab;
+  }
+
+  static void restoreRoute(Route<dynamic> route) {
+    final tab = _routeTab[route];
+    _routeTab[route] = null;
+    if (tab == null || blocks(tab)) return;
     writeTab?.call(tab);
   }
 }

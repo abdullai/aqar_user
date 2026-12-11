@@ -96,7 +96,9 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                     widget.controller.text,
                   ).replaceAll(RegExp(r'[^0-9]'), '');
                   final active = digits.length.clamp(0, widget.length - 1);
-                  return Row(
+                  return Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(
                     children: List.generate(widget.length, (index) {
                       final filled = index < digits.length;
                       final focused = _focus.hasFocus && index == active &&
@@ -135,6 +137,7 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                         ),
                       );
                     }),
+                  ),
                   );
                 },
               ),
@@ -148,6 +151,7 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                 autofocus: widget.hideSystemKeyboard ? false : widget.autofocus,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
+                textDirection: TextDirection.ltr,
                 textAlign: TextAlign.center,
                 enableSuggestions: false,
                 autocorrect: false,

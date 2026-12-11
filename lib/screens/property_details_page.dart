@@ -801,6 +801,17 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     });
   }
 
+  /// طلب المعاينة للزائر فقط، وبعد النشر العام. الناشر يرد من الإشعار.
+  bool get _showPropertyViewingRequest {
+    if (_isGuest || !_isPublishedLikeListing) return false;
+    final me = widget.currentUserId.trim();
+    if (me.isEmpty) return false;
+    if (me == _property.ownerId.trim()) return false;
+    final publisher = (_property.publishedByMarketerId ?? '').trim();
+    if (publisher.isNotEmpty && me == publisher) return false;
+    return true;
+  }
+
   bool get _isPublishedLikeListing {
     final reqWf = (_resolvedListingRequestWorkflow ?? '').trim().toLowerCase();
     if (const {
@@ -2581,6 +2592,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         commissionKind: _property.marketingCommissionKind,
         commissionRate: _property.marketingCommissionRate,
         commissionAmount: _property.marketingCommissionAmount,
+        marketerOfferSar: _property.marketingCommissionKind == 'none' &&
+                _property.marketingCommissionAmount > 0
+            ? _property.marketingCommissionAmount
+            : null,
         currencyCode: _currencyCode,
       );
 
@@ -5806,7 +5821,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               ) ==
                               'rent',
                         ),
-                      if (!_isGuest && _property.ownerId.trim().isNotEmpty)
+                      if (_showPropertyViewingRequest)
                         PropertyViewingPanel(
                           key: ValueKey('viewing_${_property.id}'),
                           propertyId: _property.id,

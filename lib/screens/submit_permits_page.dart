@@ -36,6 +36,12 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
   final _falLicense = TextEditingController();
   final _deedDocNo = TextEditingController();
   final _notes = TextEditingController();
+  final _regaCity = TextEditingController();
+  final _regaDistrict = TextEditingController();
+  final _regaStreet = TextEditingController();
+  final _regaPrice = TextEditingController();
+  final _regaArea = TextEditingController();
+  final _regaRooms = TextEditingController();
   final _marketerEntity = TextEditingController();
   final _marketerBrandImageUrl = TextEditingController();
 
@@ -72,6 +78,12 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
   @override
   void dispose() {
     _licenseNo.dispose();
+    _regaCity.dispose();
+    _regaDistrict.dispose();
+    _regaStreet.dispose();
+    _regaPrice.dispose();
+    _regaArea.dispose();
+    _regaRooms.dispose();
     _issueDate.dispose();
     _expiryDate.dispose();
     _falLicense.dispose();
@@ -157,6 +169,16 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
       final entityName = _marketerEntity.text.trim();
       final payload = <String, dynamic>{
         'rega_ad_license_number': _licenseNo.text.trim(),
+        if (_regaCity.text.trim().isNotEmpty) 'rega_city': _regaCity.text.trim(),
+        if (_regaDistrict.text.trim().isNotEmpty)
+          'rega_district': _regaDistrict.text.trim(),
+        if (_regaStreet.text.trim().isNotEmpty)
+          'rega_street': _regaStreet.text.trim(),
+        if (_regaPrice.text.trim().isNotEmpty)
+          'rega_unit_price': _regaPrice.text.trim(),
+        if (_regaArea.text.trim().isNotEmpty)
+          'rega_area_sqm': _regaArea.text.trim(),
+        if (_regaRooms.text.trim().isNotEmpty) 'rega_rooms': _regaRooms.text.trim(),
         'rega_issue_date': _issueDate.text.trim(),
         'rega_expiry_date': _expiryDate.text.trim(),
         'fal_broker_license_number': _falLicense.text.trim(),
@@ -274,6 +296,73 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
                           decoration: InputDecoration(
                             labelText:
                                 _t('رقم ترخيص الإعلان', 'Ad license number'),
+                            helperText: _t(
+                              'في مرحلة التطوير يُقبل أي رقم. ما تنسخه من الهيئة يصحّح بيانات الإعلان عند النشر.',
+                              'During development any number is accepted. Fields copied from the authority correct the listing at publish.',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaCity,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'المدينة كما في الهيئة (اختياري)',
+                              'City as on the authority record (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaDistrict,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'الحي كما في الهيئة (اختياري)',
+                              'District as on the authority record (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaStreet,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'الشارع كما في الهيئة (اختياري)',
+                              'Street as on the authority record (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaPrice,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'السعر كما في الهيئة (اختياري)',
+                              'Price as on the authority record (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaArea,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'المساحة كما في الهيئة (اختياري)',
+                              'Area as on the authority record (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AqarTextField(
+                          controller: _regaRooms,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: _t(
+                              'الغرف كما في الهيئة (اختياري)',
+                              'Rooms as on the authority record (optional)',
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),

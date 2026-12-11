@@ -31,6 +31,37 @@ class InboxOverflowAction {
   final String label;
 }
 
+/// زر النقاط الثلاث نفسه المستخدم في صف التصفية، لرفعه إلى صف العنوان.
+Widget inboxOverflowMenuButton({
+  required List<InboxOverflowAction> actions,
+  required ValueChanged<String>? onSelected,
+  String? tooltip,
+}) {
+  return PopupMenuButton<String>(
+    tooltip: tooltip,
+    icon: const Icon(Icons.more_vert_rounded),
+    onSelected: onSelected,
+    itemBuilder: (ctx) => [
+      for (final a in actions)
+        PopupMenuItem<String>(
+          value: a.value,
+          child: Row(
+            children: [
+              Icon(a.icon, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  a.label,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
 /// صف واحد: شرائح التصفية + أيقونات (بحث/المزيد) بلا صف أدوات مكرر.
 class InboxSurfaceChrome extends StatelessWidget {
   const InboxSurfaceChrome({
@@ -97,28 +128,10 @@ class InboxSurfaceChrome extends StatelessWidget {
               ),
             ...trailing,
             if (overflowActions.isNotEmpty)
-              PopupMenuButton<String>(
-                tooltip: overflowTooltip,
-                icon: const Icon(Icons.more_vert_rounded),
+              inboxOverflowMenuButton(
+                actions: overflowActions,
                 onSelected: onOverflowSelected,
-                itemBuilder: (ctx) => [
-                  for (final a in overflowActions)
-                    PopupMenuItem<String>(
-                      value: a.value,
-                      child: Row(
-                        children: [
-                          Icon(a.icon, size: 22),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              a.label,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                tooltip: overflowTooltip,
               ),
           ],
         ),

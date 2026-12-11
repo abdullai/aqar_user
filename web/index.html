@@ -191,6 +191,46 @@
       }, 1000);
     })();
   </script>
+  <script>
+    /* حقول عادية: لا شريط بطاقات/حفظ كلمة مرور فوق لوحة الجوال.
+       حقول الدخول والدفع تحتفظ بـ autocomplete الذي يضعه Flutter. */
+    (function () {
+      function quiet(el) {
+        if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+        var type = (el.type || '').toLowerCase();
+        var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+        var credential = type === 'password' ||
+          ac.indexOf('password') >= 0 ||
+          ac.indexOf('username') >= 0 ||
+          ac.indexOf('cc-') >= 0 ||
+          ac.indexOf('one-time-code') >= 0;
+        if (credential) return;
+        if (el.getAttribute('autocomplete') !== 'off') {
+          el.setAttribute('autocomplete', 'off');
+        }
+        el.setAttribute('autocorrect', 'off');
+        el.setAttribute('autocapitalize', 'off');
+        el.spellcheck = false;
+      }
+      document.addEventListener('focusin', function (e) { quiet(e.target); }, true);
+      try {
+        var obs = new MutationObserver(function (records) {
+          for (var i = 0; i < records.length; i++) {
+            var nodes = records[i].addedNodes;
+            for (var j = 0; j < nodes.length; j++) {
+              var n = nodes[j];
+              if (!n || n.nodeType !== 1) continue;
+              quiet(n);
+              if (n.querySelectorAll) {
+                n.querySelectorAll('input, textarea').forEach(quiet);
+              }
+            }
+          }
+        });
+        obs.observe(document.documentElement, { childList: true, subtree: true });
+      } catch (e) {}
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

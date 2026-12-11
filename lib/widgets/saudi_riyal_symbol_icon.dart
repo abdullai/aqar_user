@@ -80,34 +80,30 @@ class SaudiRiyalSymbolIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = size.clamp(8.0, 48.0);
+    final h = (size * 0.92).clamp(8.0, 40.0);
     final w = h * aspectRatio;
     return Padding(
       padding: padding ?? EdgeInsets.zero,
       child: SizedBox(
         width: w,
         height: h,
-        child: OverflowBox(
-          maxWidth: w + 1,
-          maxHeight: h + 1,
+        child: SvgPicture.asset(
+          assetPath,
+          width: w,
+          height: h,
+          fit: BoxFit.contain,
           alignment: Alignment.center,
-          child: SvgPicture.asset(
-            assetPath,
-            width: w,
-            height: h,
-            fit: BoxFit.contain,
-            colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-            semanticsLabel: 'SAR',
-            placeholderBuilder: (_) => FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '\u{FDFC}',
-                style: TextStyle(
-                  fontSize: h * 0.82,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                  height: 1.0,
-                ),
+          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+          semanticsLabel: 'SAR',
+          placeholderBuilder: (_) => FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '\u{FDFC}',
+              style: TextStyle(
+                fontSize: h * 0.82,
+                fontWeight: FontWeight.w800,
+                color: color,
+                height: 1.0,
               ),
             ),
           ),

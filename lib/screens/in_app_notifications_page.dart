@@ -5,12 +5,14 @@ import 'dart:convert';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/app_branding.dart';
 import '../core/platform/viewport_scroll_policy.dart';
 import '../core/l10n/locale_content.dart';
 import '../core/utils/search_normalize.dart';
+import '../core/utils/users_profiles_safe_select.dart';
 import '../core/notifications/in_app_notification_catalog.dart';
 import '../core/input/locale_text_input_guard.dart';
 import '../models.dart';
@@ -63,6 +65,9 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   String? _err;
   List<Map<String, dynamic>> _items = const [];
   List<AdItem> _hubAds = const [];
+  final Map<String, String> _actorAvatars = {};
+  final Set<String> _readAdIds = {};
+  final Set<String> _hiddenAdIds = {};
   bool _selectMode = false;
   bool _searchOpen = false;
   final Set<String> _selectedIds = {};
@@ -92,6 +97,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         if (mounted) setState(() {});
       });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _loadAdInboxPrefs();
       try {
         await NotificationService.clearOsApplicationIconBadge();
       } catch (_) {}
@@ -119,6 +125,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               .where((r) => !MarketingFlowService.isOpsCampaignNotificationRow(r))
               .toList();
       setState(() => _items = filtered);
+      unawaited(_loadActorAvatars(filtered));
       if (widget.campaignsOnly) {
         final ads = await AdsService.loadAds(
           lang: widget.lang,
@@ -204,6 +211,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     };
     if (known.contains(type)) return true;
     if (type.startsWith('offer_')) return true;
+    if (type.startsWith('viewing_')) return true;
     if (type.contains('contract')) return true;
     if (type.contains('permit')) return true;
     if (type.contains('listing')) return true;
@@ -232,13 +240,36 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         final ub = _isUnread(b) ? 1 : 0;
         if (ua != ub) return ub.compareTo(ua);
       }
-      final ta = DateTime.tryParse((a['created_at'] ?? '').toString()) ??
-          DateTime.fromMillisecondsSinceEpoch(0);
-      final tb = DateTime.tryParse((b['created_at'] ?? '').toString()) ??
-          DateTime.fromMillisecondsSinceEpoch(0);
-      return tb.compareTo(ta);
+      return _rowTime(b).compareTo(_rowTime(a));
     });
-    return list;
+    final seenIds = <String>{};
+    final seenTopics = <String>{};
+    final unique = <Map<String, dynamic>>[];
+    for (final n in list) {
+      final id = (n['id'] ?? '').toString().trim();
+      if (id.isNotEmpty && !seenIds.add(id)) continue;
+      final data = _dataMap(n);
+      final entity = (n['entity_id'] ??
+              data['entity_id'] ??
+              data['request_id'] ??
+              data['property_id'] ??
+              '')
+          .toString()
+          .trim();
+      final topic =
+          '${(n['type'] ?? '').toString().trim()}|$entity|${_titleForRow(n)}';
+      if (entity.isNotEmpty && !seenTopics.add(topic)) continue;
+      unique.add(n);
+    }
+    return unique;
+  }
+
+  DateTime _rowTime(Map<String, dynamic> row) {
+    for (final key in const ['created_at', 'updated_at', 'sent_at']) {
+      final parsed = DateTime.tryParse((row[key] ?? '').toString());
+      if (parsed != null) return parsed;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   String _titleForRow(Map<String, dynamic> row) {
@@ -437,9 +468,35 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     await _runArchive(id);
   }
 
+  ({List<String> notes, List<String> ads}) _splitSelected(List<String> ids) {
+    final notes = <String>[];
+    final ads = <String>[];
+    for (final id in ids) {
+      if (id.startsWith('ad:')) {
+        final bare = id.substring(3).trim();
+        if (bare.isNotEmpty) ads.add(bare);
+      } else if (id.trim().isNotEmpty) {
+        notes.add(id);
+      }
+    }
+    return (notes: notes, ads: ads);
+  }
+
   Future<void> _runBulkArchive() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty) return;
+    final split = _splitSelected(_selectedIds.toList());
+    final ids = split.notes;
+    if (split.ads.isNotEmpty) {
+      setState(() => _hiddenAdIds.addAll(split.ads));
+      await _persistAdInboxPrefs();
+    }
+    if (ids.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+      return;
+    }
     if (_tabCtrl.index == _archiveIndex) {
       for (final id in ids) {
         try {
@@ -464,8 +521,20 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   }
 
   Future<void> _runBulkDelete() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty) return;
+    final split = _splitSelected(_selectedIds.toList());
+    final ids = split.notes;
+    if (split.ads.isNotEmpty) {
+      setState(() => _hiddenAdIds.addAll(split.ads));
+      await _persistAdInboxPrefs();
+    }
+    if (ids.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+      return;
+    }
     await CommunicationHubService.deleteNotificationsBulk(
       Supabase.instance.client,
       ids,
@@ -482,12 +551,180 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     await _load();
   }
 
+  static const _readAdsKey = 'hub_campaign_read_ad_ids';
+  static const _hiddenAdsKey = 'hub_campaign_hidden_ad_ids';
+
+  Future<void> _loadAdInboxPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _readAdIds
+        ..clear()
+        ..addAll(prefs.getStringList(_readAdsKey) ?? const []);
+      _hiddenAdIds
+        ..clear()
+        ..addAll(prefs.getStringList(_hiddenAdsKey) ?? const []);
+    } catch (_) {}
+  }
+
+  Future<void> _persistAdInboxPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_readAdsKey, _readAdIds.toList());
+      await prefs.setStringList(_hiddenAdsKey, _hiddenAdIds.toList());
+    } catch (_) {}
+  }
+
+  List<AdItem> _visibleAds() {
+    if (!widget.campaignsOnly || _tabCtrl.index != 0) return const [];
+    return _hubAds.where((a) => !_hiddenAdIds.contains(a.id)).toList();
+  }
+
+  bool _adSelected(String id) => _selectedIds.contains('ad:$id');
+
+  Future<void> _loadActorAvatars(List<Map<String, dynamic>> rows) async {
+    final self = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final ids = <String>{};
+    for (final row in rows) {
+      final id = _actorId(row);
+      if (id != null && id != self) ids.add(id);
+    }
+    if (ids.isEmpty) return;
+    try {
+      final profiles = await UsersProfilesSafeSelect.fetchProfilesByIds(
+        Supabase.instance.client,
+        ids,
+      );
+      if (!mounted) return;
+      final next = <String, String>{};
+      for (final id in ids) {
+        final url = (profiles[id]?['avatar_url'] ?? '').toString().trim();
+        if (url.isNotEmpty) next[id] = url;
+      }
+      setState(() => _actorAvatars.addAll(next));
+    } catch (_) {}
+  }
+
+  String? _actorId(Map<String, dynamic> row) {
+    final data = _dataMap(row);
+    const keys = [
+      'actor_user_id',
+      'from_user_id',
+      'sender_id',
+      'counterparty_id',
+      'marketer_user_id',
+      'owner_user_id',
+      'publisher_id',
+      'requester_id',
+      'offerer_id',
+    ];
+    for (final key in keys) {
+      final value = (data[key] ?? row[key] ?? '').toString().trim();
+      if (value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
+  Widget _actorAvatar({
+    required Map<String, dynamic> row,
+    required Color accent,
+    required IconData icon,
+  }) {
+    final id = _actorId(row);
+    final url = id == null ? '' : (_actorAvatars[id] ?? '');
+    if (url.isEmpty) {
+      return Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Icon(icon, color: accent),
+      );
+    }
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Icon(icon, color: accent),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCampaignAd(AdItem ad) async {
+    setState(() => _readAdIds.add(ad.id));
+    await _persistAdInboxPrefs();
+    if (!mounted) return;
+    final link = (ad.linkUrl ?? '').trim();
+    final fromLink = RegExp(
+      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+    ).firstMatch(link)?.group(0);
+    final propertyId = (ad.propertyId ?? fromLink ?? '').trim();
+    final nav = Navigator.of(context, rootNavigator: true);
+    final onHub =
+        (ModalRoute.of(context)?.settings.name ?? '') == '/app_communication_hub';
+    if (propertyId.isNotEmpty) {
+      if (onHub && nav.canPop()) nav.pop();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        InAppDashboardDeepLink.pending.value = {
+          'id': 'ad-${ad.id}',
+          'type': 'listing',
+          'data': {
+            'deep_route': 'property_details',
+            'property_id': propertyId,
+            'preview_property_id': propertyId,
+          },
+        };
+      });
+      return;
+    }
+    final uri = Uri.tryParse(link);
+    if (uri != null && uri.hasScheme) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isAr
+              ? 'هذا الإعلان بلا وجهة داخل التطبيق.'
+              : 'This ad has no in-app destination.',
+        ),
+      ),
+    );
+  }
+
   Widget _adTile(AdItem ad, AppLocalizations l10n) {
+    final unread = !_readAdIds.contains(ad.id);
+    final selected = _adSelected(ad.id);
+    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final title = ad.title(_lang);
     final sub = ad.subtitle(_lang);
     final cover = ad.bestCoverUrl();
     return ListTile(
-      leading: cover != null
+      tileColor: selected
+          ? cs.primaryContainer.withValues(alpha: 0.28)
+          : unread
+              ? (dark ? const Color(0xFF16352C) : const Color(0xFFD7EFE4))
+              : (dark ? const Color(0xFF121816) : const Color(0xFFF3F5F4)),
+      leading: _selectMode
+          ? Icon(
+              selected ? Icons.check_circle : Icons.circle_outlined,
+              color: selected ? cs.primary : cs.outline,
+            )
+          : cover != null
           ? ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.network(
@@ -504,15 +741,60 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         title,
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
-      subtitle: sub.trim().isEmpty ? null : Text(sub),
-      trailing: const Icon(Icons.open_in_new_rounded),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sub.trim().isNotEmpty) Text(sub),
+          const SizedBox(height: 4),
+          Text(
+            unread
+                ? (_isAr ? 'غير مقروء' : 'Unread')
+                : (_isAr ? 'مقروء' : 'Read'),
+            style: TextStyle(
+              color: unread ? cs.primary : cs.onSurfaceVariant,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+          if (!_selectMode)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: InboxRowActions(
+                isAr: _isAr,
+                onRead: () {
+                  setState(() => _readAdIds.add(ad.id));
+                  unawaited(_persistAdInboxPrefs());
+                },
+                onUnread: () {
+                  setState(() => _readAdIds.remove(ad.id));
+                  unawaited(_persistAdInboxPrefs());
+                },
+                onArchive: () {
+                  setState(() => _hiddenAdIds.add(ad.id));
+                  unawaited(_persistAdInboxPrefs());
+                },
+                onDelete: () {
+                  setState(() => _hiddenAdIds.add(ad.id));
+                  unawaited(_persistAdInboxPrefs());
+                },
+              ),
+            ),
+        ],
+      ),
+      trailing: Icon(Icons.chevron_right_rounded, color: cs.outline),
       onTap: () {
-        final u = (ad.linkUrl ?? '').trim();
-        if (u.isEmpty) return;
-        final uri = Uri.tryParse(u);
-        if (uri != null) {
-          unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+        if (_selectMode) {
+          setState(() {
+            final key = 'ad:${ad.id}';
+            if (_selectedIds.contains(key)) {
+              _selectedIds.remove(key);
+            } else {
+              _selectedIds.add(key);
+            }
+          });
+          return;
         }
+        unawaited(_openCampaignAd(ad));
       },
     );
   }
@@ -544,13 +826,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       tileColor: selected
           ? cs.primaryContainer.withValues(alpha: 0.28)
           : unread
-              ? (dark
-                  ? Color.alphaBlend(
-                      cs.primary.withValues(alpha: 0.20),
-                      cs.surface,
-                    )
-                  : const Color(0xFFE4EDE7))
-              : null,
+              ? (dark ? const Color(0xFF16352C) : const Color(0xFFD7EFE4))
+              : (dark ? const Color(0xFF121816) : const Color(0xFFF3F5F4)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       leading: _selectMode
           ? Icon(
@@ -560,15 +837,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
           : Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, color: accent),
-          ),
+          _actorAvatar(row: n, accent: accent, icon: icon),
           if (unread)
             PositionedDirectional(
               top: -2,
@@ -611,12 +880,22 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              unread
+                  ? (_isAr ? 'غير مقروء' : 'Unread')
+                  : (_isAr ? 'مقروء' : 'Read'),
+              style: TextStyle(
+                color: unread ? cs.primary : cs.onSurfaceVariant,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
             if (body.trim().isNotEmpty) Text(body),
             if ((dataMap['media_url'] ?? '').toString().trim().isNotEmpty) ...[
               const SizedBox(height: 8),
               _mediaThumb((dataMap['media_url'] ?? '').toString().trim()),
             ],
-            if (singleActions)
+            if (!_selectMode || singleActions)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: InboxRowActions(
@@ -738,8 +1017,20 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   }
 
   Future<void> _runBulkMarkRead() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty) return;
+    final split = _splitSelected(_selectedIds.toList());
+    if (split.ads.isNotEmpty) {
+      setState(() => _readAdIds.addAll(split.ads));
+      await _persistAdInboxPrefs();
+    }
+    final ids = split.notes;
+    if (ids.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+      return;
+    }
     setState(() {
       _items = [
         for (final e in _items)
@@ -763,8 +1054,20 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   }
 
   Future<void> _runBulkMarkUnread() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty) return;
+    final split = _splitSelected(_selectedIds.toList());
+    if (split.ads.isNotEmpty) {
+      setState(() => _readAdIds.removeAll(split.ads));
+      await _persistAdInboxPrefs();
+    }
+    final ids = split.notes;
+    if (ids.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+      return;
+    }
     setState(() {
       _items = [
         for (final e in _items)
@@ -813,7 +1116,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
 
   Widget _surfaceHeader(AppLocalizations l10n) {
     final visible = _filteredInbox(_visibleItems());
-    final hasItems = !_loading && _items.isNotEmpty;
+    final adsNow = _visibleAds();
+    final hasItems = !_loading && (_items.isNotEmpty || adsNow.isNotEmpty);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -890,11 +1194,11 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
           ],
           onOverflowSelected: _onOverflow,
         ),
-        if (_selectedIds.length > 1)
+        if (_selectMode && _selectedIds.isNotEmpty)
           InboxBulkToolbar(
             isAr: _isAr,
             selectedCount: _selectedIds.length,
-            totalCount: visible.length,
+            totalCount: visible.length + adsNow.length,
             onSelectAll: () {
               setState(() {
                 _selectedIds
@@ -903,7 +1207,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                     visible
                         .map((e) => (e['id'] ?? '').toString())
                         .where((s) => s.isNotEmpty),
-                  );
+                  )
+                  ..addAll(adsNow.map((a) => 'ad:${a.id}'));
               });
             },
             onClearSelection: () => setState(() => _selectedIds.clear()),
@@ -950,7 +1255,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         ),
       );
     }
-    final ads = widget.campaignsOnly && _tabCtrl.index == 0 ? _hubAds : const <AdItem>[];
+    final ads = _visibleAds();
     if (_items.isEmpty && ads.isEmpty) {
       return Center(child: Text(l10n.noNewNotifications));
     }

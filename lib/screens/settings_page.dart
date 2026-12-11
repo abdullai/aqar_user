@@ -38,9 +38,11 @@ import '../core/notifications/in_app_notification_sound.dart';
 import '../core/onboarding/device_first_run_prefs.dart';
 import '../core/permissions/runtime_permission_helper.dart';
 import '../core/presence/presence_display_prefs.dart';
+import '../core/profile/profile_avatar_hub.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/security/device_display_labels.dart';
 import '../core/theme/app_accent.dart';
+import '../core/theme/occasion_themes.dart';
 import '../core/utils/compound_display_name.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/listing_date_display.dart';
@@ -63,6 +65,8 @@ import '../main.dart'
         setAppTextScaleFactor;
 import '../models/saudi_location.dart';
 import '../routes.dart';
+import '../core/auth/safe_sign_out_service.dart';
+import '../screens/change_password_screen.dart';
 import '../screens/device_management_page.dart';
 import '../services/account_completion_service.dart';
 import '../services/auth_service.dart';
@@ -138,6 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
   static const int _avatarMaxInputBytes = 12 * 1024 * 1024; // 12 MB قبل الضغط
 
   bool _pinEnabled = false;
+  int? _webRailIndex;
   bool _canBio = false;
   bool _faceOn = false;
   bool _fpOn = false;
@@ -178,6 +183,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _identityUsername = '';
 
   String _accountTypeRaw = '';
+  String _officeName = '';
 
   bool _unifiedNationalObscured = true;
   bool _chatLastSeenHidden = false;
@@ -524,8 +530,27 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _showEditPhoneDialog() async {
-    final primaryLocked = digitsOnly(normalizeAsciiDigits(_phone)).length >= 10;
+  String? _saudiMobileIssue(String raw) {
+    final d = digitsOnly(normalizeAsciiDigits(raw));
+    if (d.isEmpty) {
+      return _isAr ? 'أدخل رقم الجوال.' : 'Enter the mobile number.';
+    }
+    if (d.length >= 2 && !d.startsWith('05') && !d.startsWith('01')) {
+      return _isAr
+          ? 'يبدأ الجوال بـ 05 أو 01 فقط.'
+          : 'The number must start with 05 or 01.';
+    }
+    if (d.length != 10) {
+      return _isAr
+          ? 'الجوال 10 أرقام ويبدأ بـ 05 أو 01.'
+          : 'Use 10 digits starting with 05 or 01.';
+    }
+    return null;
+  }
+
+  Future<void> _showEditPhoneDialog({bool extra = false}) async {
+    final primaryLocked =
+        extra || digitsOnly(normalizeAsciiDigits(_phone)).length >= 10;
     final c = TextEditingController(
       text: primaryLocked
           ? digitsOnly(normalizeAsciiDigits(_secondaryPhone))
@@ -533,55 +558,63 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     final ok = await showAppDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          primaryLocked
-              ? (_isAr ? 'الجوال الإضافي' : 'Additional phone')
-              : (_isAr ? 'إضافة رقم الجوال الأساسي' : 'Add primary phone'),
-        ),
-        content: _keyboardAwareDialogBody(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (primaryLocked)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    _isAr
-                        ? 'الرقم الأساسي ($_phone) ثابت ولا يُعدّل. أضف جوالاً إضافياً صالحاً (05xxxxxxxx) للظهور أو للرسائل لاحقاً.'
-                        : 'Primary ($_phone) is locked. Add a valid extra mobile (05xxxxxxxx) for public display or future SMS.',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w600, height: 1.35),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final issue = c.text.trim().isEmpty ? null : _saudiMobileIssue(c.text);
+          return AlertDialog(
+            title: Text(
+              primaryLocked
+                  ? (_isAr ? 'الجوال الإضافي' : 'Additional phone')
+                  : (_isAr ? 'إضافة رقم الجوال الأساسي' : 'Add primary phone'),
+            ),
+            content: _keyboardAwareDialogBody(
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (primaryLocked)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        _isAr
+                            ? 'الرقم الأساسي ثابت. الجوال الإضافي 10 أرقام ويبدأ بـ 05 أو 01.'
+                            : 'The primary number stays fixed. The extra number is 10 digits starting with 05 or 01.',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, height: 1.35),
+                      ),
+                    ),
+                  AqarTextField(
+                    controller: c,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: const [_SaMobileFormatter()],
+                    onChanged: (_) => setLocal(() {}),
+                    decoration: InputDecoration(
+                      hintText: '05xxxxxxxx',
+                      errorText: issue,
+                      helperText: issue == null
+                          ? (_isAr
+                              ? 'تتحول الأرقام العربية والفارسية إلى لاتينية مباشرة.'
+                              : 'Arabic and Persian digits become Latin as you type.')
+                          : null,
+                    ),
                   ),
-                ),
-              AqarTextField(
-                controller: c,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹+]')),
-                  LengthLimitingTextInputFormatter(16),
                 ],
-                decoration: InputDecoration(
-                  hintText: '05xxxxxxxx',
-                  helperText: _isAr
-                      ? 'صيغة سعودية صحيحة — ستُربط لاحقاً بالرسائل النصية'
-                      : 'Valid Saudi mobile — later linked to SMS',
-                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(_isAr ? 'إلغاء' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: _saudiMobileIssue(c.text) == null
+                    ? () => Navigator.pop(ctx, true)
+                    : null,
+                child: Text(_isAr ? 'حفظ' : 'Save'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(_isAr ? 'حفظ' : 'Save'),
-          ),
-        ],
+          );
+        },
       ),
     );
     if (ok != true || !mounted) {
@@ -1396,6 +1429,9 @@ class _SettingsPageState extends State<SettingsPage> {
         return _isAr ? 'مستخدم' : 'User';
       default:
         if (k.isEmpty) return _isAr ? 'غير محدد' : 'Not set';
+        if (_isAr && !RegExp(r'[\u0600-\u06FF]').hasMatch(raw)) {
+          return 'غير محدد';
+        }
         return raw;
     }
   }
@@ -1550,10 +1586,15 @@ class _SettingsPageState extends State<SettingsPage> {
           isAr: _isAr,
         );
         _avatarUrl = _pickStr(map, 'avatar_url');
+        final avatarUid = _sb.auth.currentUser?.id ?? '';
+        if (avatarUid.isNotEmpty) {
+          ProfileAvatarHub.publish(avatarUid, _avatarUrl);
+        }
 
         final atRaw = _pickStr(map, 'account_type');
         _accountTypeRaw = atRaw;
         _accountCategory = _resolveAccountCategory(map);
+        _officeName = _pickStr(map, 'office_name');
 
         final unn = digitsOnly(
           normalizeAsciiDigits(
@@ -1637,10 +1678,25 @@ class _SettingsPageState extends State<SettingsPage> {
     if (local.startsWith('966') && local.length >= 12) {
       local = '0${local.substring(3)}';
     }
-    return '$local +';
+    return local;
   }
 
   String _phoneDigitsForCopy() => digitsOnly(normalizeAsciiDigits(_phone));
+
+  bool get _showsEstablishmentName {
+    switch (_accountTypeRaw.trim().toLowerCase()) {
+      case 'marketer':
+      case 'agent':
+      case 'broker':
+      case 'office':
+      case 'agency':
+      case 'institution':
+      case 'company':
+        return true;
+      default:
+        return false;
+    }
+  }
 
   bool get _needsFalLicense =>
       ProfileComplianceService.accountTypeNeedsFal(_accountTypeRaw) ||
@@ -2103,24 +2159,27 @@ class _SettingsPageState extends State<SettingsPage> {
 
       final publicUrl =
           _sb.storage.from(_avatarStorageBucket).getPublicUrl(path);
+      final shownUrl =
+          '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
 
       final stamp = DateTime.now().toUtc().toIso8601String();
       try {
         await _sb.from('users_profiles').update({
-          'avatar_url': publicUrl,
+          'avatar_url': shownUrl,
           'avatar_updated_at': stamp,
         }).eq('user_id', uid);
       } catch (_) {
         // إن لم يُنفَّذ بعد migration العمود avatar_updated_at
         await _sb.from('users_profiles').update({
-          'avatar_url': publicUrl,
+          'avatar_url': shownUrl,
         }).eq('user_id', uid);
       }
 
       if (!mounted) return;
+      ProfileAvatarHub.publish(uid, shownUrl);
       setState(() {
         _bumpSettingsContent();
-        _avatarUrl = publicUrl;
+        _avatarUrl = shownUrl;
         _uploadingPhoto = false;
       });
 
@@ -2486,10 +2545,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final action = verifyCurrent ? 'change' : 'enable';
     if (!await _confirmQuickPinActionOtp(action) || !mounted) return;
 
+    setState(() => _pinEnabled = true);
     try {
       await FastLoginService.setPin(savedPin);
       if (!mounted) return;
-      setState(() => _pinEnabled = true);
       _showPinNotice(
         verifyCurrent
             ? (_isAr
@@ -2501,6 +2560,7 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     } catch (_) {
       if (!mounted) return;
+      if (!verifyCurrent) setState(() => _pinEnabled = false);
       _showPinNotice(
         _isAr
             ? 'تم التحقق من الرمز، لكن تعذر حفظ رمز الدخول على هذا الجهاز.'
@@ -2922,13 +2982,21 @@ class _SettingsPageState extends State<SettingsPage> {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              CircleAvatar(
-                radius: 44,
-                backgroundImage:
-                    _avatarUrl.isEmpty ? null : NetworkImage(_avatarUrl),
-                child: _avatarUrl.isEmpty
-                    ? const Icon(Icons.person, size: 44)
-                    : null,
+              ValueListenableBuilder<String>(
+                valueListenable: ProfileAvatarHub.url,
+                builder: (context, liveUrl, _) {
+                  final shown = liveUrl.trim().isNotEmpty
+                      ? liveUrl.trim()
+                      : _avatarUrl;
+                  return CircleAvatar(
+                    radius: 44,
+                    backgroundImage:
+                        shown.isEmpty ? null : NetworkImage(shown),
+                    child: shown.isEmpty
+                        ? const Icon(Icons.person, size: 44)
+                        : null,
+                  );
+                },
               ),
               if (_uploadingPhoto)
                 const Positioned.fill(
@@ -3042,6 +3110,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   label: t.accountCategoryLabel,
                   value: _accountCategory,
                 ),
+                if (_showsEstablishmentName && _officeName.trim().isNotEmpty)
+                  _profileFactRow(
+                    label: _isAr ? 'اسم المنشأة' : 'Establishment name',
+                    value: _officeName.trim(),
+                  ),
                 _profileFactRow(
                   label: t.permissionRoleLabel,
                   value: _roleLabel(),
@@ -3056,26 +3129,30 @@ class _SettingsPageState extends State<SettingsPage> {
                   editLabel: _phone.isEmpty ? (_isAr ? 'إضافة' : 'Add') : null,
                   onEdit: digitsOnly(normalizeAsciiDigits(_phone)).length >= 10
                       ? null
-                      : _showEditPhoneDialog,
+                      : () => _showEditPhoneDialog(),
                 ),
-                _profileFactRow(
-                  label: _isAr ? 'الجوال الإضافي' : 'Extra phone',
-                  value: _secondaryPhone.isEmpty
-                      ? (_isAr ? '— غير مضاف —' : '— not set —')
-                      : _secondaryPhone,
-                  valueDirection:
-                      _secondaryPhone.isEmpty ? null : TextDirection.ltr,
-                  onCopy: digitsOnly(normalizeAsciiDigits(_secondaryPhone))
-                          .isEmpty
-                      ? null
-                      : () => _copyPlain(
-                            digitsOnly(normalizeAsciiDigits(_secondaryPhone)),
-                          ),
-                  onEdit: _showEditPhoneDialog,
-                  editLabel: _secondaryPhone.isEmpty
-                      ? (_isAr ? 'إضافة' : 'Add')
-                      : (_isAr ? 'تعديل' : 'Edit'),
-                ),
+                if (_secondaryPhone.trim().isEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => _showEditPhoneDialog(extra: true),
+                      icon: const Icon(Icons.add_ic_call_outlined, size: 18),
+                      label: Text(
+                        _isAr ? 'إضافة جوال إضافي' : 'Add an extra phone',
+                      ),
+                    ),
+                  )
+                else
+                  _profileFactRow(
+                    label: _isAr ? 'الجوال الإضافي' : 'Extra phone',
+                    value: digitsOnly(normalizeAsciiDigits(_secondaryPhone)),
+                    valueDirection: TextDirection.ltr,
+                    onCopy: () => _copyPlain(
+                      digitsOnly(normalizeAsciiDigits(_secondaryPhone)),
+                    ),
+                    onEdit: () => _showEditPhoneDialog(extra: true),
+                    editLabel: _isAr ? 'تعديل' : 'Edit',
+                  ),
                 _profileFactRow(
                   label: _isAr ? 'رقم الهوية (المعرّف)' : 'Identity ID',
                   value: _identityUsername.isEmpty
@@ -3254,20 +3331,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: TextStyle(
                     color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w700)),
-            onTap: () => Navigator.pushNamed(context, '/changePassword'),
-          ),
-          ListTile(
-            title: Text(t.supportLabel),
-            subtitle: Text(
-              _isAr
-                  ? 'الدعم الفني واستقبال الشكاوى — من قسم الامتثال في الإعدادات أيضاً.'
-                  : 'Support & complaints — also under Settings → Compliance.',
-            ),
-            trailing: Text(_isAr ? 'فتح' : 'Open',
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                    fontWeight: FontWeight.w700)),
-            onTap: () => unawaited(_openSupportHub()),
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/changePassword'),
+                  builder: (_) => const ChangePasswordScreen(),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -4118,9 +4189,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               RadioGroup<ThemeMode>(
-                groupValue: themeModeNotifier.value,
+                groupValue: OccasionThemeCatalog.isCustom
+                    ? null
+                    : themeModeNotifier.value,
                 onChanged: (v) async {
                   if (v == null) return;
+                  await OccasionThemeCatalog.clearSelection();
                   await setAppTheme(v);
                   if (!mounted) return;
                   setState(() {});
@@ -4141,6 +4215,87 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ],
                 ),
+              ),
+              ValueListenableBuilder<String>(
+                valueListenable: OccasionThemeCatalog.selectedId,
+                builder: (context, selected, _) {
+                  final themes = OccasionThemeCatalog.published;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.palette_outlined),
+                        title: Text(_isAr ? 'مخصص' : 'Custom'),
+                        subtitle: Text(
+                          _isAr
+                              ? 'مظاهر الإدارة تظهر هنا بعد نشرها. بدونها اختر لوناً لهذا الرقم فقط، وحجم الخط أسفل هذه الصفحة.'
+                              : 'Administration themes appear here after publishing. Otherwise pick a color for this number only. Font size is just below.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (themes.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              for (final color
+                                  in OccasionThemeCatalog.personalPalette)
+                                InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () async {
+                                    await OccasionThemeCatalog.savePersonal(
+                                      seed: color,
+                                    );
+                                    if (!mounted) return;
+                                    setState(() {});
+                                  },
+                                  child: Ink(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: color,
+                                      border: Border.all(
+                                        width: 1.4,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outline,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      RadioGroup<String>(
+                        groupValue: selected.isEmpty ? null : selected,
+                        onChanged: (id) async {
+                          if (id == null) return;
+                          await OccasionThemeCatalog.select(id);
+                          if (!mounted) return;
+                          setState(() {});
+                        },
+                        child: Column(
+                          children: [
+                            for (final theme in themes)
+                              RadioListTile<String>(
+                                value: theme.id,
+                                title: Text(theme.name(isAr: _isAr)),
+                                subtitle: Text(theme.detail(isAr: _isAr)),
+                                secondary: Icon(theme.icon, color: theme.seed),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               ValueListenableBuilder<Color>(
                 valueListenable: accentSeedNotifier,
@@ -4382,6 +4537,35 @@ class _SettingsPageState extends State<SettingsPage> {
   // =========================
   // DANGER ZONE
   // =========================
+  Future<void> _signOutThisAccount() async {
+    final uid = _sb.auth.currentUser?.id;
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: _isAr ? 'تسجيل الخروج' : 'Sign out',
+      message: _isAr
+          ? 'سيتم تسجيل الخروج من هذا الحساب على هذا الجهاز فقط.'
+          : 'This signs out this account on this device only.',
+      confirmLabel: _isAr ? 'تسجيل الخروج' : 'Sign out',
+      cancelLabel: _isAr ? 'إلغاء' : 'Cancel',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+    if (await FastLoginService.hasAnyLockEnabled()) {
+      if (!mounted) return;
+      SafeSignOutService.lockAndNavigateToFastLogin(
+        context,
+        uidForCleanup: uid,
+      );
+      return;
+    }
+    if (!mounted) return;
+    await SafeSignOutService.signOutAndNavigateToLogin(
+      context,
+      uidForCleanup: uid,
+      logoutReason: 'settings_logout',
+    );
+  }
+
   Widget _dangerZone(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Card(
@@ -4424,6 +4608,21 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 14),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                onPressed: _signOutThisAccount,
+                icon: Icon(Icons.logout_rounded, color: cs.error),
+                label: Text(
+                  _isAr ? 'تسجيل الخروج من هذا الحساب' : 'Sign out of this account',
+                  style: TextStyle(
+                    color: cs.error,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: FilledButton.tonal(
@@ -4976,16 +5175,61 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     return LayoutBuilder(
       builder: (ctx, c) {
-        final w = !compact && c.maxWidth > 760 ? 760.0 : c.maxWidth;
+        final wide = !compact && c.maxWidth >= 1100 && children.length > 1;
+        final w = wide
+            ? (c.maxWidth * 0.92).clamp(980.0, 1280.0)
+            : (!compact && c.maxWidth > 1180
+                ? (c.maxWidth * 0.78).clamp(860.0, 1120.0)
+                : c.maxWidth);
+        final body = wide
+            ? ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.manual,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  28 + AppKeyboardInset.scrollContentBottomOf(context),
+                ),
+                children: [
+                  _settingsTwoColumn(children),
+                ],
+              )
+            : list;
         return Align(
           alignment: Alignment.topCenter,
           child: SizedBox(
             width: w,
             height: c.maxHeight.isFinite ? c.maxHeight : null,
-            child: list,
+            child: body,
           ),
         );
       },
+    );
+  }
+
+  Widget _settingsTwoColumn(List<Widget> children) {
+    final cards = children.where((w) => w is! SizedBox).toList();
+    final left = <Widget>[];
+    final right = <Widget>[];
+    for (var i = 0; i < cards.length; i++) {
+      final tile = Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: cards[i],
+      );
+      if (i.isEven) {
+        left.add(tile);
+      } else {
+        right.add(tile);
+      }
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Column(children: left)),
+        const SizedBox(width: 16),
+        Expanded(child: Column(children: right)),
+      ],
     );
   }
 
@@ -5064,6 +5308,53 @@ class _SettingsPageState extends State<SettingsPage> {
       final i = sections.indexOf(_SettingsSection.profile);
       if (i >= 0) initialIndex = i;
     }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 1080) {
+          return _settingsWideRail(sections, initialIndex);
+        }
+        return _settingsTabColumn(sections, initialIndex);
+      },
+    );
+  }
+
+  Widget _settingsWideRail(List<_SettingsSection> sections, int initialIndex) {
+    final index = (_webRailIndex ?? initialIndex)
+        .clamp(0, sections.isEmpty ? 0 : sections.length - 1);
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NavigationRail(
+          backgroundColor: cs.surface,
+          selectedIndex: index,
+          onDestinationSelected: (i) => setState(() => _webRailIndex = i),
+          labelType: NavigationRailLabelType.all,
+          minWidth: 88,
+          destinations: [
+            for (final s in sections)
+              NavigationRailDestination(
+                icon: Icon(_settingsSectionIcon(s)),
+                label: Text(
+                  _settingsSectionTabLabel(s),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ),
+        VerticalDivider(width: 1, color: cs.outlineVariant),
+        Expanded(
+          child: _SettingsSectionLazyPane(
+            contentEpoch: _settingsContentEpoch + index,
+            builder: () => _sectionPaneBody(sections[index]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _settingsTabColumn(List<_SettingsSection> sections, int initialIndex) {
     return DefaultTabController(
       length: sections.length,
       initialIndex:
@@ -5592,17 +5883,20 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
       title: Text(
         isAr ? 'رمز تحقق مؤقت' : 'Temporary verification code',
       ),
-      content: ConstrainedBox(
+      content: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : (MediaQuery.sizeOf(context).width - 48).clamp(240.0, 420.0);
+          return ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 420,
+          maxWidth: maxW,
           maxHeight: (AppKeyboardInset.visibleHeightOf(context) - 48)
-              .clamp(180.0, 620.0)
+              .clamp(160.0, 620.0)
               .toDouble(),
         ),
         child: SingleChildScrollView(
-          child: SizedBox(
-            width: 420,
-            child: Column(
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -5687,7 +5981,8 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
               ],
             ),
           ),
-        ),
+        );
+        },
       ),
       actions: [
         TextButton(
@@ -5706,6 +6001,23 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
               : Text(isAr ? 'تحقق' : 'Verify'),
         ),
       ],
+    );
+  }
+}
+
+class _SaMobileFormatter extends TextInputFormatter {
+  const _SaMobileFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = digitsOnly(normalizeAsciiDigits(newValue.text));
+    final next = digits.length > 10 ? digits.substring(0, 10) : digits;
+    return TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
     );
   }
 }

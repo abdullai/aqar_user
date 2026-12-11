@@ -86,8 +86,22 @@ class _UserDashboardState extends State<UserDashboard>
   /// بعد اختيار المستخدم تبويباً: لا يخطفه إغلاق مسار قديم إلى الرئيسية.
   DateTime? _tabUserLockUntil;
 
+  /// إن أُعيد بناء اللوحة أثناء الإغلاق، ابقَ على التبويب المفتوح لا الرئيسية.
+  void _restorePinnedDashboardTab() {
+    final held = DashboardReturnMemory.pinnedTab;
+    final until = DashboardReturnMemory.pinUntil;
+    if (held == null || until == null || !DateTime.now().isBefore(until)) {
+      return;
+    }
+    if (held < 0 || held >= _kDashboardTabCount || _tabIndex == held) return;
+    _tabIndex = held;
+    _previousDashboardTabIndex = held;
+    _webVisitedTabs.add(held);
+  }
+
   void _applyReturnedDashboardTab(int saved) {
     if (!mounted || _userChoseDashboardTab) return;
+    if (DashboardReturnMemory.blocks(saved)) return;
     final lock = _tabUserLockUntil;
     if (lock != null &&
         DateTime.now().isBefore(lock) &&
@@ -221,6 +235,7 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   bool _showDashboardOnboarding = false;
+  bool _commandPaletteOpen = false;
   bool _savedSearchesOpen = false;
 
   /// إعادة الجولة من الإعدادات فقط — بعدها يُعرض اختيار الألوان مرة.
@@ -744,11 +759,17 @@ class _UserDashboardState extends State<UserDashboard>
 
   Future<T?> _keepCurrentTab<T>(Future<T?> Function() action) async {
     final origin = _tabIndex;
+    if (_overlayNavDepth == 0) {
+      DashboardReturnMemory.pin(origin);
+    } else {
+      DashboardReturnMemory.extendPin(origin);
+    }
     _overlayNavDepth++;
     try {
       return await action();
     } finally {
       _overlayNavDepth--;
+      DashboardReturnMemory.extendPin(origin);
       _suppressFeedReloadUntil =
           DateTime.now().add(const Duration(seconds: 2));
       if (mounted) {
@@ -762,7 +783,7 @@ class _UserDashboardState extends State<UserDashboard>
             _bottomNavTransientIndex = null;
             if (kIsWeb) _webVisitedTabs.add(origin);
           });
-        } else if (_bottomNavTransientIndex != null) {
+        } else if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
           _ss(() => _bottomNavTransientIndex = null);
         }
       }
@@ -1836,7 +1857,6 @@ class _UserDashboardState extends State<UserDashboard>
   Map<String, int> _homeRequestApplicantCounts = <String, int>{};
   bool _loadingMyMarketSubmissions = false;
   bool _expiringPromptShown = false;
-  String? _ownerHubInlineOfferBusyId;
 
   List<Property> _mine = <Property>[];
   List<Property> _favoritesList = <Property>[];
@@ -3731,36 +3751,22 @@ class _UserDashboardState extends State<UserDashboard>
               onTimeout: () =>
                   WebBootstrapDiag.warn('my_ads.lazy', 'mine timeout'),
             );
-      await Future.wait([roleFut, mineFut]);
+      final firstGuess = _usesMarketerMyPageHub;
+      final bucketsFut = firstGuess
+          ? Future.wait([
+              _loadMarketerBuckets(force: force),
+              _loadOwnerRequestsBuckets(force: force),
+            ])
+          : _loadOwnerRequestsBuckets(force: force);
+      await Future.wait([roleFut, mineFut, bucketsFut]);
       if (!mounted) return;
       _ensureSubTabControllers();
       WebBootstrapDiag.log(
         'my_ads.lazy',
         'mine ready n=${_mine.length} hub=${_usesMarketerMyPageHub ? "marketer" : "owner"}',
       );
-
-      final usedMarketer = _usesMarketerMyPageHub;
-      final hasHubCache = usedMarketer
-          ? (_hasMarketingData || _hasOwnerRequestsData)
-          : _hasOwnerRequestsData;
-      // إن وُجد كاش للدلاء ولا طلب force: أعِد الرسم مرة واحدة بعد mine فقط عند الحاجة.
-      if (force || !hasHubCache) {
-        // انتظر الدلاء ثم setState مرة واحدة — يقلل الوميض المزدوج.
-      } else if (mounted) {
-        setState(() {});
-      }
-
-      final bucketsFut = usedMarketer
-          ? Future.wait([
-              _loadMarketerBuckets(force: force),
-              _loadOwnerRequestsBuckets(force: force),
-            ])
-          : _loadOwnerRequestsBuckets(force: force);
       try {
-        await bucketsFut;
-        if (!mounted) return;
-        _ensureSubTabControllers();
-        if (_usesMarketerMyPageHub != usedMarketer) {
+        if (_usesMarketerMyPageHub != firstGuess) {
           if (_usesMarketerMyPageHub) {
             await _loadMarketerBuckets(force: false);
           } else {
@@ -3907,6 +3913,7 @@ class _UserDashboardState extends State<UserDashboard>
       await DeviceFirstRunPrefs.syncLegacyOneTimeIntoDeviceFlags();
       if (await DeviceFirstRunPrefs.isDashboardTourDone()) {
         await _maybeShowAccentColorPrompt();
+        await _offerPublishedAppearance();
         return;
       }
       if (!mounted) return;
@@ -3944,6 +3951,21 @@ class _UserDashboardState extends State<UserDashboard>
       // أول دخول: تخطّي/إغلاق/إكمال الجولة ⇒ لا جولة ولا ألوان مرة أخرى.
       await DeviceFirstRunPrefs.setAccentPromptDone(userId: uid);
     }
+    await _offerPublishedAppearance();
+  }
+
+  Future<void> _offerPublishedAppearance() async {
+    if (!mounted || _isGuest) return;
+    final theme = await OccasionThemeCatalog.peekAnnouncement();
+    if (!mounted || theme == null) return;
+    await showAppDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => OccasionThemeAnnounceDialog(
+        theme: theme,
+        isAr: _isArabic,
+      ),
+    );
   }
 
   Future<void> _maybeShowAccentColorPrompt() async {
@@ -4663,7 +4685,105 @@ class _UserDashboardState extends State<UserDashboard>
       if (name != _greetingNameCache) {
         setState(() => _greetingNameCache = name);
       }
+      final av = (_profileCache[_uid]?['avatar_url'] ?? '').toString().trim();
+      ProfileAvatarHub.publish(_uid, av);
     } catch (_) {}
+  }
+
+  bool _onDashboardCommandKey(KeyEvent event) {
+    if (!dashboardCommandPaletteKey(event) || !mounted) return false;
+    if (_commandPaletteOpen) {
+      Navigator.of(context, rootNavigator: true).maybePop();
+      return true;
+    }
+    unawaited(_openCommandPalette());
+    return true;
+  }
+
+  void _jumpDashboardTab(int tab) {
+    if (!mounted || tab < 0 || tab >= _kDashboardTabCount) return;
+    if (_tabIndex != tab) {
+      setState(() {
+        _previousDashboardTabIndex = _tabIndex;
+        _tabIndex = tab;
+        _bottomNavTransientIndex = null;
+        _webVisitedTabs.add(tab);
+      });
+    }
+    if (tab == 0) _scrollHomeFeedToTop();
+    if (tab == 1) unawaited(_ensureMyAdsHubDataLoaded());
+  }
+
+  Future<void> _openCommandPalette() async {
+    if (_commandPaletteOpen || !mounted || _isGuest) return;
+    _commandPaletteOpen = true;
+    final isAr = _isArabic;
+    try {
+      await showDashboardCommandPalette(
+        context: context,
+        isAr: isAr,
+        commands: [
+          DashboardCommand(
+            titleAr: 'الرئيسية',
+            titleEn: 'Home',
+            hintAr: 'بطاقات الإعلانات والطلبات',
+            hintEn: 'Listing and request cards',
+            icon: Icons.home_outlined,
+            onTap: () => _jumpDashboardTab(0),
+          ),
+          DashboardCommand(
+            titleAr: 'صفحتي',
+            titleEn: 'My page',
+            hintAr: 'عروضك وطلباتك ومراحلها',
+            hintEn: 'Your offers, requests, and stages',
+            icon: Icons.dashboard_customize_outlined,
+            onTap: () => _jumpDashboardTab(1),
+          ),
+          DashboardCommand(
+            titleAr: 'طلباتي',
+            titleEn: 'My submissions',
+            hintAr: 'ما قدّمته من إعلانات وطلبات',
+            hintEn: 'Listings and requests you submitted',
+            icon: Icons.inventory_2_outlined,
+            onTap: () => _jumpDashboardTab(2),
+          ),
+          DashboardCommand(
+            titleAr: 'الصفقات',
+            titleEn: 'Deals',
+            hintAr: 'السلة والعروض الواردة',
+            hintEn: 'Cart and incoming offers',
+            icon: Icons.shopping_bag_outlined,
+            onTap: () => _jumpDashboardTab(3),
+          ),
+          DashboardCommand(
+            titleAr: 'الدعم',
+            titleEn: 'Support',
+            hintAr: 'تذكرة أو متابعة',
+            hintEn: 'Open or follow a ticket',
+            icon: Icons.support_agent_outlined,
+            onTap: () => unawaited(_openSupportHubOverlay()),
+          ),
+          DashboardCommand(
+            titleAr: 'الإعدادات',
+            titleEn: 'Settings',
+            hintAr: 'الحساب والأمان والمظهر',
+            hintEn: 'Account, security, and appearance',
+            icon: Icons.settings_outlined,
+            onTap: () => unawaited(_openSettings()),
+          ),
+          DashboardCommand(
+            titleAr: 'الخريطة',
+            titleEn: 'Map',
+            hintAr: 'الإعلانات والطلبات على الخريطة',
+            hintEn: 'Listings and requests on the map',
+            icon: Icons.map_outlined,
+            onTap: () => unawaited(_openMapDiscovery()),
+          ),
+        ],
+      );
+    } finally {
+      _commandPaletteOpen = false;
+    }
   }
 
   String _resolvedGreetingDisplayName() {
@@ -4689,6 +4809,7 @@ class _UserDashboardState extends State<UserDashboard>
   @override
   void initState() {
     super.initState();
+    _restorePinnedDashboardTab();
 
     WebInAppNav.nestedNavigatorKey = _dashboardBodyNavKey;
     WebInAppNav.popNested = _popDashboardBodyRoute;
@@ -4702,6 +4823,7 @@ class _UserDashboardState extends State<UserDashboard>
     _lastAuthUserId = _sb.auth.currentUser?.id;
     _hydrateAccountRoleFromCache();
     unawaited(_hydrateGreetingNameCache());
+    HardwareKeyboard.instance.addHandler(_onDashboardCommandKey);
     _inlineSearchCtrl.text = _searchQuery;
 
     langNotifier.addListener(_onLiveAppearanceChanged);
@@ -4760,6 +4882,10 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (DashboardReturnMemory.blocks(_tabIndex)) {
+        setState(_restorePinnedDashboardTab);
+      }
       if (kIsWeb) _applyWebDashboardTabFromUrl();
       unawaited(_maybeWarmUpWebLocationPermission());
       await _runInitialLoad();
@@ -5071,10 +5197,9 @@ class _UserDashboardState extends State<UserDashboard>
       if (i == 0) {
         // حتى على الرئيسية: لا تعِد البناء إلا عند تغيّر الفيد أو أول زيارة.
         // (setState من الإشعارات/المتصل كان يطلق home.paint عشرات المرات.)
-        if (feedChanged ||
-            prev == null ||
+        if (prev == null ||
             !_webMaterializedTabs.contains(0) ||
-            (isActive && tabSwitched)) {
+            (isActive && (feedChanged || tabSwitched))) {
           _webMaterializedTabs.add(0);
           return buildSlot(0);
         }
@@ -5629,7 +5754,9 @@ class _UserDashboardState extends State<UserDashboard>
     if (identical(DashboardReturnMemory.writeTab, _applyReturnedDashboardTab)) {
       DashboardReturnMemory.readTab = null;
       DashboardReturnMemory.writeTab = null;
+      DashboardReturnMemory.clearPin();
     }
+    HardwareKeyboard.instance.removeHandler(_onDashboardCommandKey);
     langNotifier.removeListener(_onLiveAppearanceChanged);
     themeModeNotifier.removeListener(_onLiveAppearanceChanged);
     accentSeedNotifier.removeListener(_onLiveAppearanceChanged);
@@ -6370,8 +6497,13 @@ class _UserDashboardState extends State<UserDashboard>
 
     Widget buildBottomNavBar(BoxConstraints constraints) {
       final w = constraints.maxWidth;
-      final hideBottomLabels =
-          AqarScrollBehavior.isCompactTouchLike(context) || w < 720;
+      final slotCount = bottomSlots.isEmpty ? 1 : bottomSlots.length;
+      final perSlot = w / slotCount;
+      final phoneLike = ViewportScrollPolicy.isMobileWebUserAgent() ||
+          (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS));
+      final hideBottomLabels = phoneLike || perSlot < 88;
       final compactBottomNav = hideBottomLabels || w < 680;
       final bar = NavigationBarTheme(
         data: NavigationBarThemeData(
@@ -6380,7 +6512,7 @@ class _UserDashboardState extends State<UserDashboard>
           indicatorShape: const StadiumBorder(),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             return TextStyle(
-              fontSize: hideBottomLabels ? 0.01 : 11,
+              fontSize: hideBottomLabels ? 0.01 : (perSlot < 112 ? 10.5 : 12),
               height: 1.05,
               fontWeight: FontWeight.w800,
               letterSpacing: 0,
@@ -6518,22 +6650,19 @@ class _UserDashboardState extends State<UserDashboard>
               key: const ValueKey('dashboard-body-nav'),
               child: NotificationListener<ScrollNotification>(
                   onNotification: _onDashboardScrollForBottomNav,
-                  child: Navigator(
-                    key: _dashboardBodyNavKey,
-                    observers: <NavigatorObserver>[_dashboardBodyNavObserver],
-                    onGenerateInitialRoutes: (nav, initialRoute) => [
-                      MaterialPageRoute<void>(
-                        settings: const RouteSettings(name: '/dashboard/root'),
-                        builder: (routeContext) => Builder(
-                          builder: (innerContext) {
-                            final host = innerContext
-                                .findAncestorStateOfType<_UserDashboardState>();
-                            if (host == null) return const SizedBox.shrink();
-                            return host._buildNestedDashboardBody(innerContext);
-                          },
+                  child: _DashboardTabScope(
+                    tabIndex: _tabIndex,
+                    child: Navigator(
+                      key: _dashboardBodyNavKey,
+                      observers: <NavigatorObserver>[_dashboardBodyNavObserver],
+                      onGenerateInitialRoutes: (nav, initialRoute) => [
+                        MaterialPageRoute<void>(
+                          settings:
+                              const RouteSettings(name: '/dashboard/root'),
+                          builder: (routeContext) => const _LiveDashboardBody(),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
             ),
@@ -7329,7 +7458,37 @@ class _UserDashboardState extends State<UserDashboard>
       height: 1.15,
     );
 
-    return LayoutBuilder(
+    return Row(
+      children: [
+        Tooltip(
+          message: _isArabic ? 'تنقّل فوري  Ctrl+K' : 'Quick jump  Ctrl+K',
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => unawaited(_openCommandPalette()),
+            child: ValueListenableBuilder<String>(
+              valueListenable: ProfileAvatarHub.url,
+              builder: (context, avatar, _) {
+                final mine = ProfileAvatarHub.uid == _uid &&
+                    avatar.trim().isNotEmpty;
+                return CircleAvatar(
+                  radius: compactChrome ? 16 : 18,
+                  backgroundColor: cs.primary.withValues(alpha: 0.12),
+                  backgroundImage: mine ? NetworkImage(avatar) : null,
+                  child: mine
+                      ? null
+                      : Icon(
+                          Icons.person,
+                          size: compactChrome ? 16 : 18,
+                          color: cs.primary,
+                        ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: LayoutBuilder(
       builder: (context, constraints) {
         final nameSize = constraints.maxWidth < 200
             ? 13.5
@@ -7394,6 +7553,9 @@ class _UserDashboardState extends State<UserDashboard>
           ],
         );
       },
+          ),
+        ),
+      ],
     );
   }
 
@@ -8302,17 +8464,22 @@ class _UserDashboardState extends State<UserDashboard>
       return const SizedBox.shrink();
     }
     if (!_isGuest && !_homeFeedIdentityReady) {
-      final identityError = _homeFeedIdentityError;
-      if (identityError != null) {
-        return _simpleErrorBox(
-          title: _isArabic
-              ? 'تعذّر تجهيز الرئيسية لهذا الحساب'
-              : 'Could not prepare this account’s home feed',
-          err: identityError,
-          onRetry: () => unawaited(_retryHomeFeedIdentity()),
-        );
+      final waitingForFirstCards = _all.isEmpty &&
+          _marketHomeRequests.isEmpty &&
+          _lastHomeFetch == null;
+      if (waitingForFirstCards) {
+        final identityError = _homeFeedIdentityError;
+        if (identityError != null) {
+          return _simpleErrorBox(
+            title: _isArabic
+                ? 'تعذّر تجهيز الرئيسية لهذا الحساب'
+                : 'Could not prepare this account’s home feed',
+            err: identityError,
+            onRetry: () => unawaited(_retryHomeFeedIdentity()),
+          );
+        }
+        return const PropertyCardSkeletonList(count: 6, topPadding: 16);
       }
-      return const PropertyCardSkeletonList(count: 6, topPadding: 16);
     }
     final onboardingScroll =
         _scrollControllerForOnboardingTab(0) ?? _homeFeedScrollCtrl;
@@ -13691,6 +13858,39 @@ class _DeferredTabBodyState extends State<_DeferredTabBody> {
   }
 }
 
+/// يُعيد بناء جسم اللوحة عند تغيّر التبويب حتى لا تبقى بطاقات الرئيسية
+/// ظاهرة بعد إغلاق صفحة فُتحت من تبويب آخر.
+class _DashboardTabScope extends InheritedWidget {
+  const _DashboardTabScope({
+    required this.tabIndex,
+    required super.child,
+  });
+
+  final int tabIndex;
+
+  static int of(BuildContext context) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<_DashboardTabScope>();
+    return scope?.tabIndex ?? 0;
+  }
+
+  @override
+  bool updateShouldNotify(_DashboardTabScope oldWidget) =>
+      tabIndex != oldWidget.tabIndex;
+}
+
+class _LiveDashboardBody extends StatelessWidget {
+  const _LiveDashboardBody();
+
+  @override
+  Widget build(BuildContext context) {
+    _DashboardTabScope.of(context);
+    final host = context.findAncestorStateOfType<_UserDashboardState>();
+    if (host == null) return const SizedBox.shrink();
+    return host._buildNestedDashboardBody(context);
+  }
+}
+
 /// إعادة بناء اللوحة عند تغيّر كدسة [Navigator] الداخلي لإخفاء شريط الترحيب
 /// عند وجود صفحة فوق الجذر — الصفحة الداخلية تعرض زر الإغلاق.
 class _DashboardBodyNavObserver extends NavigatorObserver {
@@ -13705,7 +13905,9 @@ class _DashboardBodyNavObserver extends NavigatorObserver {
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is PopupRoute) return;
     WebInAppNav.notePop(route, nested: true);
-    if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.restore();
+    if (DashboardReturnMemory.tracks(route)) {
+      DashboardReturnMemory.restoreRoute(route);
+    }
     _schedule();
   }
 
@@ -13714,7 +13916,9 @@ class _DashboardBodyNavObserver extends NavigatorObserver {
     if (route is PopupRoute) return;
     if (previousRoute != null) {
       WebInAppNav.notePush(route, nested: true);
-      if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.remember();
+      if (DashboardReturnMemory.tracks(route)) {
+        DashboardReturnMemory.attach(route);
+      }
     }
     _schedule();
   }
@@ -13722,7 +13926,9 @@ class _DashboardBodyNavObserver extends NavigatorObserver {
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is PopupRoute) return;
-    if (DashboardReturnMemory.tracks(route)) DashboardReturnMemory.restore();
+    if (DashboardReturnMemory.tracks(route)) {
+      DashboardReturnMemory.restoreRoute(route);
+    }
     _schedule();
   }
 

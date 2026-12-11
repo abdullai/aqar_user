@@ -738,7 +738,10 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n?.securityDeviceManagementTitle ?? 'Devices'),
-          automaticallyImplyLeading: !widget.mandatory,
+          automaticallyImplyLeading: false,
+          leading: widget.mandatory
+              ? null
+              : AppPageCloseButton(isArabic: isAr),
           actions: widget.mandatory
               ? [
                   TextButton(

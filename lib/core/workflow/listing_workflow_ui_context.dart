@@ -85,13 +85,30 @@ class ListingWorkflowUiContext {
         wf == 'permit_pending' ||
         wf == 'permit_issued' ||
         wf == 'published';
-    final showOffers = !pastContracting &&
-        (stage == ListingWorkflowStage.waitingMarketers ||
-            st == 'offers_received' ||
-            st == 'assigned' ||
-            st == 'new' ||
-            st == 'invited' ||
-            st == 'pending');
+    final publishedNow = stage == ListingWorkflowStage.published ||
+        stage == ListingWorkflowStage.reserved ||
+        wf == 'published' ||
+        st == 'published' ||
+        st == 'live';
+    final deadline = _parseDt(r['permit_deadline_at']) ??
+        _parseDt(r['request_permit_deadline_at']) ??
+        _parseDt(r['permits_due_at']) ??
+        _parseDt(r['marketer_response_deadline_at']) ??
+        _parseDt(r['contract_signed_at'])?.add(const Duration(hours: 72));
+    final inChosenMarketerStage = pastContracting &&
+        !publishedNow &&
+        stage != ListingWorkflowStage.inactive72h;
+    final permitClockOpen = inChosenMarketerStage &&
+        (deadline == null || DateTime.now().isBefore(deadline.toLocal()));
+    final collectingOffers = stage == ListingWorkflowStage.waitingMarketers ||
+        st == 'offers_received' ||
+        st == 'assigned' ||
+        st == 'new' ||
+        st == 'invited' ||
+        st == 'pending';
+    final showOffers = !publishedNow &&
+        !permitClockOpen &&
+        (collectingOffers || stage == ListingWorkflowStage.inactive72h);
 
     final showRelist = wf == 'inactive_72h' ||
         wf == 'inactive72h' ||
@@ -134,11 +151,6 @@ class ListingWorkflowUiContext {
     final published = !inactive72 &&
         (stage == ListingWorkflowStage.published ||
             stage == ListingWorkflowStage.reserved);
-
-    final deadline = _parseDt(r['permit_deadline_at']) ??
-        _parseDt(r['request_permit_deadline_at']) ??
-        _parseDt(r['permits_due_at']) ??
-        _parseDt(r['marketer_response_deadline_at']);
 
     final statusAr = ListingStageUiHelper.stageLabelAr(stage);
     final statusEn = ListingStageUiHelper.stageLabelEn(stage);

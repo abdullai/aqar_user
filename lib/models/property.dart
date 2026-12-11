@@ -579,13 +579,16 @@ class Property {
     return _round2(p);
   }
 
-  /// قيمة ضريبة القيمة المضافة (موجبة دائماً).
-  double get vatAmount => _round2(effectiveBasePrice * vatRate);
+  /// الضريبة المضمّنة في المبلغ الذي أدخله المعلن. صفر إذا اختار سعراً صافياً.
+  double get vatAmount =>
+      priceIncludesVat ? _round2(effectiveBasePrice * vatRate) : 0.0;
 
-  /// الإجمالي الشامل للضريبة فقط (قبل عمولة التسويق).
-  /// — عند `priceIncludesVat == true`: يساوي `price` (الذي أدخله المعلن).
-  /// — عند `priceIncludesVat == false`: يساوي `price + VAT`.
-  double get totalWithVat => _round2(effectiveBasePrice + vatAmount);
+  /// الإجمالي بعد الضريبة فقط (قبل عمولة التسويق).
+  /// — شامل: يساوي المبلغ الذي أدخله المعلن.
+  /// — صافٍ: يساوي المبلغ نفسه بلا إضافة ضريبة.
+  double get totalWithVat => priceIncludesVat
+      ? _round2(effectiveBasePrice + vatAmount)
+      : effectiveBasePrice;
 
   /// قيمة عمولة التسويق (مبلغ سعودي/عملة الإعلان).
   double get marketingCommissionTotal {
@@ -595,6 +598,9 @@ class Property {
       case 'fixed':
         return _round2(marketingCommissionAmount);
       case 'none':
+        return marketingCommissionAmount > 0
+            ? _round2(marketingCommissionAmount)
+            : 0.0;
       default:
         return 0.0;
     }

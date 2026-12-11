@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/l10n/locale_content.dart';
+import '../core/listing/property_type_catalog.dart';
 import '../core/market_insights_config.dart';
 import '../core/utils/date_helper.dart';
 import '../l10n/app_localizations.dart';
@@ -157,23 +158,113 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
     }
   }
 
-  String _accountLabel(BuildContext context, String key) {
-    final l10n = AppLocalizations.of(context)!;
+  String _accountLabel(String key) {
     final k = key.toLowerCase().trim();
     switch (k) {
       case 'individual_seller':
       case 'owner_individual':
-        return l10n.marketInsightsLeaderboardIndividuals;
-      case 'marketer':
-      case 'agency':
-      case 'office':
-      case 'company':
-      case 'institution':
-        return l10n.marketInsightsLeaderboardMarketers;
+      case 'individual':
+      case 'owner':
+      case 'seller':
       case 'user':
+      case 'buyer':
+      case 'customer':
+      case 'public_user':
+      case 'publicuser':
+        return _isAr ? 'أفراد' : 'Individuals';
+      case 'marketer':
+      case 'agent':
+      case 'broker':
+        return _isAr ? 'مسوّق' : 'Marketer';
+      case 'office':
+      case 'agency':
+        return _isAr ? 'مكتب' : 'Office';
+      case 'institution':
+        return _isAr ? 'مؤسسة' : 'Institution';
+      case 'company':
+        return _isAr ? 'شركة' : 'Company';
+      case 'photographer':
+        return _isAr ? 'مصور' : 'Photographer';
       default:
-        return key.isEmpty ? '—' : key;
+        return _insightPhrase(key);
     }
+  }
+
+  String _insightPhrase(String key) {
+    final k = key.toLowerCase().trim().replaceAll('-', '_');
+    if (k.isEmpty) return '—';
+    final typeLabel = PropertyTypeCatalog.label(k, _isAr);
+    if (typeLabel != key && typeLabel != k) return typeLabel;
+    const ar = <String, String>{
+      'published': 'منشور',
+      'live': 'معروض',
+      'active': 'نشط',
+      'pending': 'بانتظار',
+      'draft': 'مسودة',
+      'waiting_marketers': 'بانتظار المسوقين',
+      'offer': 'عرض',
+      'offers': 'عروض',
+      'contract': 'عقد',
+      'permit': 'تصريح',
+      'sold': 'مباع',
+      'rent': 'إيجار',
+      'sale': 'بيع',
+      'reserved': 'محجوز',
+      'rejected': 'مرفوض',
+      'cancelled': 'ملغى',
+      'canceled': 'ملغى',
+      'expired': 'منتهٍ',
+      'archived': 'مؤرشف',
+      'user': 'أفراد',
+      'individual': 'أفراد',
+      'unknown': 'غير محدد',
+      'pending_owner': 'بانتظار المالك',
+      'pending_marketer': 'بانتظار المسوق',
+      'signed': 'موقّع',
+      'open': 'مفتوح',
+      'closed': 'مغلق',
+      'matched': 'تمت المطابقة',
+      'completed': 'مكتمل',
+      'approved': 'موافق عليه',
+      'new': 'جديد',
+    };
+    const en = <String, String>{
+      'published': 'Published',
+      'live': 'Live',
+      'active': 'Active',
+      'pending': 'Pending',
+      'draft': 'Draft',
+      'waiting_marketers': 'Waiting for marketers',
+      'offer': 'Offer',
+      'offers': 'Offers',
+      'contract': 'Contract',
+      'permit': 'Permit',
+      'sold': 'Sold',
+      'rent': 'Rent',
+      'sale': 'Sale',
+      'reserved': 'Reserved',
+      'rejected': 'Rejected',
+      'cancelled': 'Cancelled',
+      'canceled': 'Cancelled',
+      'expired': 'Expired',
+      'archived': 'Archived',
+      'user': 'Individuals',
+      'individual': 'Individuals',
+      'unknown': 'Unknown',
+      'pending_owner': 'Awaiting owner',
+      'pending_marketer': 'Awaiting marketer',
+      'signed': 'Signed',
+      'open': 'Open',
+      'closed': 'Closed',
+      'matched': 'Matched',
+      'completed': 'Completed',
+      'approved': 'Approved',
+      'new': 'New',
+    };
+    final mapped = (_isAr ? ar : en)[k];
+    if (mapped != null) return mapped;
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(key)) return key;
+    return _isAr ? 'أخرى' : key;
   }
 
   String _shareBody(AppLocalizations l10n, MarketInsightsSnapshot s) {
@@ -513,6 +604,8 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
               child: MarketInsightsBarMapChart(
                 data: s.listingRequests.byStatus,
                 color: cs.primary,
+                labelFormatter: _insightPhrase,
+                valueFormatter: _num,
               ),
             ),
           ],
@@ -529,7 +622,8 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
               child: MarketInsightsBarMapChart(
                 data: s.listings.byAccountType,
                 color: cs.tertiary,
-                labelFormatter: (k) => _accountLabel(context, k),
+                labelFormatter: _accountLabel,
+                valueFormatter: _num,
               ),
             ),
             const SizedBox(height: 24),
@@ -546,6 +640,8 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
               child: MarketInsightsBarMapChart(
                 data: s.listings.byPropertyType,
                 color: cs.secondary,
+                labelFormatter: _insightPhrase,
+                valueFormatter: _num,
               ),
             ),
           ],
@@ -589,7 +685,9 @@ class _OfficialRegaInsightsCardState extends State<_OfficialRegaInsightsCard> {
     final isAr = Localizations.localeOf(context).languageCode != 'en';
     final y = _period?['year'];
     final q = _period?['quarter'];
-    final period = (y != null && q != null) ? '$y · Q$q' : '';
+    final period = (y != null && q != null)
+        ? (isAr ? '$y · الربع $q' : '$y · Q$q')
+        : '';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

@@ -263,10 +263,11 @@ class _VerifyScreenState extends State<VerifyScreen>
   }
 
   Future<void> _boot({bool forceRefetch = false}) async {
-    await Future.wait([
-      _enableScreenProtection(),
-      if (!kIsWeb) _safeAsync(() => NotificationService.init()),
-    ]);
+    // الحماية والإشعارات لا تحجب خانات الرمز.
+    unawaited(_enableScreenProtection());
+    if (!kIsWeb) {
+      unawaited(_safeAsync(() => NotificationService.init()));
+    }
 
     await _resolveProfileUsername();
     await _loadCachedValidCode();
@@ -745,7 +746,7 @@ class _VerifyScreenState extends State<VerifyScreen>
     );
   }
 
-  String _greeting() => DashboardGreeting.salutationOnly(isAr: _isAr);
+  String _greeting() => _isAr ? 'مرحباً بك' : 'Welcome';
 
   DateTime get _nowSaudi => DashboardGreeting.nowSaudiArabia();
 
@@ -2338,8 +2339,7 @@ class _VerifyScreenState extends State<VerifyScreen>
     required double fontSize,
   }) {
     final hasName = name.trim().isNotEmpty;
-    final brand = DashboardGreeting.partnerBrand(isAr: _isAr);
-    final top = '$greeting $brand';
+    final top = greeting;
     if (!hasName) {
       return FittedBox(
         fit: BoxFit.scaleDown,

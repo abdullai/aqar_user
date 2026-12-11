@@ -30,6 +30,7 @@ import 'package:aqar_user/widgets/app_about_credits.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
 import '../core/branding/app_branding.dart';
+import '../core/theme/occasion_themes.dart';
 import '../core/branding/aqar_brand_colors.dart';
 import '../core/config/app_config.dart';
 import '../core/input/password_arabic_script_guard.dart';
@@ -1515,6 +1516,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _onLoginMethodSelected(LoginMethodKind kind) async {
+    await OccasionThemeCatalog.noteLoginMethod(kind.name);
     switch (kind) {
       case LoginMethodKind.password:
         await FastLoginService.setPreferPasswordSurface(true);
@@ -1575,6 +1577,7 @@ class _LoginScreenState extends State<LoginScreen>
                       final adsW = (w * 0.52).clamp(520.0, 860.0);
 
                       return Row(
+                        textDirection: TextDirection.ltr,
                         children: [
                           Expanded(
                             child: DecoratedBox(
@@ -1722,32 +1725,26 @@ class _LoginScreenState extends State<LoginScreen>
               displayName: _rememberDisplayName!,
               accent: _bankColor,
               compact: _isSmallUi(context),
+              welcomeText: _isAr ? 'مرحباً بك' : 'Welcome',
               roleLabel: _knownUserRoleLabel,
             ),
             const SizedBox(height: 14),
           ] else ...[
-            if (AppBranding.prefersAppVisuals(context)) ...[
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    AppBranding.welcomeHeadline(context, isAr: _isAr),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: _textPrimary,
-                      height: 1.15,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                AppBranding.welcomeHeadline(context, isAr: _isAr),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: _textPrimary,
+                  height: 1.25,
                 ),
               ),
-            ],
+            ),
             const SizedBox(height: 6),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -2238,7 +2235,7 @@ class _LoginScreenState extends State<LoginScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _isAr ? 'مرحباً بعودتك' : 'Welcome back',
+                            _isAr ? 'مرحباً بك' : 'Welcome',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,

@@ -4282,16 +4282,10 @@ class _RealEstateCard extends StatelessWidget {
             peerPresenceId = ownerUid;
           }
         }
-        // — الرئيسية (بعد النشر): الأساس + ضريبة 5٪ + أتعاب التسويق على البطاقة.
-        // — صفحتي/التبويبات الداخلية: السعر الأساسي فقط؛ التفصيل داخل تفاصيل العرض.
         final rawBase = property.isAuction
             ? (property.currentBid ?? property.price).toDouble()
-            : property.price.toDouble();
-        final baseAmount = property.isAuction
-            ? rawBase
-            : ownerHubListingCard
-                ? property.displayTotalPrice
-                : MarketingOfferFee.listingDisplayTotalIncVatAndFee(rawBase);
+            : property.displayTotalPrice;
+        final baseAmount = rawBase;
         return _unifiedListCard(
           context,
           theme: theme,

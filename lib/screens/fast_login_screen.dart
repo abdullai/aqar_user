@@ -11,6 +11,8 @@ import '../main.dart' show langNotifier, themeModeNotifier;
 import '../core/session/user_appearance_session.dart';
 import '../core/session/return_after_auth.dart';
 import '../core/session/app_session.dart';
+import '../models/ad_item.dart';
+import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/fast_login_service.dart';
 import '../services/account_completion_service.dart';
@@ -29,8 +31,8 @@ import '../widgets/nafath_login_sheet.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/six_digit_pin_fields.dart';
 import '../core/auth/login_method_policy.dart';
-import '../core/branding/app_branding.dart';
 import '../core/haptics/app_haptics.dart';
+import '../core/theme/occasion_themes.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/session/account_role_cache.dart';
 import '../services/chat_peer_service.dart';
@@ -71,7 +73,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     firstPasswordDone: true,
     hasSession: true,
     hasKnownUser: true,
-    pinEnabled: false,
+    pinEnabled: true,
     faceEnabled: false,
     fingerprintEnabled: false,
     preferPassword: false,
@@ -1055,18 +1057,6 @@ class _FastLoginScreenState extends State<FastLoginScreen>
               )
             : const SizedBox.shrink();
 
-        final busyBar = _busy
-            ? Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: LinearProgressIndicator(
-                  minHeight: 2.5,
-                  borderRadius: BorderRadius.circular(99),
-                  color: _brand,
-                  backgroundColor: _brand.withValues(alpha: 0.15),
-                ),
-              )
-            : const SizedBox(height: 6);
-
         return PopScope(
           canPop: false,
           child: UnscaledTextScope(
@@ -1079,7 +1069,12 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                 resizeToAvoidBottomInset: false,
                 body: AppKeyboardStableScope(
                   child: SafeArea(
-                    child: Column(
+                    child: Row(
+                      textDirection: TextDirection.ltr,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Column(
                       children: [
                         Padding(
                           padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
@@ -1093,6 +1088,9 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                               ),
                               busy: _busy,
                               onSelect: (kind) {
+                                unawaited(
+                                  OccasionThemeCatalog.noteLoginMethod(kind.name),
+                                );
                                 switch (kind) {
                                   case LoginMethodKind.password:
                                     unawaited(_switchToPasswordSurface());
@@ -1117,7 +1115,14 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                           child: AppKeyboardPad(
                             child: LayoutBuilder(
                             builder: (context, constraints) {
-                            return SingleChildScrollView(
+                            return ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(context)
+                                  .copyWith(
+                                    scrollbars: false,
+                                    overscroll: false,
+                                  ),
+                              child: SingleChildScrollView(
+                            physics: const ClampingScrollPhysics(),
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.manual,
                             padding: EdgeInsets.fromLTRB(
@@ -1145,44 +1150,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                       accent: _brand,
                                       compact: isNarrow,
                                       showPasswordPrompt: _passwordMode,
-                                      welcomeText: _isAr
-                                          ? 'أهلاً بك في ${AppBranding.displayNameForContext(context, isAr: true)}'
-                                          : 'Welcome to ${AppBranding.displayNameForContext(context, isAr: false)}',
-                                      belowWelcome: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 7,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _brand.withValues(alpha: 0.09),
-                                          borderRadius:
-                                              BorderRadius.circular(99),
-                                          border: Border.all(
-                                            color: _brand.withValues(alpha: 0.2),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.verified_user_rounded,
-                                              size: 16,
-                                              color: _brand,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              _isAr
-                                                  ? 'تسجيل دخول آمن'
-                                                  : 'Secure sign-in',
-                                              style: const TextStyle(
-                                                color: _brand,
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                      welcomeText: _isAr ? 'مرحباً بك' : 'Welcome',
                                       roleLabel: _accountType.isEmpty
                                           ? null
                                           : ChatPeerService.accountTypeLabel(
@@ -1190,8 +1158,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                               _isAr,
                                             ),
                                     ),
-                                    busyBar,
-                                    const SizedBox(height: 14),
+                                    const SizedBox(height: 16),
                                     if (_passwordMode) ...[
                                       passwordBlock,
                                     ] else if (_pinEnabled) ...[
@@ -1227,11 +1194,20 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                               ),
                               ),
                             ),
+                            ),
                             );
                             },
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                        ),
+                        if (isWideWeb)
+                          SizedBox(
+                            width: (width * 0.46).clamp(400.0, 720.0),
+                            child: _FastLoginAdsPanel(isAr: _isAr),
+                          ),
                       ],
                     ),
                   ),
@@ -1242,6 +1218,112 @@ class _FastLoginScreenState extends State<FastLoginScreen>
           ),
         );
       },
+    );
+  }
+}
+
+/// لوحة الإعلانات على يمين الشاشة العريضة أثناء الدخول السريع.
+class _FastLoginAdsPanel extends StatefulWidget {
+  const _FastLoginAdsPanel({required this.isAr});
+
+  final bool isAr;
+
+  @override
+  State<_FastLoginAdsPanel> createState() => _FastLoginAdsPanelState();
+}
+
+class _FastLoginAdsPanelState extends State<_FastLoginAdsPanel> {
+  AdItem? _ad;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final loaded = await AdsService.loadAds();
+      final enabled = loaded.where((a) => a.enabled).toList();
+      if (!mounted) return;
+      setState(() => _ad = enabled.isEmpty ? null : enabled.first);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = widget.isAr;
+    final ad = _ad;
+    final title = ad == null
+        ? (isAr ? 'إعلانات موثوق لاين' : 'Mawthuq Line ads')
+        : (isAr ? ad.titleAr : ad.titleEn);
+    final subtitle = ad == null
+        ? (isAr
+            ? 'تبقى الإعلانات ظاهرة بجانب الدخول السريع'
+            : 'Ads stay beside quick sign-in')
+        : (isAr ? ad.subtitleAr : ad.subtitleEn);
+    final image = (ad?.imageUrl ?? '').trim();
+    final occasion =
+        OccasionThemeCatalog.byId(OccasionThemeCatalog.selectedId.value);
+    final scheme = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: scheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (occasion != null) ...[
+              Icon(occasion.icon, size: 42, color: occasion.seed),
+              const SizedBox(height: 8),
+              Text(
+                occasion.name(isAr: isAr),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                color: scheme.onSurface,
+                height: 1.2,
+              ),
+            ),
+            if (subtitle.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (image.startsWith('http')) ...[
+              const SizedBox(height: 22),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.network(
+                  image,
+                  height: 280,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

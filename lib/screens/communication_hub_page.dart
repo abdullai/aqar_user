@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
 import '../services/marketing_flow_service.dart';
 import '../widgets/app_page_close_button.dart';
+import '../widgets/inbox_surface_chrome.dart';
 import 'chat_page.dart';
 import 'in_app_notifications_page.dart';
 
@@ -36,6 +37,24 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
   int _inboxUnread = 0;
   int _chatUnread = 0;
   int _campaignUnread = 0;
+  List<InboxOverflowAction> _chatOverflow = const [];
+  ValueChanged<String>? _onChatOverflow;
+
+  void _bindChatOverflow(
+    List<InboxOverflowAction> actions,
+    ValueChanged<String> onSelected,
+  ) {
+    if (!mounted) return;
+    _onChatOverflow = onSelected;
+    final same = _chatOverflow.length == actions.length &&
+        [
+          for (var i = 0; i < actions.length; i++)
+            _chatOverflow[i].value == actions[i].value &&
+                _chatOverflow[i].label == actions[i].label,
+        ].every((ok) => ok);
+    if (same) return;
+    setState(() => _chatOverflow = actions);
+  }
 
   @override
   void initState() {
@@ -142,13 +161,26 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
     );
   }
 
+  Widget _chatTitleOverflow() {
+    if (_tabCtrl.index != 1 || _chatOverflow.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return inboxOverflowMenuButton(
+      actions: _chatOverflow,
+      onSelected: _onChatOverflow,
+      tooltip: widget.isAr ? 'المزيد' : 'More',
+    );
+  }
+
   Widget _tabBarMaterial(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     return Material(
       color: cs.surface,
       elevation: 0,
-      child: TabBar(
+      child: Row(
+        children: [
+          Expanded(child: TabBar(
         controller: _tabCtrl,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
@@ -167,6 +199,10 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
             showUnreadBadge: true,
             badgeCount: _campaignUnread,
           ),
+        ],
+            ),
+          ),
+          _chatTitleOverflow(),
         ],
       ),
     );
@@ -206,6 +242,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
               isAr: widget.isAr,
               embedInParentDashboardShell: true,
               onInboxSurfaceChanged: _refreshBadges,
+              onBindOverflow: _bindChatOverflow,
             ),
           );
         },
@@ -223,6 +260,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
           isAr: widget.isAr,
           embedInParentDashboardShell: true,
           onInboxSurfaceChanged: _refreshBadges,
+          onBindOverflow: _bindChatOverflow,
         ),
         InAppNotificationsPage(
           lang: widget.lang,
@@ -267,26 +305,9 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
                 )
               : null,
           title: Text(l10n.communicationHubTitle),
-          bottom: TabBar(
-            controller: _tabCtrl,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              _outerTabLabel(
-                l10n.communicationHubNotificationsTab,
-                showUnreadBadge: true,
-              ),
-              _outerTabLabel(
-                l10n.communicationHubChatsTab,
-                showUnreadBadge: true,
-                badgeCount: _chatUnread,
-              ),
-              _outerTabLabel(
-                l10n.communicationHubCampaignsTab,
-                showUnreadBadge: true,
-                badgeCount: _campaignUnread,
-              ),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: _tabBarMaterial(context),
           ),
         ),
         body: _hubBody(context),

@@ -2854,9 +2854,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           ? const <String>[]
           : (_governoratesByRegion[r] ?? const <String>[]);
       var g = gIn;
-      if (g.isEmpty && c.isNotEmpty && govList.contains(c)) {
-        g = c;
-      }
       if (g.isEmpty && govList.length == 1) {
         g = govList.first;
       }
@@ -2948,6 +2945,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       city: city,
       district: district.isNotEmpty && district != city ? district : null,
       isAr: _isAr,
+      includeCity: false,
     );
     if (suggested.trim().isEmpty) return;
     _title.text = suggested.trim();
@@ -5508,6 +5506,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           }
           if (inserted == null) {
             final msg = e.toString().toLowerCase();
+            final unknown = _postgrestUnknownColumn(e);
+            if (unknown != null && payload.containsKey(unknown)) {
+              payload.remove(unknown);
+            }
             if (msg.contains('contact_phone') && msg.contains('does not exist')) {
               payload.remove('contact_phone');
             }
@@ -9547,7 +9549,7 @@ class _FormCard extends StatelessWidget {
                     controller: price,
                     enabled: !saving && !priceOnSum,
                     isAr: isAr,
-                    alignOpposite: true,
+                    alignOpposite: !narrow,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: latinDecimalNumberFormatters(),
@@ -9589,14 +9591,10 @@ class _FormCard extends StatelessWidget {
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(flex: 3, child: areaField),
-                                const SizedBox(width: 10),
-                                Expanded(flex: 2, child: unitField),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
+                            areaField,
+                            const SizedBox(height: 12),
+                            unitField,
+                            const SizedBox(height: 12),
                             priceField,
                           ],
                         )
@@ -10027,8 +10025,8 @@ class _VatInclusionQuestion extends StatelessWidget {
               Expanded(
                 child: Text(
                   isAr
-                      ? 'هل الإجمالي شامل ضريبة القيمة المضافة 5%؟'
-                      : 'Does the total include 5% VAT?',
+                      ? 'هل المبلغ الذي أدخلته صافٍ أم شامل الضريبة؟'
+                      : 'Is the amount you entered net, or tax-inclusive?',
                   style: const TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 13.5,
@@ -10044,7 +10042,7 @@ class _VatInclusionQuestion extends StatelessWidget {
             runSpacing: 6,
             children: [
               StableSelectChip(
-                label: isAr ? 'نعم — شامل' : 'Yes — included',
+                label: isAr ? 'شامل الضريبة' : 'Tax included',
                 exclusive: true,
                 showLeadingCheck: false,
                 selected: value == true,
@@ -10052,7 +10050,7 @@ class _VatInclusionQuestion extends StatelessWidget {
                 onSelected: (_) => onChanged(value == true ? null : true),
               ),
               StableSelectChip(
-                label: isAr ? 'لا — بدون ضريبة' : 'No — without VAT',
+                label: isAr ? 'صافٍ بدون ضريبة' : 'Net, no tax',
                 exclusive: true,
                 showLeadingCheck: false,
                 selected: value == false,
@@ -10138,7 +10136,7 @@ class _CommissionKindQuestion extends StatelessWidget {
             runSpacing: 6,
             children: [
               StableSelectChip(
-                label: isAr ? 'لا توجد عمولة' : 'No commission',
+                label: isAr ? 'من المسوقين' : 'From marketers',
                 exclusive: true,
                 showLeadingCheck: false,
                 selected: value == 'none',
@@ -10205,8 +10203,8 @@ class _CommissionKindQuestion extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               isAr
-                  ? 'عمولة التسويق العقاري المعتمدة عادةً 2.5% من السعر الأساسي وتُحسب بعد ضبط ضريبة القيمة المضافة.'
-                  : 'Standard real-estate marketing commission is 2.5% of the base price, computed after adjusting VAT.',
+                  ? '«من المسوقين» يُبقي السعر صافياً حتى يسجّل المسوق عمولته في عرضه. 2.5٪ أو المبلغ المقطوع يدخلان في الإجمالي حسب اختيارك. ضريبة خدمة الوساطة 15٪ إن كان المسوق مسجلاً، ولا تُضاف على ثمن العقار.'
+                  : '“From marketers” keeps the price net until a marketer enters a commission. 2.5% or a fixed amount joins the total only if you choose it. Brokerage-service VAT is 15% when the marketer is registered, and is not added to the property price.',
               style: TextStyle(
                 fontSize: 11,
                 color: cs.onSurfaceVariant,

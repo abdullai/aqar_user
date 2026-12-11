@@ -14,8 +14,8 @@ abstract final class AqarEditableDefaults {
   static TextStyle styleFor(BuildContext context, TextStyle? style) {
     final base = style ?? Theme.of(context).textTheme.bodyLarge;
     return (base ?? const TextStyle()).copyWith(
-      height: style?.height ?? 1.2,
-      leadingDistribution: TextLeadingDistribution.even,
+      height: 1.15,
+      leadingDistribution: TextLeadingDistribution.proportional,
       fontSize: style?.fontSize ?? base?.fontSize ?? 16,
       fontFamily: style?.fontFamily ?? 'Cairo',
     );
@@ -24,17 +24,16 @@ abstract final class AqarEditableDefaults {
   static StrutStyle strutFor(TextStyle style) {
     return StrutStyle(
       fontSize: style.fontSize,
-      height: style.height ?? 1.2,
+      height: 1.15,
       leading: 0,
-      forceStrutHeight: false,
+      forceStrutHeight: true,
       fontFamily: style.fontFamily,
-      leadingDistribution: TextLeadingDistribution.even,
+      leadingDistribution: TextLeadingDistribution.proportional,
     );
   }
 
   static double cursorHeightFor(TextStyle style) {
-    final fs = style.fontSize ?? 16;
-    return (fs * 1.08).clamp(14.0, 22.0);
+    return style.fontSize ?? 16;
   }
 
   static double cursorWidth(BuildContext context) {

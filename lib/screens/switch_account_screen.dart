@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../main.dart' show langNotifier;
 import '../core/gestures/app_keyboard_popups.dart';
-import 'account_status_screen.dart';
 import 'become_independent_screen.dart';
 import 'join_new_organization_screen.dart';
 
@@ -94,18 +93,6 @@ class SwitchAccountScreen extends StatelessWidget {
                     lang: lang,
                     mode: AccountChangeMode.changeType,
                   ),
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: Text(_isAr ? 'حالة حسابي' : 'Account status'),
-            onTap: () {
-              Navigator.push<void>(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => AccountStatusScreen(lang: lang),
                 ),
               );
             },

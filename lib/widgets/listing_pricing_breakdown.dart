@@ -16,6 +16,9 @@ class ListingInvoiceModel {
   final String commissionKind;
   final double commissionRate;
   final double commissionAmount;
+
+  /// مبلغ يسجّله المسوق عندما يختار المعلن «من المسوقين».
+  final double? marketerOfferSar;
   final String currencyCode;
 
   const ListingInvoiceModel({
@@ -25,6 +28,7 @@ class ListingInvoiceModel {
     required this.commissionKind,
     required this.commissionRate,
     required this.commissionAmount,
+    this.marketerOfferSar,
     this.currencyCode = 'SAR',
   });
 
@@ -57,6 +61,9 @@ class ListingInvoiceModel {
         return _round2(basePrice * commissionRate);
       case 'fixed':
         return _round2(commissionAmount);
+      case 'none':
+        final offered = marketerOfferSar ?? 0;
+        return offered > 0 ? _round2(offered) : 0.0;
       default:
         return 0.0;
     }
@@ -104,8 +111,8 @@ class ListingPricingBreakdown extends StatelessWidget {
     final vatPctStr =
         vatPct == vatPct.roundToDouble() ? vatPct.toInt().toString() : vatPct.toStringAsFixed(1);
     final vatLabel = isAr
-        ? 'ضريبة القيمة المضافة ($vatPctStr%) — محتسبة ضمن السعر'
-        : 'VAT ($vatPctStr%) — included in entered total';
+        ? 'ضريبة مضمّنة في المبلغ المدخل ($vatPctStr%)'
+        : 'Tax included in the entered amount ($vatPctStr%)';
 
     final commissionPct = (invoice.commissionRate * 100);
     final commissionPctStr = commissionPct == commissionPct.roundToDouble()
@@ -113,24 +120,30 @@ class ListingPricingBreakdown extends StatelessWidget {
         : commissionPct.toStringAsFixed(1);
     final commissionLabel = switch (invoice.commissionKind) {
       'percent' => isAr
-          ? 'عمولة التسويق العقاري — $commissionPctStr%'
-          : 'Marketing commission — $commissionPctStr%',
+          ? 'عمولة التسويق — $commissionPctStr% من الصافي'
+          : 'Marketing commission — $commissionPctStr% of the net',
       'fixed' => isAr
-          ? 'عمولة التسويق العقاري — مبلغ مقطوع'
+          ? 'عمولة التسويق — مبلغ مقطوع'
           : 'Marketing commission — fixed amount',
-      _ => isAr ? 'عمولة التسويق العقاري' : 'Marketing commission',
+      'none' => isAr
+          ? 'عمولة المسوق — ضمن تفصيل السعر'
+          : 'Marketer commission — inside the price detail',
+      _ => isAr ? 'عمولة التسويق' : 'Marketing commission',
     };
 
     final showCommission = invoice.commissionTotal > 0 &&
         (invoice.commissionKind == 'percent' ||
-            invoice.commissionKind == 'fixed');
+            invoice.commissionKind == 'fixed' ||
+            invoice.commissionKind == 'none');
     final showFinal = showVat || showCommission;
 
     final lines = <Widget>[
       _InvoiceLine(
         label: showVat
-            ? (isAr ? 'السعر الأساسي (قبل الضريبة)' : 'Base price (pre-VAT)')
-            : (isAr ? 'السعر الأساسي' : 'Base price'),
+            ? (isAr
+                ? 'السعر الأساسي (صافي المطلوب، قبل الضريبة)'
+                : 'Base price (net required, before tax)')
+            : (isAr ? 'السعر الأساسي (صافي المطلوب)' : 'Base price (net required)'),
         value: invoice.basePrice,
         currencyCode: invoice.currencyCode,
         isAr: isAr,
@@ -217,6 +230,18 @@ class ListingPricingBreakdown extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           ...lines,
+          const SizedBox(height: 8),
+          Text(
+            isAr
+                ? 'عمولة الوساطة خدمة مستقلة عن ثمن العقار. ضريبتها 15٪ إن كان المسوق مسجلاً لدى هيئة الزكاة والضريبة والجمارك، ولا تُدمج في هذا السعر.'
+                : 'Brokerage commission is a service separate from the property price. Its VAT is 15% when the marketer is registered with ZATCA, and it is not folded into this price.',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );

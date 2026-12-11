@@ -133,12 +133,14 @@ class MarketInsightsBarMapChart extends StatelessWidget {
   final Map<String, int> data;
   final Color color;
   final String Function(String key)? labelFormatter;
+  final String Function(int value)? valueFormatter;
 
   const MarketInsightsBarMapChart({
     super.key,
     required this.data,
     required this.color,
     this.labelFormatter,
+    this.valueFormatter,
   });
 
   static String shortLabel(String raw) {
@@ -156,7 +158,7 @@ class MarketInsightsBarMapChart extends StatelessWidget {
     final maxY = top.map((e) => e.value).reduce((a, b) => a > b ? a : b);
     final cap = maxY == 0 ? 1.0 : maxY * 1.15;
     final bottomReserved =
-        MediaQuery.sizeOf(context).width < 360 ? 44.0 : 38.0;
+        MediaQuery.sizeOf(context).width < 360 ? 56.0 : 48.0;
     final theme = Theme.of(context);
     final outlineVariant = theme.colorScheme.outlineVariant
         .withValues(alpha: 0.5);
@@ -185,7 +187,7 @@ class MarketInsightsBarMapChart extends StatelessWidget {
                 showTitles: true,
                 reservedSize: 36,
                 getTitlesWidget: (v, _) => Text(
-                  v.toInt().toString(),
+                  valueFormatter?.call(v.toInt()) ?? v.toInt().toString(),
                   style: labelStyle,
                 ),
               ),

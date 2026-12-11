@@ -142,7 +142,7 @@ class WorkflowDisplayTexts {
         case '':
         case 'submitted':
         case 'pending':
-          return 'قيد الانتظار (بانتظار رد المالك)';
+          return 'بانتظار رد المالك';
         case 'owner_accepted':
         case 'selected':
           return 'مقبول من المالك';
@@ -167,7 +167,7 @@ class WorkflowDisplayTexts {
       case '':
       case 'submitted':
       case 'pending':
-        return 'Pending (awaiting owner)';
+        return 'Awaiting the owner\'s reply';
       case 'owner_accepted':
       case 'selected':
         return 'Accepted by owner';

@@ -1,14 +1,24 @@
 ﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/input/saudi_input_formatters.dart';
 import '../../core/support/support_ticket_policy.dart';
 import '../../services/notification_service.dart';
 import '../../services/support_ticket_service.dart';
 import '../aqar_text_field.dart';
 import 'support_attachment_picker.dart';
 import 'support_ticket_slip.dart';
+
+Widget? _hideCounter(
+  BuildContext context, {
+  required int currentLength,
+  required bool isFocused,
+  required int? maxLength,
+}) =>
+    null;
 
 /// أنواع الحساب كما هي في المشروع، ومعها حقل التعريف المناسب.
 enum SupportAccountKind {
@@ -452,6 +462,10 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
         return _isAr
             ? 'لا توجد تذكرة لهذا الرقم.'
             : 'No ticket was found for this number.';
+      case 'timeout':
+        return _isAr
+            ? 'انتهت مهلة الاتصال. أعد المحاولة، والصفحة لم تُقفل.'
+            : 'The connection timed out. Try again. The page was not locked.';
       case 'sla_not_elapsed':
       case 'escalate_not_allowed':
         return _isAr
@@ -466,6 +480,34 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
       default:
         return _isAr ? 'تعذر إكمال المتابعة الآن.' : 'Follow-up is unavailable right now.';
     }
+  }
+
+  String _ticketStatusLabel(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'resolved':
+      case 'closed':
+      case 'done':
+        return _isAr ? 'مغلقة' : 'Closed';
+      case 'escalated':
+        return _isAr ? 'مصعّدة' : 'Escalated';
+      case 'unresolved':
+        return _isAr ? 'مفتوحة ولم تُحل' : 'Open and unresolved';
+      case 'open':
+      case '':
+        return _isAr ? 'مفتوحة' : 'Open';
+      default:
+        return _isAr ? 'مفتوحة' : 'Open';
+    }
+  }
+
+  String _ticketWhen(DateTime d) {
+    final local = d.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    return '$y/$m/$day $h:$min';
   }
 
   String _hms(Duration left) {
@@ -519,7 +561,9 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
         _tracked = [];
       });
       try {
-        final rows = await _service.myTickets(q);
+        final rows = await _service
+            .myTickets(q)
+            .timeout(const Duration(seconds: 12));
         if (!mounted) return;
         setState(() {
           _busy = false;
@@ -529,6 +573,12 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
                   ? 'لا توجد تذكرة لك بهذا الرقم.'
                   : 'None of your tickets match this number.')
               : null;
+        });
+      } on TimeoutException {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = _followError('timeout');
         });
       } catch (_) {
         if (!mounted) return;
@@ -567,10 +617,12 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
       _ownFollow = false;
     });
     try {
-      final started = await _service.followStart(
-        mode: account ? 'account' : 'ticket',
-        query: digits,
-      );
+      final started = await _service
+          .followStart(
+            mode: account ? 'account' : 'ticket',
+            query: digits,
+          )
+          .timeout(const Duration(seconds: 12));
       if (!mounted) return;
       if (!started.ok || started.challengeId.isEmpty) {
         setState(() {
@@ -589,11 +641,20 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
         _otpCode.clear();
       });
       if (started.devCode.length == 6) {
-        await NotificationService.showOtpNotification(
-          title: _isAr ? 'رمز التحقق' : 'Verification code',
-          body: started.devCode,
-        );
+        try {
+          await NotificationService.showOtpNotification(
+            title: _isAr ? 'رمز التحقق' : 'Verification code',
+            body: started.devCode,
+          ).timeout(const Duration(seconds: 4));
+        } catch (_) {}
       }
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _codeSent = false;
+        _error = _followError('timeout');
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -619,7 +680,9 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
       _error = null;
     });
     try {
-      final verified = await _service.followVerify(challengeId: id, code: code);
+      final verified = await _service
+          .followVerify(challengeId: id, code: code)
+          .timeout(const Duration(seconds: 12));
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -634,6 +697,12 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
               ? (_isAr ? 'لا توجد تذاكر لهذا الرقم.' : 'No tickets for this number.')
               : null;
         }
+      });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _followError('timeout');
       });
     } catch (_) {
       if (!mounted) return;
@@ -754,6 +823,18 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
         _error = _followError('staff_reply_required');
       });
     }
+  }
+
+  Future<void> _pasteSupportOtp() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final digits =
+        (data?.text ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty || !mounted) return;
+    final code = digits.length > 6 ? digits.substring(0, 6) : digits;
+    _otpCode.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
   }
 
   Widget _pair(Widget a, Widget b) {
@@ -1086,6 +1167,10 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
             focusNode: _trackFocus,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.search,
+            textDirection: TextDirection.ltr,
+            maxLength: 10,
+            buildCounter: _hideCounter,
+            inputFormatters: latinDigitsOnlyFormatters(maxLength: 10),
             onSubmitted: (_) => _search(),
             decoration: InputDecoration(
               labelText: !signedIn && _followAccount == false
@@ -1120,8 +1205,11 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () {
-                  _otpCode.text = _devCode;
-                  _otpFocus.requestFocus();
+                  _otpCode.value = TextEditingValue(
+                    text: _devCode,
+                    selection:
+                        TextSelection.collapsed(offset: _devCode.length),
+                  );
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1142,10 +1230,19 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
             focusNode: _otpFocus,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
+            textDirection: TextDirection.ltr,
+            maxLength: 6,
+            buildCounter: _hideCounter,
+            inputFormatters: latinDigitsOnlyFormatters(maxLength: 6),
             onSubmitted: (_) => _verifyCode(),
             decoration: InputDecoration(
               labelText: _isAr ? 'رمز التحقق' : 'Verification code',
               border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _isAr ? 'لصق' : 'Paste',
+                onPressed: _pasteSupportOtp,
+                icon: const Icon(Icons.content_paste_rounded),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -1189,10 +1286,12 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
             ),
             Text(row.subject, style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('${_isAr ? 'الحالة' : 'Status'}: ${row.status}'),
+            Text(
+              '${_isAr ? 'الحالة' : 'Status'}: ${_ticketStatusLabel(row.status)}',
+            ),
             if (created != null)
               Text(
-                '${_isAr ? 'أُنشئت' : 'Opened'}: ${created.toLocal()}',
+                '${_isAr ? 'أُنشئت' : 'Opened'}: ${_ticketWhen(created)}',
               ),
             Text(
               waitingEscalate
@@ -1224,7 +1323,7 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
                 publicRef: ref,
                 subject: row.subject,
                 body: row.body,
-                statusLabel: row.status,
+                statusLabel: _ticketStatusLabel(row.status),
                 openedAt: row.createdAt,
                 isAr: _isAr,
                 followNote: _isAr

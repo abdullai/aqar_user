@@ -1125,11 +1125,10 @@ extension _UserDashboardStateActions on _UserDashboardState {
       ownerForDetails = vis.isNotEmpty ? vis : null;
     }
 
-    await _pushBody<void>(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        settings: const RouteSettings(name: '/listing/details'),
-        builder: (_) => details.PropertyDetailsPage(
+    final route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      settings: const RouteSettings(name: '/listing/details'),
+      builder: (_) => details.PropertyDetailsPage(
           property: p,
           isAr: widget.isAr,
           currentUserId: _isGuest ? 'guest' : _uid,
@@ -1188,8 +1187,14 @@ extension _UserDashboardStateActions on _UserDashboardState {
           onEditProperty: (prop) => _editProperty(prop),
           onRequestDelete: (prop) => _requestDeleteProperty(prop),
         ),
-      ),
     );
+    // الشورتز طبقة جذر. تفاصيل الإعلان تُفتح فوقها حتى زر X يعيد الشورتز
+    // لا التبويب الذي تحته.
+    if (_shortsRouteOpen) {
+      await _pushRootOverlay<void>(route);
+    } else {
+      await _pushBody<void>(route);
+    }
   }
 
   // =========================
