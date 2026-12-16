@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -73,7 +74,7 @@ class SubscriptionOrgDeskTab extends StatelessWidget {
               ),
             );
           },
-          icon: const Icon(Icons.open_in_new_rounded),
+          icon: Icon(appGlyph(Icons.open_in_new_rounded)),
           label: Text(t.subscriptionsTitle),
         ),
       ],

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -203,7 +204,7 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
         color: Colors.black,
         child: SizedBox.expand(
           child: FittedBox(
-            fit: BoxFit.cover,
+            fit: BoxFit.contain,
             clipBehavior: Clip.hardEdge,
             child: SizedBox(
               width: sz.width <= 0 ? 9 : sz.width,
@@ -218,7 +219,7 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
       color: Colors.black,
       child: Center(
         child: _failed
-            ? const Icon(Icons.videocam_off_rounded, color: Colors.white38, size: 40)
+            ? Icon(appGlyph(Icons.videocam_off_rounded), color: Colors.white38, size: 40)
             : const SizedBox(
                 width: 28,
                 height: 28,

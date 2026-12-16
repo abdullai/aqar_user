@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -61,7 +62,7 @@ class OccasionTemplate {
 abstract final class OccasionThemeCatalog {
   static const String personalId = 'personal';
 
-  static const List<OccasionTemplate> templates = <OccasionTemplate>[
+  static final List<OccasionTemplate> templates = <OccasionTemplate>[
     OccasionTemplate(
       id: 'national_day',
       nameAr: 'اليوم الوطني',
@@ -89,7 +90,7 @@ abstract final class OccasionThemeCatalog {
       detailAr: 'أخضر عميق وتباين مرتفع',
       detailEn: 'Deep green with high contrast',
       seed: Color(0xFF0B3D2E),
-      icon: Icons.verified_rounded,
+      icon: appGlyph(Icons.verified_rounded),
       mode: ThemeMode.system,
     ),
     OccasionTemplate(
@@ -205,7 +206,7 @@ abstract final class OccasionThemeCatalog {
         detailAr: 'يظهر لهذا الرقم فقط على هذا الجهاز',
         detailEn: 'Visible only for this number on this device',
         seed: Color(saved),
-        icon: Icons.phone_android_rounded,
+        icon: appGlyph(Icons.phone_android_rounded),
         mode: _mode(prefs.getString(_personalModeKey(key))),
         personal: true,
       );
@@ -263,7 +264,7 @@ abstract final class OccasionThemeCatalog {
       detailAr: 'يظهر لهذا الرقم فقط على هذا الجهاز',
       detailEn: 'Visible only for this number on this device',
       seed: seed,
-      icon: Icons.phone_android_rounded,
+      icon: appGlyph(Icons.phone_android_rounded),
       mode: mode,
       personal: true,
     );

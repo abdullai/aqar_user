@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -236,9 +237,9 @@ class PaymentPlatformDetector {
       case SmartPaymentMethod.savedCard:
         return Icons.credit_card;
       case SmartPaymentMethod.newCardMoyasar:
-        return Icons.add_card_outlined;
+        return appGlyph(Icons.add_card_outlined);
       case SmartPaymentMethod.applePay:
-        return Icons.apple;
+        return appGlyph(Icons.apple);
       case SmartPaymentMethod.samsungPay:
         return Icons.phone_android_outlined;
       case SmartPaymentMethod.googlePay:

@@ -1,4 +1,5 @@
-﻿import 'dart:async' show unawaited;
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -1358,7 +1359,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                         backgroundColor: const Color(0xFF0F766E),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      icon: const Icon(Icons.draw_outlined),
+                      icon: Icon(appGlyph(Icons.draw_outlined)),
                       label: Text(ListingWorkflowCopy.btnSignContract(_isAr)),
                     ),
                   );
@@ -2278,7 +2279,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _contractBusy ? null : _promptMarketingAdminEscalation,
-              icon: const Icon(Icons.support_agent_outlined),
+              icon: Icon(appGlyph(Icons.support_agent_outlined)),
               label: Text(_isAr ? 'طلب مراجعة إدارية' : 'Request admin review'),
             ),
           ],

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -234,7 +235,7 @@ class ListingFormattedSpecPanel extends StatelessWidget {
             copyText: property.description.trim().isEmpty
                 ? null
                 : property.description.trim(),
-            icon: Icons.notes_rounded,
+            icon: appGlyph(Icons.notes_rounded),
           ),
         ],
       ),

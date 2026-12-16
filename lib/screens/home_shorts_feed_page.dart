@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
@@ -431,33 +432,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                         pooled: true,
                                       )
                                     : imgs.isNotEmpty
-                                        ? CachedNetworkImage(
-                                            imageUrl: imgs.first,
-                                            fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                            alignment: Alignment.center,
-                                            memCacheWidth: kIsWeb ? 900 : 1400,
-                                            placeholder: (_, __) =>
-                                                const ColoredBox(
-                                              color: Colors.black87,
-                                              child: Center(
-                                                child: BrandingLogoImage(
-                                                  fit: BoxFit.contain,
-                                                  size: 72,
-                                                ),
-                                              ),
-                                            ),
-                                            errorWidget: (_, __, ___) =>
-                                                const ColoredBox(
-                                              color: Colors.black87,
-                                              child: Center(
-                                                child: BrandingLogoImage(
-                                                  fit: BoxFit.contain,
-                                                  size: 72,
-                                                ),
-                                              ),
-                                            ),
+                                        ? _ShortsFittedPhoto(
+                                            url: imgs.first,
                                           )
                                         : const ColoredBox(
                                             color: Color(0xFF0B1F1C),
@@ -605,7 +581,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   _roundAction(
-                                    icon: Icons.open_in_new_rounded,
+                                    icon: appGlyph(Icons.open_in_new_rounded),
                                     label: widget.isAr ? 'تفاصيل' : 'Open',
                                     pad: layout.actionPad,
                                     iconSize: layout.actionIcon,
@@ -666,7 +642,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                   if (!widget.mineIds.contains(item.id)) ...[
                                     SizedBox(height: layout.gap),
                                     _roundAction(
-                                      icon: Icons.handshake_outlined,
+                                      icon: appGlyph(Icons.handshake_outlined),
                                       label: widget.isAr ? 'صفقة' : 'Deal',
                                       pad: layout.actionPad,
                                       iconSize: layout.actionIcon,
@@ -686,8 +662,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                     SizedBox(height: layout.gap),
                                     _roundAction(
                                       icon: _paused
-                                          ? Icons.play_arrow_rounded
-                                          : Icons.pause_rounded,
+                                          ? appGlyph(Icons.play_arrow_rounded)
+                                          : appGlyph(Icons.pause_rounded),
                                       label: _paused
                                           ? (widget.isAr ? 'تشغيل' : 'Play')
                                           : (widget.isAr ? 'إيقاف' : 'Pause'),
@@ -698,8 +674,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                     SizedBox(height: layout.gap),
                                     _roundAction(
                                       icon: _muted
-                                          ? Icons.volume_off_rounded
-                                          : Icons.volume_up_rounded,
+                                          ? appGlyph(Icons.volume_off_rounded)
+                                          : appGlyph(Icons.volume_up_rounded),
                                       label: widget.isAr ? 'صوت' : 'Audio',
                                       pad: layout.actionPad,
                                       iconSize: layout.actionIcon,
@@ -1175,12 +1151,57 @@ class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     onPressed: () => unawaited(_send()),
-                    icon: const Icon(Icons.send_rounded),
+                    icon: Icon(appGlyph(Icons.send_rounded)),
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// يعرض الصورة كاملة داخل إطار الشاشة، بأعلى دقة تناسب كثافة البكسل.
+class _ShortsFittedPhoto extends StatelessWidget {
+  const _ShortsFittedPhoto({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheW = (size.width * dpr).round().clamp(1080, 2560);
+    return ColoredBox(
+      color: Colors.black,
+      child: CachedNetworkImage(
+        imageUrl: url,
+        fit: BoxFit.contain,
+        width: size.width,
+        height: size.height,
+        alignment: Alignment.center,
+        filterQuality: FilterQuality.high,
+        memCacheWidth: cacheW,
+        fadeInDuration: const Duration(milliseconds: 180),
+        placeholder: (_, __) => const ColoredBox(
+          color: Colors.black87,
+          child: Center(
+            child: BrandingLogoImage(
+              fit: BoxFit.contain,
+              size: 72,
+            ),
+          ),
+        ),
+        errorWidget: (_, __, ___) => const ColoredBox(
+          color: Colors.black87,
+          child: Center(
+            child: BrandingLogoImage(
+              fit: BoxFit.contain,
+              size: 72,
+            ),
+          ),
         ),
       ),
     );

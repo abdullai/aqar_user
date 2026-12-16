@@ -121,7 +121,7 @@ abstract final class SafeOverlayPop {
     return false;
   }
 
-  /// يغلق المسار الأقرب الذي يمكن إغلاقه — حصراً الشاشة السابقة، لا الرئيسية.
+  /// يغلق الصفحة التي فيها زر X فقط. لا يمس الجذر ولا يسقط اللوحة إلى الرئيسية.
   static bool pop(BuildContext context, [Object? result]) {
     try {
       final route = ModalRoute.of(context);
@@ -130,38 +130,34 @@ abstract final class SafeOverlayPop {
         _pop(local, result);
         return true;
       }
-      final nested = nestedNavigatorKey?.currentState;
-      if (nested != null &&
-          identical(local, nested) &&
-          route != null &&
-          !isShellRoute(route) &&
-          popNested != null &&
-          (canPopNested?.call() ?? nested.canPop())) {
-        var popped = false;
-        ProgrammaticPopGuard.run(() => popped = popNested!());
-        if (popped) return true;
-      }
-      if (local.canPop() && route != null && !isShellRoute(route)) {
+      if (route != null && !isShellRoute(route) && local.canPop()) {
         _pop(local, result);
         return true;
       }
-    } catch (_) {}
-    try {
-      final local = Navigator.of(context);
-      if (popIfOverlay(local, result)) return true;
     } catch (_) {}
     final nestedPop = popNested;
     if (canPopNested?.call() == true && nestedPop != null) {
       var popped = false;
       ProgrammaticPopGuard.run(() => popped = nestedPop());
-      if (popped) return true;
+      return popped;
     }
-    try {
-      final root = Navigator.of(context, rootNavigator: true);
-      if (root.canPop() && popIfOverlay(root, result)) return true;
-    } catch (_) {}
     return false;
   }
+}
+
+/// مكان اللوحة لحظة فتح الصفحة: التبويب الرئيسي وتبويبات صفحتي.
+class DashboardReturnPlace {
+  const DashboardReturnPlace({
+    required this.tab,
+    this.role,
+    this.owner,
+    this.marketer,
+  });
+
+  final int tab;
+  final int? role;
+  final int? owner;
+  final int? marketer;
 }
 
 /// يربط كل صفحة بالتبويب الذي فُتحت منه.
@@ -171,7 +167,11 @@ abstract final class SafeOverlayPop {
 abstract final class DashboardReturnMemory {
   static int? Function()? readTab;
   static void Function(int tab)? writeTab;
+  static DashboardReturnPlace? Function()? readPlace;
+  static void Function(DashboardReturnPlace place)? writePlace;
   static final Expando<int> _routeTab = Expando<int>('dashboardTab');
+  static final Expando<DashboardReturnPlace> _routePlace =
+      Expando<DashboardReturnPlace>('dashboardPlace');
   static int? pinnedTab;
   static DateTime? pinUntil;
 
@@ -181,8 +181,8 @@ abstract final class DashboardReturnMemory {
     return !SafeOverlayPop.isShellRoute(route);
   }
 
-  /// يثبت تبويب المستخدم طوال فتح الصفحة وبعد إغلاقها بمدة قصيرة.
-  static void pin(int tab, {Duration tail = const Duration(milliseconds: 900)}) {
+  /// يثبت تبويب الفتح طوال بقاء الصفحة، لا لمدة قصيرة تنتهي والمستخدم ما زال داخلها.
+  static void pin(int tab, {Duration tail = const Duration(hours: 12)}) {
     pinnedTab = tab;
     pinUntil = DateTime.now().add(tail);
   }
@@ -190,7 +190,7 @@ abstract final class DashboardReturnMemory {
   /// يمدّد الحماية دون استبدال تبويب الفتح الأول.
   static void extendPin(
     int tab, {
-    Duration tail = const Duration(milliseconds: 900),
+    Duration tail = const Duration(hours: 12),
   }) {
     pinnedTab ??= tab;
     pinUntil = DateTime.now().add(tail);
@@ -200,6 +200,8 @@ abstract final class DashboardReturnMemory {
     pinnedTab = null;
     pinUntil = null;
   }
+
+  static void releasePin() => clearPin();
 
   static bool blocks(int saved) {
     final pin = pinnedTab;
@@ -214,14 +216,30 @@ abstract final class DashboardReturnMemory {
   }
 
   static void attach(Route<dynamic> route) {
+    final place = readPlace?.call();
+    if (place != null) {
+      _routePlace[route] = place;
+      _routeTab[route] = place.tab;
+      return;
+    }
     final tab = readTab?.call();
     if (tab == null) return;
     _routeTab[route] = tab;
   }
 
   static void restoreRoute(Route<dynamic> route) {
-    final tab = _routeTab[route];
+    final place = _routePlace[route];
+    _routePlace[route] = null;
+    final tab = place?.tab ?? _routeTab[route];
     _routeTab[route] = null;
+    if (place != null) {
+      if (blocks(place.tab)) return;
+      final write = writePlace;
+      if (write != null) {
+        write(place);
+        return;
+      }
+    }
     if (tab == null || blocks(tab)) return;
     writeTab?.call(tab);
   }

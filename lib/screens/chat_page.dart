@@ -1,11 +1,13 @@
 // ignore_for_file: unused_element, unused_element_parameter, unused_field
 
 // lib/screens/chat_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:flutter/services.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
@@ -28,6 +30,7 @@ import '../core/utils/date_helper.dart';
 import '../core/utils/display_ids.dart';
 import '../core/workflow/listing_workflow.dart';
 import '../l10n/app_localizations.dart';
+import '../navigation/chat_inbox_launch.dart';
 import '../navigation/chat_navigation.dart';
 import '../services/chat_inbox_service.dart';
 import '../services/communication_hub_service.dart';
@@ -218,6 +221,7 @@ class _ChatListRow {
   final String? orgId;
   final String? propertyId;
   final String? marketRequestId;
+  final List<String> threadIds;
 
   const _ChatListRow({
     required this.conversationId,
@@ -233,9 +237,13 @@ class _ChatListRow {
     this.orgId,
     this.propertyId,
     this.marketRequestId,
+    this.threadIds = const [],
   });
 
-  _ChatListRow copyUnread(int unread) {
+  List<String> get allIds =>
+      threadIds.isEmpty ? <String>[conversationId] : threadIds;
+
+  _ChatListRow copyUnread(int unread, {List<String>? threadIds}) {
     return _ChatListRow(
       conversationId: conversationId,
       kind: kind,
@@ -250,6 +258,7 @@ class _ChatListRow {
       orgId: orgId,
       propertyId: propertyId,
       marketRequestId: marketRequestId,
+      threadIds: threadIds ?? this.threadIds,
     );
   }
 
@@ -337,6 +346,9 @@ class ChatPage extends StatefulWidget {
     ValueChanged<String> onSelected,
   )? onBindOverflow;
 
+  /// يرفع زر البحث إلى صف العنوان بجانب النقاط الثلاث.
+  final void Function(VoidCallback toggleSearch)? onBindSearch;
+
   const ChatPage({
     super.key,
     this.isAr = true,
@@ -344,6 +356,7 @@ class ChatPage extends StatefulWidget {
     this.onInboxSurfaceChanged,
     this.initialPeerAvatarUrl,
     this.onBindOverflow,
+    this.onBindSearch,
     this.conversationId,
     this.propertyId,
     this.reservationId,
@@ -424,6 +437,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   List<InboxOverflowAction> _inboxOverflow = const [];
   ValueChanged<String>? _onInboxOverflow;
+  VoidCallback? _toggleInboxSearch;
+
+  void _bindInboxSearch(VoidCallback toggle) {
+    _toggleInboxSearch = toggle;
+    widget.onBindSearch?.call(toggle);
+  }
 
   void _bindInboxOverflow(
     List<InboxOverflowAction> actions,
@@ -661,7 +680,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         final opened = conv ?? _syntheticConversationFromWidget(directCid);
 
         final kindStr = (opened['kind'] ?? '').toString().toLowerCase().trim();
-        if (kindStr == 'org_team_channel') {
+        final otherEarly = _resolveOtherPartyId(opened);
+        final teamWithoutPeer = otherEarly == null ||
+            otherEarly.isEmpty ||
+            otherEarly == _uid;
+        if (kindStr == 'org_team_channel' && teamWithoutPeer) {
           final ownerId = (opened['user_id'] ?? '').toString().trim();
           final orgId = opened['org_id'] == null
               ? ''
@@ -1486,7 +1509,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       return;
     }
 
-    final kind = _parseKind(row.kind);
+    var kind = _parseKind(row.kind);
+    if (otherId.isNotEmpty && kind == ConversationKind.agencyTeam) {
+      kind = ConversationKind.direct;
+    }
     final t = (row.title ?? '').trim().isNotEmpty
         ? row.title!.trim()
         : (row.otherFullName ?? '').trim().isNotEmpty
@@ -1817,6 +1843,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             'kind': InAppNotifTypes.chatMessage,
             'counterparty_id': _uid,
             'sender_id': _uid,
+            'inbox_lane': _activeKind == ConversationKind.marketRequest ||
+                    (widget.marketRequestId ?? '').trim().isNotEmpty
+                ? 'request'
+                : 'listing',
+            if ((widget.propertyId ?? _conversationPropertyId ?? '')
+                .trim()
+                .isNotEmpty)
+              'property_id':
+                  (widget.propertyId ?? _conversationPropertyId ?? '').trim(),
+            if ((widget.marketRequestId ?? '').trim().isNotEmpty)
+              'market_request_id': widget.marketRequestId!.trim(),
             'title_ar': 'رسالة جديدة',
             'title_en': 'New message',
             'body_ar': displayBody.length > 100
@@ -2134,14 +2171,20 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         tooltip: widget.isAr ? 'إغلاق' : 'Close',
         onPressed: () => SafeOverlayPop.pop(context),
       ),
-      actions: inThread || _inboxOverflow.isEmpty
+      actions: inThread
           ? null
           : [
-              inboxOverflowMenuButton(
-                actions: _inboxOverflow,
-                onSelected: _onInboxOverflow,
-                tooltip: widget.isAr ? 'المزيد' : 'More',
+              IconButton(
+                tooltip: widget.isAr ? 'بحث' : 'Search',
+                onPressed: _toggleInboxSearch,
+                icon: Icon(appGlyph(Icons.search_rounded)),
               ),
+              if (_inboxOverflow.isNotEmpty)
+                inboxOverflowMenuButton(
+                  actions: _inboxOverflow,
+                  onSelected: _onInboxOverflow,
+                  tooltip: widget.isAr ? 'المزيد' : 'More',
+                ),
             ],
     );
   }
@@ -2172,6 +2215,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     load: _loadChatList,
                     onOpen: _openConversationFromList,
                     onBindOverflow: widget.onBindOverflow ?? _bindInboxOverflow,
+                    onBindSearch: _bindInboxSearch,
                     onInboxChanged: () {
                       widget.onInboxSurfaceChanged?.call();
                       InAppNotificationHub.onInboxInvalidate?.call();
@@ -2561,7 +2605,7 @@ class _NoInternetState extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         const SizedBox(height: 80),
-        Icon(Icons.wifi_off_rounded, size: 60, color: cs.onSurfaceVariant),
+        Icon(appGlyph(Icons.wifi_off_rounded), size: 60, color: cs.onSurfaceVariant),
         const SizedBox(height: 12),
         Text(
           isAr ? 'لا يوجد اتصال بالإنترنت' : 'No Internet Connection',
@@ -2655,6 +2699,7 @@ class _ConversationsListRpc extends StatefulWidget {
     List<InboxOverflowAction> actions,
     ValueChanged<String> onSelected,
   )? onBindOverflow;
+  final void Function(VoidCallback toggleSearch)? onBindSearch;
 
   const _ConversationsListRpc({
     super.key,
@@ -2665,6 +2710,7 @@ class _ConversationsListRpc extends StatefulWidget {
     required this.onOpen,
     this.onInboxChanged,
     this.onBindOverflow,
+    this.onBindSearch,
   });
 
   @override
@@ -2683,20 +2729,54 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
   Timer? _reloadDebounce;
   List<_ChatListRow> _pinned = const [];
   String _overflowSig = '';
+  final Set<String> _hiddenIds = {};
+  final _searchCtrl = TextEditingController();
+  bool _searchOpen = false;
 
   @override
   void initState() {
     super.initState();
+    _applyLane(ChatInboxLaunch.pending.value);
+    ChatInboxLaunch.pending.addListener(_onLane);
     _inboxSvc = ChatInboxService(widget.sb);
     _future = widget.load(archivedOnly: _showArchived);
     _subscribeInboxRealtime();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onBindSearch?.call(_toggleSearch);
+    });
   }
 
   @override
   void dispose() {
+    ChatInboxLaunch.pending.removeListener(_onLane);
     _reloadDebounce?.cancel();
+    _searchCtrl.dispose();
     _inboxChannel?.unsubscribe();
     super.dispose();
+  }
+
+  void _onLane() {
+    if (!mounted) return;
+    final lane = ChatInboxLaunch.pending.value;
+    if (lane == null) return;
+    setState(() => _applyLane(lane));
+  }
+
+  void _applyLane(ChatInboxLane? lane) {
+    if (lane == ChatInboxLane.request) {
+      _filter = _ChatInboxFilter.personal;
+    } else if (lane == ChatInboxLane.listing) {
+      _filter = _ChatInboxFilter.inquiries;
+    }
+  }
+
+  void _toggleSearch() {
+    if (!mounted) return;
+    setState(() {
+      _searchOpen = !_searchOpen;
+      if (!_searchOpen) _searchCtrl.clear();
+    });
   }
 
   void _subscribeInboxRealtime() {
@@ -2724,7 +2804,6 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     final next = widget.load(archivedOnly: _showArchived);
     if (!silent) {
       setState(() {
-        _filter = _ChatInboxFilter.all;
         _future = next;
       });
     } else if (mounted) {
@@ -2807,6 +2886,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     final drop = ids.toSet();
     if (drop.isEmpty) return;
     setState(() {
+      _hiddenIds.addAll(drop);
       _pinned = _pinned
           .where((r) => !drop.contains(r.conversationId))
           .toList(growable: false);
@@ -2815,42 +2895,66 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     });
   }
 
-  Future<void> _bulkArchive(List<_ChatListRow> swipable) async {
-    final ids = _selectedIds.isEmpty
-        ? swipable.map((r) => r.conversationId).toList()
-        : _selectedIds.toList();
-    _dropLocal(ids);
-    if (mounted) {
-      setState(() => _selectMode = false);
-    }
-    for (final id in ids) {
+  Future<void> _persistArchive(List<String> ids) async {
+    final failed = <String>[];
+    await Future.wait(ids.map((id) async {
       try {
         if (_showArchived) {
           await _inboxSvc.unarchiveConversation(id);
         } else {
           await _inboxSvc.archiveConversation(id);
         }
-      } catch (_) {}
-    }
-    if (!mounted) return;
-    await _reload(silent: true);
+      } catch (_) {
+        failed.add(id);
+      }
+    }));
+    if (!mounted || failed.isEmpty) return;
+    setState(() => _hiddenIds.removeAll(failed));
   }
 
-  Future<void> _bulkDelete(List<_ChatListRow> swipable) async {
-    final ids = _selectedIds.isEmpty
-        ? swipable.map((r) => r.conversationId).toList()
-        : _selectedIds.toList();
+  Future<void> _persistDelete(List<String> ids) async {
+    final failed = <String>[];
+    await Future.wait(ids.map((id) async {
+      try {
+        await _inboxSvc.deleteConversation(id);
+      } catch (_) {
+        failed.add(id);
+      }
+    }));
+    if (!mounted || failed.isEmpty) return;
+    setState(() => _hiddenIds.removeAll(failed));
+  }
+
+  Future<void> _bulkArchive(List<_ChatListRow> swipable) async {
+    final ids = _idsForSelection(swipable);
     _dropLocal(ids);
     if (mounted) {
       setState(() => _selectMode = false);
     }
-    for (final id in ids) {
-      try {
-        await _inboxSvc.deleteConversation(id);
-      } catch (_) {}
+    unawaited(_persistArchive(ids));
+  }
+
+  List<String> _idsForSelection(List<_ChatListRow> swipable) {
+    if (_selectedIds.isEmpty) {
+      return swipable.expand((r) => r.allIds).toList();
     }
-    if (!mounted) return;
-    await _reload(silent: true);
+    final out = <String>[];
+    for (final r in swipable) {
+      if (_selectedIds.contains(r.conversationId) ||
+          r.allIds.any(_selectedIds.contains)) {
+        out.addAll(r.allIds);
+      }
+    }
+    return out;
+  }
+
+  Future<void> _bulkDelete(List<_ChatListRow> swipable) async {
+    final ids = _idsForSelection(swipable);
+    _dropLocal(ids);
+    if (mounted) {
+      setState(() => _selectMode = false);
+    }
+    unawaited(_persistDelete(ids));
   }
 
   Future<void> _markSelectedRead() async {
@@ -2886,50 +2990,38 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
   }
 
   Future<void> _swipeArchive(_ChatListRow r) async {
-    _dropLocal([r.conversationId]);
-    try {
-      if (_showArchived) {
-        await _inboxSvc.unarchiveConversation(r.conversationId);
-      } else {
-        await _inboxSvc.archiveConversation(r.conversationId);
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    await _reload(silent: true);
+    final ids = r.allIds;
+    _dropLocal(ids);
+    unawaited(_persistArchive(ids));
   }
 
   Future<void> _swipeDelete(_ChatListRow r) async {
-    _dropLocal([r.conversationId]);
-    try {
-      await _inboxSvc.deleteConversation(r.conversationId);
-    } catch (_) {}
-    if (!mounted) return;
-    await _reload(silent: true);
+    final ids = r.allIds;
+    _dropLocal(ids);
+    unawaited(_persistDelete(ids));
   }
 
   String _threadGroupKey(_ChatListRow r) {
-    final peer = (r.otherUserId ?? '').trim();
-    final prop = (r.propertyId ?? '').trim();
-    final req = (r.marketRequestId ?? '').trim();
-    final ad = prop.isNotEmpty ? prop : req;
-    if (peer.isNotEmpty && ad.isNotEmpty) return '${r.kind}|$ad|$peer';
-    final title = (r.title ?? '').trim().toLowerCase();
-    final kind = r.kind.toLowerCase().trim();
-    if (peer.isNotEmpty &&
-        title.isNotEmpty &&
-        (kind == 'property' || kind == 'market_request')) {
-      return '$kind|t:$title|$peer';
+    if (_isTeamChannel(r) && (r.otherUserId ?? '').trim().isEmpty) {
+      return 'team:${r.conversationId}';
     }
-    return 'id:${r.conversationId}';
+    final peer = (r.otherUserId ?? '').trim();
+    final me = widget.currentUserId.trim();
+    if (peer.isEmpty || me.isEmpty) return 'id:${r.conversationId}';
+    final a = me.compareTo(peer) <= 0 ? me : peer;
+    final b = me.compareTo(peer) <= 0 ? peer : me;
+    return 'pair:$a|$b';
   }
 
   List<_ChatListRow> _groupSameAdRows(List<_ChatListRow> rows) {
     final best = <String, _ChatListRow>{};
     final unread = <String, int>{};
+    final members = <String, List<String>>{};
     final order = <String>[];
     for (final r in rows) {
       final key = _threadGroupKey(r);
       unread[key] = (unread[key] ?? 0) + r.unreadCount;
+      members.putIfAbsent(key, () => <String>[]).add(r.conversationId);
       final prev = best[key];
       if (prev == null) {
         best[key] = r;
@@ -2942,7 +3034,10 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     }
     return [
       for (final key in order)
-        best[key]!.copyUnread(unread[key] ?? best[key]!.unreadCount),
+        best[key]!.copyUnread(
+          unread[key] ?? best[key]!.unreadCount,
+          threadIds: members[key] ?? const <String>[],
+        ),
     ];
   }
 
@@ -2950,6 +3045,26 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
       r.kind.toLowerCase().trim() == 'org_team_channel';
 
   bool _canSwipeActions(_ChatListRow r) => !_isTeamChannel(r);
+
+  bool _isListingChat(_ChatListRow r) {
+    if (_isRequestChat(r) || _isAgencyKind(r.kind) || r.kind == 'support') {
+      return false;
+    }
+    final k = r.kind.toLowerCase().trim();
+    if ((r.marketRequestId ?? '').isNotEmpty) return false;
+    return k.isEmpty ||
+        k == 'property' ||
+        k == 'reservation' ||
+        k == 'listing' ||
+        (r.propertyId ?? '').isNotEmpty;
+  }
+
+  bool _isRequestChat(_ChatListRow r) {
+    final k = r.kind.toLowerCase().trim();
+    return k == 'market_request' ||
+        k == 'request' ||
+        (r.marketRequestId ?? '').trim().isNotEmpty;
+  }
 
   bool _isAgencyKind(String raw) {
     final k = raw.toLowerCase().trim();
@@ -2966,10 +3081,9 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
       case _ChatInboxFilter.all:
         return true;
       case _ChatInboxFilter.inquiries:
-        if (r.kind == 'support' || r.kind == 'direct') return false;
-        return !_isAgencyKind(r.kind);
+        return _isListingChat(r);
       case _ChatInboxFilter.personal:
-        return r.kind == 'direct';
+        return _isRequestChat(r);
       case _ChatInboxFilter.agency:
         return _isAgencyKind(r.kind);
       case _ChatInboxFilter.support:
@@ -3005,7 +3119,12 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
         if (snap.hasData && snap.data != null) {
           _pinned = snap.data!;
         }
-        final rows = snap.hasData ? (snap.data ?? _pinned) : _pinned;
+        final rawRows = snap.hasData ? (snap.data ?? _pinned) : _pinned;
+        final rows = _hiddenIds.isEmpty
+            ? rawRows
+            : rawRows
+                .where((r) => !_hiddenIds.contains(r.conversationId))
+                .toList();
         final waiting = snap.connectionState == ConnectionState.waiting &&
             rows.isEmpty &&
             !snap.hasData;
@@ -3013,8 +3132,17 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
           return const Center(child: AppLogoLoading());
         }
         final grouped = _groupSameAdRows(rows);
+        final q = _searchCtrl.text.trim().toLowerCase();
+        final searched = q.isEmpty
+            ? grouped
+            : grouped.where((r) {
+                final blob =
+                    '${r.title ?? ''} ${r.otherFullName ?? ''} ${r.lastMessage ?? ''}'
+                        .toLowerCase();
+                return blob.contains(q);
+              }).toList();
         final filtered = sortChatInboxRows<_ChatListRow>(
-          rows: grouped.where(_rowMatches).toList(),
+          rows: searched.where(_rowMatches).toList(),
           sort: _sort,
           conversationId: (r) => r.conversationId,
           unreadCount: (r) => r.unreadCount,
@@ -3031,9 +3159,9 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
               case _ChatInboxFilter.all:
                 return widget.isAr ? 'الكل' : 'All';
               case _ChatInboxFilter.inquiries:
-                return widget.isAr ? 'الإعلان' : 'Ads';
+                return widget.isAr ? 'الإعلانات' : 'Listings';
               case _ChatInboxFilter.personal:
-                return widget.isAr ? 'شخصي' : 'Personal';
+                return widget.isAr ? 'الطلبات' : 'Requests';
               case _ChatInboxFilter.agency:
                 return widget.isAr ? 'الفريق' : 'Team';
               case _ChatInboxFilter.support:
@@ -3056,7 +3184,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
             ),
             InboxOverflowAction(
               value: 'sort',
-              icon: Icons.sort_rounded,
+              icon: appGlyph(Icons.sort_rounded),
               label: _sortLabel(),
             ),
             InboxOverflowAction(
@@ -3105,6 +3233,16 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_searchOpen)
+                InboxSearchBar(
+                  controller: _searchCtrl,
+                  hintText: widget.isAr
+                      ? 'ابحث في المحادثات'
+                      : 'Search conversations',
+                  onChanged: (_) => setState(() {}),
+                  onClose: _toggleSearch,
+                  closeTooltip: widget.isAr ? 'إغلاق البحث' : 'Close search',
+                ),
               InboxSurfaceChrome(
                 filters: [
                   for (final f in _ChatInboxFilter.values)
@@ -3145,6 +3283,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
 
         if (rows.isEmpty) {
           return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
             onRefresh: _reload,
             child: ListView(
               padding: const EdgeInsets.all(18),
@@ -3235,6 +3374,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
             chrome(),
             Expanded(
               child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                 onRefresh: _reload,
                 child: ListView.separated(
                   padding: EdgeInsets.zero,
@@ -4851,7 +4991,7 @@ class _ChatThreadState extends State<_ChatThread> {
                 const SizedBox(width: 8),
                 IconButton.filled(
                   onPressed: !hasInternet ? null : widget.onSend,
-                  icon: const Icon(Icons.send_rounded),
+                  icon: Icon(appGlyph(Icons.send_rounded)),
                 ),
               ],
             ),

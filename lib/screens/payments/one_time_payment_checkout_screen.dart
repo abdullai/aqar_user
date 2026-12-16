@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -922,7 +923,7 @@ class _OneTimePaymentCheckoutScreenState
                                   ? null
                                   : () => unawaited(_openAddCard()),
                               icon:
-                                  const Icon(Icons.add_card_outlined, size: 20),
+                                  Icon(appGlyph(Icons.add_card_outlined), size: 20),
                               label: Text(
                                   widget.isAr ? 'إضافة بطاقة' : 'Add card'),
                             ),
@@ -957,7 +958,7 @@ class _OneTimePaymentCheckoutScreenState
                                     onPressed: _paying
                                         ? null
                                         : () => unawaited(_openAddCard()),
-                                    icon: const Icon(Icons.add_card_outlined),
+                                    icon: Icon(appGlyph(Icons.add_card_outlined)),
                                     label: Text(widget.isAr
                                         ? 'إضافة بطاقة'
                                         : 'Add card'),
@@ -1003,7 +1004,7 @@ class _OneTimePaymentCheckoutScreenState
                               ? null
                               : (value) =>
                                   setState(() => _mode = value ?? 'new'),
-                          secondary: const Icon(Icons.add_card_outlined),
+                          secondary: Icon(appGlyph(Icons.add_card_outlined)),
                           title: Text(widget.isAr
                               ? 'بطاقة جديدة / مدى'
                               : 'New card / mada'),
@@ -1027,7 +1028,7 @@ class _OneTimePaymentCheckoutScreenState
                                 ? null
                                 : (value) => setState(
                                     () => _mode = value ?? 'apple_pay'),
-                            secondary: const Icon(Icons.apple),
+                            secondary: Icon(appGlyph(Icons.apple)),
                             title: const Text('Apple Pay'),
                           ),
                         if (PaymentPlatformDetector.supportsSamsungPay())

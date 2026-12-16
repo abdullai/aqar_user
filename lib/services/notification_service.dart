@@ -474,6 +474,7 @@ class NotificationService {
     required String title,
     required String body,
     String? dedupeKey,
+    Map<String, String>? payloadMap,
   }) {
     if (kIsWeb) return;
     final state = WidgetsBinding.instance.lifecycleState;
@@ -485,7 +486,7 @@ class NotificationService {
         title: title,
         body: body,
         dedupeKey: dedupeKey,
-        payloadMap: null,
+        payloadMap: payloadMap,
       ),
     );
   }

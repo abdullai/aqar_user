@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -584,7 +585,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             child: const BrandingLogoImage(
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,
-              errorIcon: Icons.lock_reset_rounded,
+              errorIcon: appGlyph(Icons.lock_reset_rounded),
             ),
           ),
         ),
@@ -871,7 +872,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       child: Row(
         children: [
           Icon(
-            isError ? Icons.warning_amber_rounded : Icons.check_circle_rounded,
+            isError ? appGlyph(Icons.warning_amber_rounded) : Icons.check_circle_rounded,
             color: iconColor,
             size: 22,
           ),

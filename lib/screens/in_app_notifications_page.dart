@@ -1,4 +1,5 @@
 // lib/screens/in_app_notifications_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -10,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/app_branding.dart';
 import '../core/platform/viewport_scroll_policy.dart';
+import '../widgets/app_refresh_blocking_overlay.dart';
 import '../core/l10n/locale_content.dart';
 import '../core/utils/search_normalize.dart';
 import '../core/utils/users_profiles_safe_select.dart';
@@ -71,6 +73,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   bool _selectMode = false;
   bool _searchOpen = false;
   final Set<String> _selectedIds = {};
+  final Set<String> _goneIds = {};
   _NotifSort _sort = _NotifSort.recent;
 
   String get _lang {
@@ -119,12 +122,24 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     });
     try {
       final rows = await _svc.myInAppNotificationsInbox(includeArchived: true);
+      final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+      final owned = rows.where((r) {
+        final rowUid = (r['user_id'] ?? '').toString().trim();
+        if (uid.isNotEmpty && rowUid == uid) return true;
+        return rowUid.isEmpty &&
+            InAppNotificationCatalog.isPlatformBroadcast(r);
+      });
       final filtered = widget.campaignsOnly
-          ? rows.where(MarketingFlowService.isOpsCampaignNotificationRow).toList()
-          : rows
-              .where((r) => !MarketingFlowService.isOpsCampaignNotificationRow(r))
-              .toList();
-      setState(() => _items = filtered);
+          ? owned.where((r) {
+              return MarketingFlowService.isOpsCampaignNotificationRow(r) ||
+                  InAppNotificationCatalog.isPlatformBroadcast(r);
+            }).toList()
+          : owned.toList();
+      setState(() {
+        _items = filtered
+            .where((r) => !_goneIds.contains((r['id'] ?? '').toString()))
+            .toList();
+      });
       unawaited(_loadActorAvatars(filtered));
       if (widget.campaignsOnly) {
         final ads = await AdsService.loadAds(
@@ -160,61 +175,84 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     return {};
   }
 
-  /// 0=الكل، 1=تسويق/عقود، 2=أخرى — دردشة تُدار من تبويب المحادثات لا هنا.
+  /// 0=يظهر في الكل فقط، 1=الإعلان العقاري، 2=الطلبات.
+  /// دردشة المستخدمين تُدار من تبويب المحادثات لا من هنا.
   int _categoryForRow(Map<String, dynamic> n) {
     if (MarketingFlowService.isChatStyleNotificationRow(n)) return -1;
+    if (MarketingFlowService.isOpsCampaignNotificationRow(n) ||
+        InAppNotificationCatalog.isPlatformBroadcast(n)) {
+      return 0;
+    }
     final type = (n['type'] ?? '').toString().toLowerCase().trim();
     final data = _dataMap(n);
     final ent = (n['entity_type'] ?? data['entity_type'] ?? '')
         .toString()
         .toLowerCase()
         .trim();
-    if (_isMarketingOrListingType(type, ent)) return 1;
-    return 2;
+    final lane = (data['inbox_lane'] ?? '').toString().toLowerCase().trim();
+    if (lane == 'request' || _isPropertyRequestNotice(type, ent, data)) {
+      return 2;
+    }
+    if (lane == 'listing' || _isPropertyListingNotice(type, ent, data)) {
+      return 1;
+    }
+    return 0;
   }
 
-  bool _isMarketingOrListingType(String type, String ent) {
+  bool _isPropertyRequestNotice(
+    String type,
+    String ent,
+    Map<String, dynamic> data,
+  ) {
     if (ent == InAppEntityTypes.listingRequest ||
         ent == InAppEntityTypes.listingOffer ||
-        ent == InAppEntityTypes.listingContract ||
-        ent == InAppEntityTypes.listingPermit ||
-        ent == InAppEntityTypes.property) {
+        ent == InAppEntityTypes.listingContract) {
       return true;
     }
+    if ((data['market_request_id'] ?? data['request_id'] ?? '')
+        .toString()
+        .trim()
+        .isNotEmpty &&
+        (data['property_id'] ?? '').toString().trim().isEmpty) {
+      return true;
+    }
+    if (type.contains('market_request') || type.contains('listing_request')) {
+      return true;
+    }
+    if (type.startsWith('offer_') || type.contains('contract')) return true;
+    return false;
+  }
 
-    const known = <String>{
-      InAppNotifTypes.workflow,
-      InAppNotifTypes.offerSubmitted,
-      InAppNotifTypes.offerReceived,
-      InAppNotifTypes.offerAccepted,
-      InAppNotifTypes.offerDeclined,
-      InAppNotifTypes.contractCreated,
-      InAppNotifTypes.contractPendingSignature,
-      InAppNotifTypes.permitSubmitted,
-      InAppNotifTypes.permitPackageSubmitted,
+  bool _isPropertyListingNotice(
+    String type,
+    String ent,
+    Map<String, dynamic> data,
+  ) {
+    if (ent == InAppEntityTypes.property ||
+        ent == InAppEntityTypes.listingPermit) {
+      return true;
+    }
+    if ((data['property_id'] ?? data['preview_property_id'] ?? '')
+        .toString()
+        .trim()
+        .isNotEmpty) {
+      return true;
+    }
+    const listingTypes = <String>{
       InAppNotifTypes.listingPublished,
-      InAppNotifTypes.listingRequestSubmitted,
       InAppNotifTypes.propertyCreated,
       InAppNotifTypes.reservation,
+      InAppNotifTypes.permitSubmitted,
+      InAppNotifTypes.permitPackageSubmitted,
       InAppNotifTypes.photoShootRequested,
       InAppNotifTypes.photoShootAccepted,
       InAppNotifTypes.photoShootRejected,
       InAppNotifTypes.photoShootDelivered,
-      InAppNotifTypes.photographerVerified,
-      InAppNotifTypes.photographerRejected,
-      InAppNotifTypes.photographerRated,
-      'marketing_offer',
-      'contract_signed',
-      'permit_issued',
-      'booking',
-      'payment',
     };
-    if (known.contains(type)) return true;
-    if (type.startsWith('offer_')) return true;
+    if (listingTypes.contains(type)) return true;
     if (type.startsWith('viewing_')) return true;
-    if (type.contains('contract')) return true;
-    if (type.contains('permit')) return true;
-    if (type.contains('listing')) return true;
+    if (type.contains('permit') || type.contains('listing')) return true;
+    if (type == 'booking' || type == 'reservation') return true;
     return false;
   }
 
@@ -295,7 +333,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     if (isVideo) {
       return Row(
         children: [
-          const Icon(Icons.play_circle_outline_rounded, size: 28),
+          Icon(appGlyph(Icons.play_circle_outline_rounded), size: 28),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -384,11 +422,15 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
 
   void _removeLocalById(String id) {
     if (id.isEmpty) return;
+    _goneIds.add(id);
     setState(() {
       _items = _items
           .where((e) => (e['id']?.toString() ?? '') != id)
           .toList();
+      _selectedIds.remove(id);
     });
+    widget.onInboxSurfaceChanged?.call();
+    InAppNotificationHub.onInboxInvalidate?.call();
   }
 
   void _markLocalRead(String id) {
@@ -409,22 +451,18 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
 
   Future<void> _runDelete(String id) async {
     if (id.isEmpty) return;
+    _removeLocalById(id);
     try {
       await _svc.deleteInAppNotification(id);
     } catch (_) {}
-    if (!mounted) return;
-    _removeLocalById(id);
-    InAppNotificationHub.onInboxInvalidate?.call();
   }
 
   Future<void> _runArchive(String id) async {
     if (id.isEmpty) return;
+    _removeLocalById(id);
     try {
       await _svc.archiveInAppNotification(id);
     } catch (_) {}
-    if (!mounted) return;
-    _removeLocalById(id);
-    InAppNotificationHub.onInboxInvalidate?.call();
   }
 
   Future<void> _runMarkRead(String id) async {
@@ -497,6 +535,15 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       });
       return;
     }
+    for (final id in ids) {
+      _removeLocalById(id);
+    }
+    if (mounted) {
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+    }
     if (_tabCtrl.index == _archiveIndex) {
       for (final id in ids) {
         try {
@@ -504,20 +551,11 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         } catch (_) {}
       }
     } else {
-      await CommunicationHubService.archiveNotificationsBulk(
+      unawaited(CommunicationHubService.archiveNotificationsBulk(
         Supabase.instance.client,
         ids,
-      );
+      ));
     }
-    if (!mounted) return;
-    setState(() {
-      _selectedIds.clear();
-      _selectMode = false;
-    });
-    for (final id in ids) {
-      _removeLocalById(id);
-    }
-    await _load();
   }
 
   Future<void> _runBulkDelete() async {
@@ -535,24 +573,30 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       });
       return;
     }
-    await CommunicationHubService.deleteNotificationsBulk(
-      Supabase.instance.client,
-      ids,
-    );
-    if (!mounted) return;
-    setState(() {
-      _selectedIds.clear();
-      _selectMode = false;
-    });
     for (final id in ids) {
       _removeLocalById(id);
     }
-    InAppNotificationHub.onInboxInvalidate?.call();
-    await _load();
+    if (mounted) {
+      setState(() {
+        _selectedIds.clear();
+        _selectMode = false;
+      });
+    }
+    unawaited(CommunicationHubService.deleteNotificationsBulk(
+      Supabase.instance.client,
+      ids,
+    ));
   }
 
-  static const _readAdsKey = 'hub_campaign_read_ad_ids';
-  static const _hiddenAdsKey = 'hub_campaign_hidden_ad_ids';
+  String get _readAdsKey {
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? 'anon';
+    return 'hub_campaign_read_ad_ids_$uid';
+  }
+
+  String get _hiddenAdsKey {
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? 'anon';
+    return 'hub_campaign_hidden_ad_ids_$uid';
+  }
 
   Future<void> _loadAdInboxPrefs() async {
     try {
@@ -984,8 +1028,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     final labels = widget.campaignsOnly
         ? (_isAr ? const ['الكل', 'الأرشيف'] : const ['All', 'Archive'])
         : (_isAr
-            ? const ['الكل', 'التسويق', 'أخرى', 'الأرشيف']
-            : const ['All', 'Listings', 'Other', 'Archive']);
+            ? const ['الكل', 'الإعلان العقاري', 'الطلبات', 'الأرشيف']
+            : const ['All', 'Listings', 'Requests', 'Archive']);
     return List.generate(labels.length, (i) {
       return InboxFilterTab(
         label: labels[i],
@@ -1102,7 +1146,11 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         });
         break;
       case 'refresh':
-        unawaited(_load());
+        unawaited(AppRefreshBlockingOverlay.run(
+          context,
+          isAr: _isAr,
+          task: _load,
+        ));
         break;
       case 'sort':
         setState(() {
@@ -1144,7 +1192,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                 localeScript: localeScriptFromLang(_lang),
                 decoration: InputDecoration(
                   hintText: hintText,
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: Icon(appGlyph(Icons.search_rounded)),
                   isDense: true,
                 ),
                 onChanged: onChanged,
@@ -1181,14 +1229,14 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               ),
             InboxOverflowAction(
               value: 'sort',
-              icon: Icons.sort_rounded,
+              icon: appGlyph(Icons.sort_rounded),
               label: _sort == _NotifSort.unreadFirst
                   ? (_isAr ? 'الأحدث أولاً' : 'Most recent')
                   : (_isAr ? 'غير المقروء أولاً' : 'Unread first'),
             ),
             InboxOverflowAction(
               value: 'refresh',
-              icon: Icons.refresh_rounded,
+              icon: appGlyph(Icons.refresh_rounded),
               label: _isAr ? 'تحديث' : 'Refresh',
             ),
           ],
@@ -1305,6 +1353,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                   ),
                 )
               : RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                   onRefresh: _load,
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(vertical: 8),

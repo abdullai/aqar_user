@@ -365,7 +365,10 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
         _orgNavIsOwner = false;
         _orgMembershipPermissions = null;
         _subscriptionMenuBadge = 0;
-        if (_tabIndex == 3) _tabIndex = 0;
+        if (_tabIndex == 3) {
+          _dashboardTabWriteAllowed = true;
+          _tabIndex = 0;
+        }
       });
       _ensureSubTabControllers();
       return;
@@ -418,6 +421,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
 
         // إخفاء تبويب السلة: لا نبقى على شاشة السلة
         if (!_showBottomNavCart && _tabIndex == 3) {
+          _dashboardTabWriteAllowed = true;
           _tabIndex = 0;
         }
       });
@@ -460,6 +464,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
             _orgNavIsOwner = orgFlags.isOwner;
             _orgMembershipPermissions = orgFlags.permissions;
             if (!_showBottomNavCart && _tabIndex == 3) {
+              _dashboardTabWriteAllowed = true;
               _tabIndex = 0;
             }
           });
@@ -492,6 +497,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
         _orgNavIsOwner = orgFlags.isOwner;
         _orgMembershipPermissions = orgFlags.permissions;
         if (!_showBottomNavCart && _tabIndex == 3) {
+          _dashboardTabWriteAllowed = true;
           _tabIndex = 0;
         }
       });
@@ -601,8 +607,8 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     if (shouldUseMarketerTabs) {
       // ويب: أبقِ كنترولر المالك حياً — التبديل owner↔marketer لا يتلف أثناء البناء.
 
-      // الطول = 7 (سوق، عروض، تعاقد، تصريح 72، منشور، بدون إجراء 72، مفسوخ).
-      const int kMarketerTabsLen = 7;
+      // 0 سوق، 1 عروضي، 2 التصريح 72 ساعة، 3 بدون إجراء 72، 4 مفسوخ.
+      const int kMarketerTabsLen = 5;
       if (_marketerTabsCtrl == null ||
           _marketerTabsCtrl!.length != kMarketerTabsLen) {
         final int preservedIndex =
@@ -611,15 +617,16 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
         final oldMarketer = _marketerTabsCtrl;
         // تبديل ذري: لا null وسط البناء (كان يسبب Null check متكرر على الويب).
         int mappedPreserved = preservedIndex;
-        // ترقية من 5 تبويبات (دمج تصريح+منشور) → 7.
-        if (oldLen == 5) {
-          if (preservedIndex >= 3) {
-            mappedPreserved = preservedIndex + 2;
-          }
-        } else if (oldLen == 6) {
-          if (preservedIndex >= 3) {
-            mappedPreserved = preservedIndex + 1;
-          }
+        if (oldLen == 7) {
+          mappedPreserved = switch (preservedIndex) {
+            0 => 0,
+            1 => 1,
+            2 || 3 || 4 => 2,
+            5 => 3,
+            _ => 4,
+          };
+        } else if (oldLen == 6 && preservedIndex >= 3) {
+          mappedPreserved = preservedIndex >= 5 ? preservedIndex - 2 : 2;
         }
         mappedPreserved = mappedPreserved.clamp(0, kMarketerTabsLen - 1);
         final next = TabController(
@@ -801,10 +808,26 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
         }
       }
       if (marketer != null) {
-        _lastMarketerSubTabIndex = marketer.clamp(0, 6);
+        final schema = prefs.getInt('marketer_hub_tab_schema_v') ?? 4;
+        var mapped = marketer;
+        if (schema < 5) {
+          mapped = switch (marketer) {
+            0 => 0,
+            1 => 1,
+            2 || 3 || 4 => 2,
+            5 => 3,
+            _ => 4,
+          };
+          await prefs.setInt('marketer_hub_tab_schema_v', 5);
+          await prefs.setInt(
+            MarketingStateMixin._kPrefMarketerSubTabIndex,
+            mapped,
+          );
+        }
+        _lastMarketerSubTabIndex = mapped.clamp(0, 4);
         final c = _marketerTabsCtrl;
-        if (c != null && c.length == 7) {
-          final clamped = marketer.clamp(0, 6);
+        if (c != null && c.length == 5) {
+          final clamped = mapped.clamp(0, 4);
           if (c.index != clamped) {
             try {
               c.index = clamped;
@@ -827,6 +850,9 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
             : MarketingStateMixin._kPrefOwnerSubTabIndex,
         index,
       );
+      if (isMarketer) {
+        await prefs.setInt('marketer_hub_tab_schema_v', 5);
+      }
     } catch (_) {}
   }
 

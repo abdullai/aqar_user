@@ -127,23 +127,54 @@ class InAppNotificationHub {
   /// يُسجَّل من لوحة المستخدم لتحديث عدّاد الجرس فور وصول إشعار Realtime.
   static VoidCallback? onInboxInvalidate;
 
+  /// يُنقص الجرس فوراً عند ضغطة الإشعار، قبل اكتمال الطلب.
+  static void Function(String id)? onMarkedRead;
+
   static void _invalidateInbox() {
     inboxRevision.value++;
     onInboxInvalidate?.call();
   }
 
-  /// مطابقة صفوف Realtime: `username` (سياسات RLS الحالية) و/أو `user_id` إن وُجد في الصف.
-  static String? _sessionUsername;
+  /// مطابقة الصف للمستخدم الحالي عبر `user_id` فقط.
+  /// إعلان المنصة (`audience=platform` بلا user_id) يصل لكل جلسة مسجّلة.
   static String? _sessionUserId;
 
-  static void setSessionUsername(String? v) {
-    final s = (v ?? '').trim();
-    _sessionUsername = s.isEmpty ? null : s;
-  }
+  /// يُستدعى من اللوحة عند تغيّر الملف. الاسم لا يمنح رؤية إشعارات حساب آخر.
+  static void setSessionUsername(String? username) {}
 
   static void setSessionUserId(String? v) {
     final s = (v ?? '').trim();
-    _sessionUserId = s.isEmpty ? null : s;
+    final next = s.isEmpty ? null : s;
+    if (next != _sessionUserId) {
+      clearQueueAndToast();
+    }
+    _sessionUserId = next;
+  }
+
+  /// تنبيه محلي فوري (فتح مراسلة) دون صف مشترك بين الحسابات.
+  static void presentLocal({
+    required String type,
+    required String titleAr,
+    required String titleEn,
+    required String bodyAr,
+    required String bodyEn,
+    Map<String, dynamic>? rawRow,
+  }) {
+    final payload = InAppNotificationPayload(
+      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      type: type,
+      titleAr: titleAr,
+      titleEn: titleEn,
+      bodyAr: bodyAr,
+      bodyEn: bodyEn,
+      rawRow: rawRow ?? const <String, dynamic>{},
+    );
+    if (toast.value != null && _queue.length < kMaxQueuedToasts) {
+      _queue.add(payload);
+      return;
+    }
+    toast.value = payload;
+    playChatIncomingMessageSound();
   }
 
   static String? _debounceId;
@@ -153,15 +184,11 @@ class InAppNotificationHub {
   static bool recordMatchesSession(Map<String, dynamic>? record) {
     if (record == null) return false;
     final row = Map<String, dynamic>.from(record);
-    final wantName = (_sessionUsername ?? '').trim();
     final wantUid = (_sessionUserId ?? '').trim();
-    final rowUser = (row['username'] ?? '').toString().trim();
+    if (wantUid.isEmpty) return false;
     final rowUid = (row['user_id'] ?? '').toString().trim();
-    final matchesUser =
-        wantUid.isNotEmpty && rowUid.isNotEmpty && rowUid == wantUid;
-    final matchesName =
-        wantName.isNotEmpty && rowUser.isNotEmpty && rowUser == wantName;
-    return matchesUser || matchesName;
+    if (rowUid.isNotEmpty) return rowUid == wantUid;
+    return InAppNotificationCatalog.isPlatformBroadcast(row);
   }
 
   /// تحديث/حذف صف (قراءة، حذف من الويب/جهاز آخر) — يحدّث عدّاد الجرس دون Toast.

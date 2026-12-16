@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'core/gestures/app_keyboard_inset.dart';
 import 'core/platform/app_surface.dart';
 import 'core/platform/viewport_scroll_policy.dart';
 import 'widgets/aqar_desktop_scrollbar.dart';
@@ -51,7 +52,11 @@ class AqarScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
-    return _buildAqarScrollbar(context, child, details);
+    return _buildAqarScrollbar(
+      context,
+      _keyboardSlack(context, child, details),
+      details,
+    );
   }
 
   // بدون mouse: سحب المحتوى بالماوس يتعارض مع سحب مقبض الشريط. العجلة والشريط يكفيان.
@@ -78,6 +83,28 @@ class AqarScrollBehavior extends MaterialScrollBehavior {
 }
 
 /// شاشات المصادقة: نفس شريط سطح المكتب الذكي؛ جوال بدون شريط.
+/// يقصّر نافذة التمرير العمودية بمقدار اللوحة وشريط اختصاراتها،
+/// فيصعد آخر حقل (مثل الرقم الوطني) ويبقى ظاهراً فوقها.
+Widget _keyboardSlack(
+  BuildContext context,
+  Widget child,
+  ScrollableDetails details,
+) {
+  if (axisDirectionToAxis(details.direction) != Axis.vertical) return child;
+  if (context.findAncestorStateOfType<EditableTextState>() != null) {
+    return child;
+  }
+  // الحوار يُقاس على محتواه؛ هامش اللوحة هنا يكبّره ويصغّره مع الكيبورد.
+  if (context.findAncestorWidgetOfExactType<Dialog>() != null) return child;
+  final slack = AppKeyboardInset.scrollContentBottomOf(context) +
+      AppKeyboardInset.accessoryLaneOf(context);
+  if (slack < 8) return child;
+  return Padding(
+    padding: EdgeInsets.only(bottom: slack),
+    child: child,
+  );
+}
+
 class AqarAuthScrollBehavior extends MaterialScrollBehavior {
   const AqarAuthScrollBehavior();
 
@@ -87,7 +114,11 @@ class AqarAuthScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
-    return _buildAqarScrollbar(context, child, details);
+    return _buildAqarScrollbar(
+      context,
+      _keyboardSlack(context, child, details),
+      details,
+    );
   }
 
   @override
@@ -102,6 +133,17 @@ class AqarAuthScrollBehavior extends MaterialScrollBehavior {
 
 class AppTheme {
   /// خط الواجهة الأساسي — Cairo محلي من pubspec (بدون تحميل شبكة) لتسريع كل الصفحات.
+  /// محاور خط Material Symbols حتى يرسم سفاري الرمز بدل مربع فارغ.
+  static IconThemeData _iconTheme(Color color) {
+    return IconThemeData(
+      color: color,
+      fill: 0,
+      weight: 400,
+      grade: 0,
+      opticalSize: 24,
+    );
+  }
+
   static const String _webFontFamily = 'Cairo';
   static const List<String> _fontFallbacks = ['NotoNaskhArabic', 'sans-serif'];
 
@@ -313,8 +355,8 @@ class AppTheme {
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
-          return IconThemeData(
-            color: states.contains(WidgetState.selected)
+          return _iconTheme(
+            states.contains(WidgetState.selected)
                 ? accent
                 : (isLight ? const Color(0xFF111111) : cs.onSurfaceVariant),
           );
@@ -364,8 +406,8 @@ class AppTheme {
           ),
         ),
       ),
-      iconTheme: IconThemeData(color: readableText),
-      primaryIconTheme: IconThemeData(color: readableText),
+      iconTheme: _iconTheme(readableText),
+      primaryIconTheme: _iconTheme(readableText),
       dividerColor: isLight
           ? cs.outlineVariant
           : cs.outlineVariant.withValues(alpha: 0.45),

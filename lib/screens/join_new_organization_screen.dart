@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:flutter/material.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -110,7 +111,7 @@ class _JoinNewOrganizationScreenState extends State<JoinNewOrganizationScreen> {
                       },
                     );
                   },
-            icon: const Icon(Icons.qr_code_scanner_rounded),
+            icon: Icon(appGlyph(Icons.qr_code_scanner_rounded)),
           ),
         ],
       ),

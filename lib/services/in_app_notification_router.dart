@@ -54,6 +54,7 @@ class InAppNotificationRouter {
     try {
       await MarketingFlowService(Supabase.instance.client)
           .markNotificationRead(id);
+      InAppNotificationHub.onMarkedRead?.call(id);
       InAppNotificationHub.onInboxInvalidate?.call();
     } catch (_) {}
   }

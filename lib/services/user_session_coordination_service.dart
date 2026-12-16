@@ -4,6 +4,7 @@
 // تحديث الصفحة أو استعادة الجلسة على نفس التثبيت لا يرفع epoch ولا يظهر الحوار.
 // SQL: supabase/migrations/20260923000000_session_other_device_notice.sql
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -517,7 +518,7 @@ class _SessionSupersededDialog extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons.security_rounded,
+                        appGlyph(Icons.security_rounded),
                         size: 32,
                         color: cs.error,
                       ),

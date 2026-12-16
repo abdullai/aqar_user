@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -190,6 +191,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
                         ),
                       )
                     : RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                         onRefresh: _reload,
                         child: ListView(
                           padding: const EdgeInsets.all(16),

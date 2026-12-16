@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/auth/safe_sign_out_service.dart';
@@ -51,7 +52,7 @@ class _ProfileRecordGateScreenState extends State<ProfileRecordGateScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.warning_amber_rounded, size: 56, color: cs.error),
+                Icon(appGlyph(Icons.warning_amber_rounded), size: 56, color: cs.error),
                 const SizedBox(height: 16),
                 Text(
                   _isAr
@@ -81,7 +82,7 @@ class _ProfileRecordGateScreenState extends State<ProfileRecordGateScreen> {
                 else ...[
                   FilledButton.icon(
                     onPressed: _retry,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: Icon(appGlyph(Icons.refresh_rounded)),
                     label: Text(
                       _isAr ? 'إعادة المحاولة' : 'Retry',
                       style: const TextStyle(fontWeight: FontWeight.w900),

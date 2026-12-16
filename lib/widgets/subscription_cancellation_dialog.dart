@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
 import '../core/utils/app_money.dart';
@@ -147,7 +148,7 @@ class _SubscriptionCancellationDialogState
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: Row(
         children: [
-          Icon(Icons.support_agent_outlined, color: cs.primary),
+          Icon(appGlyph(Icons.support_agent_outlined), color: cs.primary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

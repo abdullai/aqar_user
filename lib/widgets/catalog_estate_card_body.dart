@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -158,7 +159,7 @@ class CatalogEstateCardBody extends StatelessWidget {
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: 4),
                   child: Icon(
-                    Icons.verified_rounded,
+                    appGlyph(Icons.verified_rounded),
                     size: 16,
                     color: Color(0xFF10B981),
                   ),
@@ -387,7 +388,7 @@ class CatalogFeaturedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.star_rounded, size: 13, color: Colors.white),
+          Icon(appGlyph(Icons.star_rounded), size: 13, color: Colors.white),
           const SizedBox(width: 3),
           Text(
             isAr ? 'مميز' : 'Featured',

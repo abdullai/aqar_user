@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -52,7 +53,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
           height: 48,
           value: 'share',
           child: _MrMenuRow(
-            icon: Icons.share_rounded,
+            icon: appGlyph(Icons.share_rounded),
             label: l10n.listingPublicShareLink,
             iconSize: iconSz,
             colorScheme: colorScheme,
@@ -67,7 +68,7 @@ class MarketRequestPublicActionsMenuButton extends StatelessWidget {
             height: 48,
             value: 'restore',
             child: _MrMenuRow(
-              icon: Icons.visibility_rounded,
+              icon: appGlyph(Icons.visibility_rounded),
               label: l10n.listingPublicShowOnHome,
               iconSize: iconSz,
               colorScheme: colorScheme,

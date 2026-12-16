@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../core/gestures/app_keyboard_popups.dart';
+import '../screens/settings_page.dart';
 import '../services/fast_login_service.dart';
 
 /// اقتراح تفعيل الدخول السريع بعد اجتياز البوابات.
@@ -77,18 +78,31 @@ class FastLoginOfferDialog {
                 ),
                 const SizedBox(height: 18),
                 stretchBtn(
-                  filled: true,
+                  filled: false,
                   onPressed: () async {
-                    await FastLoginService.markPromptLater();
-                    await FastLoginService.setPromptLastShownNow();
+                    await FastLoginService.markPromptNever();
                     if (!ctx.mounted) return;
                     Navigator.of(ctx).pop();
-                    Navigator.of(context, rootNavigator: true)
-                        .pushNamed('/settings');
+                    if (!context.mounted) return;
+                    await showAppDialog<void>(
+                      context: context,
+                      builder: (info) => AlertDialog(
+                        content: Text(
+                          isAr
+                              ? 'يمكنك تفعيل الدخول السريع في أي وقت من الإعدادات.'
+                              : 'You can turn on quick login anytime from Settings.',
+                        ),
+                        actions: [
+                          FilledButton(
+                            onPressed: () => Navigator.of(info).pop(),
+                            child: Text(isAr ? 'حسناً' : 'OK'),
+                          ),
+                        ],
+                      ),
+                    );
                   },
                   child: Text(
-                    t?.fastLoginOfferOpenSettings ??
-                        (isAr ? 'فتح الإعدادات' : 'Open settings'),
+                    isAr ? 'غير مهتم' : 'Not interested',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -121,7 +135,6 @@ class FastLoginOfferDialog {
                   filled: false,
                   onPressed: () async {
                     await FastLoginService.markPromptLater();
-                    await FastLoginService.setPromptLastShownNow();
                     if (ctx.mounted) Navigator.of(ctx).pop();
                   },
                   child: Text(
@@ -137,14 +150,22 @@ class FastLoginOfferDialog {
                   ),
                 ),
                 stretchBtn(
-                  filled: false,
+                  filled: true,
                   onPressed: () async {
-                    await FastLoginService.markPromptNever();
-                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    await FastLoginService.markPromptLater();
+                    if (!ctx.mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (!context.mounted) return;
+                    await Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: '/settings'),
+                        builder: (_) =>
+                            const SettingsPage(focusQuickLogin: true),
+                      ),
+                    );
                   },
                   child: Text(
-                    t?.fastLoginOfferNotNow ??
-                        (isAr ? 'لا شكراً' : 'No thanks'),
+                    isAr ? 'تفعيل' : 'Turn on',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

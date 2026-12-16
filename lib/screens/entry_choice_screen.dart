@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element
 
 // lib/screens/entry_choice_screen.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart';
@@ -392,7 +393,7 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
                                     title: showSignedBox
                                         ? tr['continueUser']!
                                         : tr['asUser']!,
-                                    icon: Icons.person_rounded,
+                                    icon: appGlyph(Icons.person_rounded),
                                     topBadgeIcon: Icons.badge_outlined,
                                     accent: primary,
                                     filled: true,
@@ -402,7 +403,7 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
                                     _buildChoiceTile(
                                       isNarrow: isNarrow,
                                       title: tr['asGuest']!,
-                                      icon: Icons.person_outline_rounded,
+                                      icon: appGlyph(Icons.person_outline_rounded),
                                       topBadgeIcon: Icons.how_to_reg_outlined,
                                       accent: primary,
                                       filled: false,
@@ -444,7 +445,7 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
                                       child: const Padding(
                                         padding: EdgeInsets.all(6),
                                         child: Icon(
-                                          Icons.priority_high_rounded,
+                                          appGlyph(Icons.priority_high_rounded),
                                           size: 18,
                                           color: primary,
                                         ),
@@ -658,7 +659,7 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
               color: primary.withValues(alpha: isDark ? 0.20 : 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.verified_user_rounded, color: primary, size: 22),
+            child: Icon(appGlyph(Icons.verified_user_rounded), color: primary, size: 22),
           ),
           const SizedBox(width: 12),
           Expanded(

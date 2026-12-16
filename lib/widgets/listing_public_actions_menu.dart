@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -120,7 +121,7 @@ class _ListingPublicActionsMenuButtonState
           height: 48,
           value: 'share',
           child: _MenuRow(
-            icon: Icons.share_rounded,
+            icon: appGlyph(Icons.share_rounded),
             label: l10n.listingPublicShareLink,
             iconSize: iconSz,
             colorScheme: widget.colorScheme,
@@ -163,7 +164,7 @@ class _ListingPublicActionsMenuButtonState
             height: 48,
             value: 'restore',
             child: _MenuRow(
-              icon: Icons.visibility_rounded,
+              icon: appGlyph(Icons.visibility_rounded),
               label: l10n.listingPublicShowOnHome,
               iconSize: iconSz,
               colorScheme: widget.colorScheme,
@@ -177,7 +178,7 @@ class _ListingPublicActionsMenuButtonState
             height: 48,
             value: 'withdraw',
             child: _MenuRow(
-              icon: Icons.undo_rounded,
+              icon: appGlyph(Icons.undo_rounded),
               label: l10n.listingPublicWithdrawPendingReport,
               iconSize: iconSz,
               colorScheme: widget.colorScheme,

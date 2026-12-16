@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -402,6 +403,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
 
     return AqarPrimaryScrollScope(
       child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _loadAll,
         child: rows.isEmpty
             ? ListView(

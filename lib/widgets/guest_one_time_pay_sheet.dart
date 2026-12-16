@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
@@ -216,7 +217,7 @@ class _GuestPayBodyState extends State<_GuestPayBody> {
               if (_showApple) ...[
                 FilledButton.icon(
                   onPressed: () => _payWallet('apple_pay'),
-                  icon: const Icon(Icons.apple_rounded),
+                  icon: Icon(appGlyph(Icons.apple_rounded)),
                   label: paymentLabel('Apple Pay', cs.onPrimary),
                 ),
                 const SizedBox(height: 10),
@@ -237,7 +238,7 @@ class _GuestPayBodyState extends State<_GuestPayBody> {
               if (_showCard)
                 OutlinedButton.icon(
                   onPressed: _payCard,
-                  icon: const Icon(Icons.payment_rounded),
+                  icon: Icon(appGlyph(Icons.payment_rounded)),
                   label: paymentLabel(
                     widget.isAr ? 'بطاقة مدى أو ائتمان' : 'mada or credit card',
                     cs.primary,

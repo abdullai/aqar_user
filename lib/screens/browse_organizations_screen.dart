@@ -1,5 +1,6 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -120,6 +121,7 @@ class _BrowseOrganizationsScreenState extends State<BrowseOrganizationsScreen> {
             child: _loading
                 ? const Center(child: AppLogoLoading())
                 : RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                     onRefresh: _reload,
                     child: _rows.isEmpty
                         ? ListView(

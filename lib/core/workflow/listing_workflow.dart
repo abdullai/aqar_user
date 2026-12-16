@@ -82,10 +82,10 @@ class WorkflowNotificationKeys {
   static const String listingId = 'listing_id';
   static const String entityId = 'entity_id';
   /// فهرس تبويب فرعي داخل «صفحتي» عند فتح إشعار سير العمل.
-  /// المالك: 0..8 (تسعة تبويبات بما فيها «التصريح — 72 ساعة»)؛ المسوّق: 0..6.
+  /// المالك: 0..8 (تسعة تبويبات بما فيها «التصريح — 72 ساعة»)؛ المسوّق: 0..4.
   static const String myAdsSubTab = 'my_ads_sub_tab';
 
-  /// عند ≥2: قيم [myAdsSubTab] لمالك 8 تبويبات؛ عند ≥3: 9 تبويبات؛ عند ≥4: 7 تبويبات (انظر `hub_tab_schema_v`).
+  /// عند ≥2: قيم [myAdsSubTab] لمالك 8 تبويبات؛ عند ≥3: 9 تبويبات؛ عند ≥4: مسوّق 7 تبويبات؛ عند ≥5: مسوّق 5 تبويبات.
   static const String hubTabSchemaV = 'hub_tab_schema_v';
 }
 
@@ -152,7 +152,7 @@ class ListingWorkflowMapper {
     return ListingStatus.ownerPreContractOffers.contains(normalize(status));
   }
 
-  /// تبويبات المسوّق في «صفحتي» (0..4): 0 السوق، 1 عروضي، 2 تم الموافقة، 3 توقف 72س، 4 ملغى.
+  /// تبويبات المسوّق في «صفحتي» (0..4): 0 السوق، 1 عروضي، 2 التصريح 72 ساعة، 3 بدون إجراء 72، 4 ملغى.
   static int marketerSubTabIndex(String? status) {
     final s = normalize(status);
     if (s == 'inactive_72h' ||

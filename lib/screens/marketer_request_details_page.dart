@@ -1,4 +1,5 @@
 // lib/screens/marketer_request_details_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -923,7 +924,7 @@ class _MarketerRequestDetailsPageState
                     alignment: AlignmentDirectional.centerEnd,
                     child: IconButton.filledTonal(
                       onPressed: _loading ? null : _load,
-                      icon: const Icon(Icons.refresh_rounded),
+                      icon: Icon(appGlyph(Icons.refresh_rounded)),
                       tooltip: _t('تحديث', 'Refresh'),
                     ),
                   ),

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -2028,7 +2029,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       child: Row(
         children: [
           Icon(
-            isError ? Icons.warning_amber_rounded : Icons.check_circle_rounded,
+            isError ? appGlyph(Icons.warning_amber_rounded) : Icons.check_circle_rounded,
             color: iconColor,
             size: 22,
           ),
@@ -2071,7 +2072,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
-              Icons.person_add_alt_1_rounded,
+              appGlyph(Icons.person_add_alt_1_rounded),
               color: _bankColor,
               size: 22,
             ),
@@ -2422,7 +2423,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                 height: 22,
                 child: AppLogoLoading(compact: true, size: 20),
               )
-            : const Icon(Icons.travel_explore_rounded),
+            : Icon(appGlyph(Icons.travel_explore_rounded)),
         label: Text(
           _verifyingFal
               ? (_isAr ? 'جاري التحقق...' : 'Verifying...')
@@ -2491,7 +2492,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                         ? 'هوية موثقة عبر نفاذ'
                         : 'Identity verified with Nafath',
                     child: const Icon(
-                      Icons.verified_rounded,
+                      appGlyph(Icons.verified_rounded),
                       color: _bankColor,
                     ),
                   )
@@ -2643,7 +2644,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         hint: _isAr
             ? 'الرقم الوطني الموحّد (ن700… أو 700…)'
             : 'Unified national no. (700…)',
-        icon: Icons.numbers_rounded,
+        icon: appGlyph(Icons.numbers_rounded),
       ),
       onFieldSubmitted: (_) => _phoneFocus.requestFocus(),
     );
@@ -2802,7 +2803,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
         decoration: _dec(
           context,
           hint: hint,
-          icon: Icons.person_outline_rounded,
+          icon: appGlyph(Icons.person_outline_rounded),
           floatingLabel: true,
         ),
         onFieldSubmitted: (_) {
@@ -3088,7 +3089,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.draw_rounded, size: 22, color: _bankColor),
+            Icon(appGlyph(Icons.draw_rounded), size: 22, color: _bankColor),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -3148,7 +3149,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               foregroundColor: _textPrimary,
               side: BorderSide(color: dividerColor),
             ),
-            icon: const Icon(Icons.swipe_vertical_rounded,
+            icon: Icon(appGlyph(Icons.swipe_vertical_rounded),
                 color: _bankColor, size: 20),
             label: Text(
               _isAr
@@ -3223,7 +3224,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               onPressed: (_busy || _signupSigBusy || !_signupSigPadArmed)
                   ? null
                   : _undoSignupStroke,
-              icon: const Icon(Icons.undo_rounded, size: 20, color: _bankColor),
+              icon: Icon(appGlyph(Icons.undo_rounded), size: 20, color: _bankColor),
               label: Text(_isAr ? 'تراجع' : 'Undo'),
             ),
             TextButton.icon(
@@ -3233,7 +3234,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                       !_signupSigCtrl.canRedo)
                   ? null
                   : _redoSignupStroke,
-              icon: const Icon(Icons.redo_rounded, size: 20, color: _bankColor),
+              icon: Icon(appGlyph(Icons.redo_rounded), size: 20, color: _bankColor),
               label: Text(_isAr ? 'إعادة' : 'Redo'),
             ),
             TextButton.icon(
@@ -3255,7 +3256,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                       height: 18,
                       child: AppLogoLoading(compact: true, size: 16),
                     )
-                  : const Icon(Icons.save_rounded, size: 20),
+                  : Icon(appGlyph(Icons.save_rounded), size: 20),
               label: Text(
                 _signupSigBusy
                     ? (_isAr ? 'جاري الحفظ…' : 'Saving…')
@@ -3265,7 +3266,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
             OutlinedButton.icon(
               onPressed:
                   (_busy || _signupSigBusy) ? null : _pickSignupSignatureFile,
-              icon: const Icon(Icons.upload_file_rounded, size: 20),
+              icon: Icon(appGlyph(Icons.upload_file_rounded), size: 20),
               label: Text(_isAr ? 'رفع صورة' : 'Upload image'),
             ),
           ],
@@ -3294,7 +3295,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.verified_rounded,
+                      appGlyph(Icons.verified_rounded),
                       color: _isLight
                           ? const Color(0xFF15803D)
                           : const Color(0xFF4ADE80),
@@ -3386,7 +3387,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
       decoration: _dec(
         context,
         hint: _isAr ? 'تأكيد كلمة المرور' : 'Confirm password',
-        icon: Icons.lock_person_outlined,
+        icon: appGlyph(Icons.lock_person_outlined),
       ),
       onSubmitted: (_) {
         if (!_busy &&
@@ -3633,7 +3634,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               hint: _isAr ? 'رقم الجوال (05xxxxxxxx)' : 'Mobile (05xxxxxxxx)',
               icon: Icons.phone_iphone_outlined,
               suffix: _teamInviteVerified
-                  ? const Icon(Icons.verified_rounded, color: _bankColor)
+                  ? Icon(appGlyph(Icons.verified_rounded), color: _bankColor)
                   : null,
             ),
             onChanged: (_) => _maybeAutoVerifyTeamMembership(),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/branding/app_branding.dart';
@@ -260,6 +261,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     }
 
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(14),

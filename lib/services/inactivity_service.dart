@@ -894,6 +894,10 @@ class InactivityService {
     if (_signOutRunning) return;
     _signOutRunning = true;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(AppConfig.prefDashboardAdvancedSearchDraftKey);
+    } catch (_) {}
+    try {
       final current = _routeName();
       if (current == dest) {
         await AuthLocalSignOut.signOutLocal(

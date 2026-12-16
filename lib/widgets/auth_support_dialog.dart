@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -52,7 +53,7 @@ class AuthSupportDialog {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Icon(
-                        Icons.support_agent_rounded,
+                        appGlyph(Icons.support_agent_rounded),
                         color: _bank,
                         size: 28,
                       ),
@@ -262,7 +263,7 @@ class AuthSupportDialog {
                   PhoneDisplay.forUi(line.display, isAr: isAr),
                   textDirection: TextDirection.ltr,
                 ),
-                trailing: const Icon(Icons.open_in_new_rounded),
+                trailing: Icon(appGlyph(Icons.open_in_new_rounded)),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await _openWhatsApp(line.e164, isAr: isAr);
@@ -545,7 +546,7 @@ class _SmartHelpSheet extends StatelessWidget {
               ],
       ),
       _HelpTopic(
-        icon: Icons.person_outline_rounded,
+        icon: appGlyph(Icons.person_outline_rounded),
         title: isAr ? 'الدخول كضيف بعد الخروج' : 'Guest after sign-out',
         steps: isAr
             ? const [
@@ -560,7 +561,7 @@ class _SmartHelpSheet extends StatelessWidget {
               ],
       ),
       _HelpTopic(
-        icon: Icons.lock_reset_rounded,
+        icon: appGlyph(Icons.lock_reset_rounded),
         title: isAr ? 'نسيت كلمة المرور' : 'Forgot password',
         steps: isAr
             ? const [

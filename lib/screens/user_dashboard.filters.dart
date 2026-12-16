@@ -276,11 +276,17 @@ extension _UserDashboardStateFilters on _UserDashboardState {
 
   /// مطابقة هرمية: المنطقة/المحافظة/الحي (إن طُلب) — تعمل على نص العنوان
   /// والمدينة وأي حقل موقع مرتبط في `Property`. تُستدعى بعد _matchesCityFilter.
-  bool _matchesHierarchyFilters(Property p) {
-    final region = _norm(_regionFilter);
-    final gov = _norm(_governorateFilter);
-    final district = _norm(_districtFilter);
-    if (region.isEmpty && gov.isEmpty && district.isEmpty) return true;
+  bool _matchesHierarchyFilters(
+    Property p, {
+    String? region,
+    String? governorate,
+    String? district,
+    bool explicit = false,
+  }) {
+    final regionN = _norm(explicit ? region : _regionFilter);
+    final gov = _norm(explicit ? governorate : _governorateFilter);
+    final districtN = _norm(explicit ? district : _districtFilter);
+    if (regionN.isEmpty && gov.isEmpty && districtN.isEmpty) return true;
 
     String pRegion = '';
     String pGov = '';
@@ -310,9 +316,9 @@ extension _UserDashboardStateFilters on _UserDashboardState {
       return false;
     }
 
-    if (!matchOne(region)) return false;
+    if (!matchOne(regionN)) return false;
     if (!matchOne(gov)) return false;
-    if (!matchOne(district)) return false;
+    if (!matchOne(districtN)) return false;
     return true;
   }
 
@@ -458,9 +464,15 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   bool _matchesSearch(Property p, String queryRaw) {
     final q = _norm(queryRaw);
     if (q.isEmpty) return true;
+    // أوسع تطابق: النص كاملاً، أو أي كلمة بطول حرفين فأكثر، ثم النية المركبة كتوسيع.
+    if (_searchScore(p, q) > 0) return true;
+    for (final token in _tokens(q)) {
+      if (token.isEmpty) continue;
+      if (_searchScore(p, token) > 0) return true;
+    }
     final intent = ArabicSearchIntent.parse(queryRaw);
-    if (intent.isStructured) return _matchesSearchIntent(p, intent);
-    return _searchScore(p, q) > 0;
+    if (intent.isStructured && _matchesSearchIntent(p, intent)) return true;
+    return false;
   }
 
   bool _matchesSearchIntent(Property p, ArabicSearchIntent intent) {
@@ -557,6 +569,9 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     if (hay.isEmpty) return 0;
     if (hay.contains(q)) return 100;
     if (_containsAllTokens(hay, tokens)) return 70;
+    for (final token in tokens) {
+      if (token.isNotEmpty && hay.contains(token)) return 45;
+    }
     return 0;
   }
 
@@ -564,12 +579,18 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     return _searchScoreForRequest(r, queryRaw) > 0;
   }
 
-  bool _requestMatchesTypeFilter(MarketPropertyRequestRow r) {
-    return _typeCodeMatchesFilter(r.propertyType, _typeFilter);
+  bool _requestMatchesTypeFilter(
+    MarketPropertyRequestRow r,
+    PropertyType? type,
+  ) {
+    return _typeCodeMatchesFilter(r.propertyType, type);
   }
 
-  bool _requestMatchesPurposeFilter(MarketPropertyRequestRow r) {
-    final f = _purposeFilter;
+  bool _requestMatchesPurposeFilter(
+    MarketPropertyRequestRow r,
+    String? purpose,
+  ) {
+    final f = purpose;
     if (f == null) return true;
     final p = r.purpose.toLowerCase().trim();
     const rentPurposes = {
@@ -604,12 +625,34 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     List<MarketPropertyRequestRow> src, {
     /// «طلباتي»: لا تُخفِ الطلبات بعد صفقة/اختيار عرض — هي طلبات المستخدم نفسه.
     bool forMySubmissions = false,
+
+    /// نص هذا التبويب. فارغ يعني حقل البحث الخاص به، لا حقل الرئيسية.
+    String? searchQuery,
+
+    /// فلاتر المدينة/النوع المشتركة مع الرئيسية. طلباتي تبحث بنصها فقط.
+    bool applySharedFacets = true,
+
+    /// عند التمرير تُستخدم حقول هذه المسودة بدل فلاتر الرئيسية.
+    _DashboardAdvDraftHolder? facets,
   }) {
-    final q = _searchQuery.trim();
-    final cityFilter = _cityFilter.trim();
+    final q = (searchQuery ?? facets?.query ?? _searchQuery).trim();
+    final cityFilter = (facets?.city ?? _cityFilter).trim();
+    final sortBy = (facets?.sort ?? _sortBy).trim();
+    final priceMin =
+        facets != null ? _parseFilterNumber(facets.priceMin) : _priceMinFilter;
+    final priceMax =
+        facets != null ? _parseFilterNumber(facets.priceMax) : _priceMaxFilter;
+    final areaMin =
+        facets != null ? _parseFilterNumber(facets.areaMin) : _areaMinFilter;
+    final areaMax =
+        facets != null ? _parseFilterNumber(facets.areaMax) : _areaMaxFilter;
 
     final filtered = src.where((r) {
-      if (_isFreshPublishRevealRequest(r.id)) return true;
+      if (applySharedFacets &&
+          q.isEmpty &&
+          _isFreshPublishRevealRequest(r.id)) {
+        return true;
+      }
       if (!forMySubmissions &&
           !ListingPermissionsHelper.shouldShowMarketRequestWithoutDeal(r)) {
         return false;
@@ -632,16 +675,44 @@ extension _UserDashboardStateFilters on _UserDashboardState {
           _marketRequestIdsHiddenAfterTwoWithdrawals.contains(r.id)) {
         return false;
       }
-      if (!_matchesCityFilterForRequest(r, cityFilter)) return false;
-      if (!_matchesHierarchyFiltersForRequest(r)) return false;
-      if (!_matchesSearchForRequest(r, q)) return false;
-      if (!_requestMatchesTypeFilter(r)) return false;
-      if (!_requestMatchesPurposeFilter(r)) return false;
-      if (!_matchesRequestPriceRange(r)) return false;
-      if (!_matchesNumberRange(r.areaMinM2, _areaMinFilter, _areaMaxFilter)) {
+      if (applySharedFacets && !_matchesCityFilterForRequest(r, cityFilter)) {
         return false;
       }
-      if (_paidPriorityOnlyFilter &&
+      if (applySharedFacets &&
+          facets == null &&
+          !_matchesHierarchyFiltersForRequest(r)) {
+        return false;
+      }
+      if (!_matchesSearchForRequest(r, q)) return false;
+      if (applySharedFacets &&
+          facets != null &&
+          facets.homeKind == HomeFeedKind.listings) {
+        return false;
+      }
+      if (applySharedFacets &&
+          !_requestMatchesTypeFilter(
+            r,
+            facets != null ? facets.type : _typeFilter,
+          )) {
+        return false;
+      }
+      if (applySharedFacets &&
+          !_requestMatchesPurposeFilter(
+            r,
+            facets != null ? facets.purpose : _purposeFilter,
+          )) {
+        return false;
+      }
+      if (applySharedFacets && !_requestMatchesBudget(r, priceMin, priceMax)) {
+        return false;
+      }
+      if (applySharedFacets &&
+          !_matchesNumberRange(r.areaMinM2, areaMin, areaMax)) {
+        return false;
+      }
+      if (applySharedFacets &&
+          facets == null &&
+          _paidPriorityOnlyFilter &&
           !InstantMarketRequestFeed.isPaidPriorityPin(r)) {
         return false;
       }
@@ -662,6 +733,13 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     }
 
     filtered.sort(cmpDate);
+    if (sortBy == 'price_asc' || sortBy == 'price_desc') {
+      filtered.sort((a, b) {
+        final ap = a.budgetMin ?? a.budgetMax ?? 0;
+        final bp = b.budgetMin ?? b.budgetMax ?? 0;
+        return sortBy == 'price_asc' ? ap.compareTo(bp) : bp.compareTo(ap);
+      });
+    }
     return _pinRevealedRequestFirst(filtered);
   }
 
@@ -720,6 +798,12 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   // Filtering + sorting
   // =========================
 
+  bool _matchesFurnishedValue(Property p, bool? furnished) {
+    if (furnished == null) return true;
+    if (furnished == true) return p.furnished == true;
+    return p.furnished != true;
+  }
+
   bool _matchesFurnishedFilter(Property p) {
     final f = _furnishedFilter;
     if (f == null) return true;
@@ -733,6 +817,20 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     if (v == null || v <= 0) return false;
     if (min != null && v < min) return false;
     if (max != null && v > max) return false;
+    return true;
+  }
+
+  bool _requestMatchesBudget(
+    MarketPropertyRequestRow r,
+    double? minLimit,
+    double? maxLimit,
+  ) {
+    if (minLimit == null && maxLimit == null) return true;
+    final min = r.budgetMin;
+    final max = r.budgetMax;
+    if (min == null && max == null) return false;
+    if (minLimit != null && max != null && max < minLimit) return false;
+    if (maxLimit != null && min != null && min > maxLimit) return false;
     return true;
   }
 
@@ -759,9 +857,31 @@ extension _UserDashboardStateFilters on _UserDashboardState {
 
     /// تبويب «طلباتي/إعلاناتي»: لا تطبّق فلتر الظهور العام — أظهر كل ما يخصّ المستخدم.
     bool includeMyPipelineListings = false,
+
+    /// نص هذا التبويب. فارغ يعني حقل البحث الخاص به، لا حقل الرئيسية.
+    String? searchQuery,
+
+    /// فلاتر المدينة/النوع المشتركة مع الرئيسية. طلباتي تبحث بنصها فقط.
+    bool applySharedFacets = true,
+
+    /// عند التمرير تُستخدم حقول هذه المسودة بدل فلاتر الرئيسية.
+    _DashboardAdvDraftHolder? facets,
   }) {
-    final q = _searchQuery.trim();
-    final cityFilter = _cityFilter.trim();
+    final q = (searchQuery ?? facets?.query ?? _searchQuery).trim();
+    final cityFilter = (facets?.city ?? _cityFilter).trim();
+    final sortBy = (facets?.sort ?? _sortBy).trim();
+    final typeFilter = facets != null ? facets.type : _typeFilter;
+    final purposeFilter = facets != null ? facets.purpose : _purposeFilter;
+    final furnishedFilter =
+        facets != null ? facets.furnished : _furnishedFilter;
+    final priceMin =
+        facets != null ? _parseFilterNumber(facets.priceMin) : _priceMinFilter;
+    final priceMax =
+        facets != null ? _parseFilterNumber(facets.priceMax) : _priceMaxFilter;
+    final areaMin =
+        facets != null ? _parseFilterNumber(facets.areaMin) : _areaMinFilter;
+    final areaMax =
+        facets != null ? _parseFilterNumber(facets.areaMax) : _areaMaxFilter;
 
     final cartPropIds = excludePropertiesInCart
         ? _cart
@@ -772,7 +892,9 @@ extension _UserDashboardStateFilters on _UserDashboardState {
 
     final filtered = src.where((p) {
       // كشف بعد النشر العام فقط — لا تُدخَل معاينات التسويق/72 ساعة للرئيسية.
-      if (_isFreshPublishRevealProperty(p.id) &&
+      if (applySharedFacets &&
+          q.isEmpty &&
+          _isFreshPublishRevealProperty(p.id) &&
           ListingPermissionsHelper.shouldShowInPublicHome(p)) {
         return true;
       }
@@ -783,18 +905,42 @@ extension _UserDashboardStateFilters on _UserDashboardState {
               DealInventoryPolicy.maxApplicantsPerCard) {
         return false;
       }
-      if (!_matchesCityFilter(p, cityFilter)) return false;
-      if (!_matchesHierarchyFilters(p)) return false;
+      if (applySharedFacets && !_matchesCityFilter(p, cityFilter)) return false;
+      if (applySharedFacets &&
+          !_matchesHierarchyFilters(
+            p,
+            region: facets?.region,
+            governorate: facets?.governorate,
+            district: facets?.district,
+            explicit: facets != null,
+          )) {
+        return false;
+      }
       if (!_matchesSearch(p, q)) return false;
-      if (!_propertyMatchesTypeFilter(p)) return false;
-      if (!PropertyListingDisplay.matchesPurposeFilter(p, _purposeFilter)) {
+      if (applySharedFacets &&
+          facets != null &&
+          facets.homeKind == HomeFeedKind.requests) {
         return false;
       }
-      if (!_matchesFurnishedFilter(p)) return false;
-      if (!_matchesNumberRange(p.price, _priceMinFilter, _priceMaxFilter)) {
+      if (applySharedFacets &&
+          !(facets != null
+              ? (typeFilter == null ||
+                  _propertyMatchesTypeFilter(p, typeFilter))
+              : _propertyMatchesTypeFilter(p))) {
         return false;
       }
-      if (!_matchesNumberRange(p.area, _areaMinFilter, _areaMaxFilter)) {
+      if (applySharedFacets &&
+          !PropertyListingDisplay.matchesPurposeFilter(p, purposeFilter)) {
+        return false;
+      }
+      if (applySharedFacets && !_matchesFurnishedValue(p, furnishedFilter)) {
+        return false;
+      }
+      if (applySharedFacets &&
+          !_matchesNumberRange(p.price, priceMin, priceMax)) {
+        return false;
+      }
+      if (applySharedFacets && !_matchesNumberRange(p.area, areaMin, areaMax)) {
         return false;
       }
       if (!includeMyPipelineListings &&
@@ -808,7 +954,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
       return true;
     }).toList();
 
-    _applyLocalSorting(filtered, queryRaw: q);
+    _applyLocalSorting(filtered, queryRaw: q, sortBy: sortBy);
     return _pinRevealedPropertyFirst(filtered);
   }
 
@@ -1121,7 +1267,18 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   }
 
   void _scheduleNestedDashboardFeedCacheRebuild() {
-    _rebuildNestedDashboardFeedCacheSync();
+    // لا تُفلتر على خيط النقرة. الرسم التالي يفلتر مرة واحدة بعد أحداث المؤشر.
+    if (_feedPaintScheduled) return;
+    _feedPaintScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _feedPaintScheduled = false;
+      if (!mounted) return;
+      if (_shownDashboardFeedKey != -1 &&
+          _nestedDashboardFeedCacheBuiltKey != -1) {
+        return;
+      }
+      setState(() {});
+    });
   }
 
   Future<void> _runNestedDashboardFeedCacheRebuildAsync() async {
@@ -1305,8 +1462,18 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   void _applyLocalSorting(
     List<Property> list, {
     String queryRaw = '',
+    String? sortBy,
   }) {
-    if (_sortBy == 'nearest' && _myLat != null && _myLng != null) {
+    final sort = (sortBy ?? _sortBy).trim();
+    if (sort == 'price_asc') {
+      list.sort((a, b) => a.price.compareTo(b.price));
+      return;
+    }
+    if (sort == 'price_desc') {
+      list.sort((a, b) => b.price.compareTo(a.price));
+      return;
+    }
+    if (sort == 'nearest' && _myLat != null && _myLng != null) {
       double dist(Property p) {
         final plat = p.latitude;
         final plng = p.longitude;
@@ -1336,6 +1503,25 @@ extension _UserDashboardStateFilters on _UserDashboardState {
 
 /// مسودة ورقة «بحث متقدم» — حفظ ديناميكي واستعادة عند إعادة فتح الورقة.
 class _DashboardAdvDraftHolder {
+  _DashboardAdvDraftHolder.fresh()
+      : query = '',
+        city = 'all',
+        type = null,
+        purpose = null,
+        furnished = null,
+        priceMin = '',
+        priceMax = '',
+        areaMin = '',
+        areaMax = '',
+        sort = 'latest',
+        homeKind = HomeFeedKind.all,
+        hidden = false,
+        persistDraft = false,
+        photoFilter = 'all',
+        region = '',
+        governorate = '',
+        district = '';
+
   _DashboardAdvDraftHolder({
     required this.query,
     required this.city,
@@ -1418,6 +1604,44 @@ class _DashboardAdvDraftHolder {
   String region;
   String governorate;
   String district;
+
+  bool get hasActiveFind {
+    return query.trim().isNotEmpty ||
+        (city.trim().isNotEmpty && city != 'all') ||
+        type != null ||
+        (purpose != null && purpose!.trim().isNotEmpty) ||
+        furnished != null ||
+        priceMin.trim().isNotEmpty ||
+        priceMax.trim().isNotEmpty ||
+        areaMin.trim().isNotEmpty ||
+        areaMax.trim().isNotEmpty ||
+        sort.trim() != 'latest' ||
+        homeKind != HomeFeedKind.all ||
+        hidden ||
+        photoFilter != 'all' ||
+        region.trim().isNotEmpty ||
+        governorate.trim().isNotEmpty ||
+        district.trim().isNotEmpty;
+  }
+
+  void absorb(_DashboardAdvDraftHolder other) {
+    query = other.query.trim();
+    city = other.city.trim().isEmpty ? 'all' : other.city.trim();
+    type = other.type;
+    purpose = other.purpose;
+    furnished = other.furnished;
+    priceMin = other.priceMin;
+    priceMax = other.priceMax;
+    areaMin = other.areaMin;
+    areaMax = other.areaMax;
+    sort = other.sort.trim().isEmpty ? 'latest' : other.sort.trim();
+    homeKind = other.homeKind;
+    hidden = other.hidden;
+    photoFilter = other.photoFilter;
+    region = other.region;
+    governorate = other.governorate;
+    district = other.district;
+  }
 
   void resetAll() {
     query = '';
@@ -1545,6 +1769,8 @@ class _DashboardAdvDraftHolder {
 
 extension _UserDashboardAdvSearchDraft on _UserDashboardState {
   void _scheduleAdvSearchDraftSave(_DashboardAdvDraftHolder sheet) {
+    final tab = _liveAdvancedTab;
+    if (tab != null) _commitAdvancedDraft(sheet, tab);
     _advancedSearchDraftTimer?.cancel();
     if (!sheet.persistDraft) return;
     _advancedSearchDraftTimer = Timer(const Duration(milliseconds: 420), () {

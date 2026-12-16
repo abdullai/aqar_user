@@ -124,6 +124,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       );
       return;
     }
+    if (n1 == cur) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_samePasswordMessage)),
+      );
+      return;
+    }
 
     setState(() => _busy = true);
     try {
@@ -170,7 +176,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${t.changePasswordFailed}: ${e.message}')),
+        SnackBar(content: Text(_passwordFailureMessage(e.message))),
       );
     } catch (e) {
       if (!mounted) return;
@@ -179,6 +185,28 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         SnackBar(content: Text(t.changePasswordFailed)),
       );
     }
+  }
+
+  String get _samePasswordMessage => _isAr
+      ? 'يجب أن تختلف كلمة المرور الجديدة عن كلمة المرور الحالية.'
+      : 'The new password must be different from the current password.';
+
+  String _passwordFailureMessage(String raw) {
+    final message = raw.toLowerCase();
+    if (message.contains('different') && message.contains('password')) {
+      return _samePasswordMessage;
+    }
+    if (message.contains('weak') ||
+        message.contains('pwned') ||
+        message.contains('password should be at least') ||
+        message.contains('at least')) {
+      return _isAr
+          ? 'كلمة المرور الجديدة قصيرة أو غير قوية. استخدم 8 أحرف على الأقل.'
+          : 'The new password is too short or too weak. Use at least 8 characters.';
+    }
+    return _isAr
+        ? 'تعذر تغيير كلمة المرور. حاول مرة أخرى.'
+        : 'Could not change the password. Try again.';
   }
 
   InputDecoration _dec(String hint) {

@@ -114,6 +114,95 @@ void main() {
     DashboardReturnMemory.writeTab = null;
     DashboardReturnMemory.readTab = null;
   });
+
+  testWidgets('close removes only the page on top', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (mapContext) => Scaffold(
+                      body: TextButton(
+                        onPressed: () {
+                          Navigator.of(mapContext).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (detailsContext) => Scaffold(
+                                body: TextButton(
+                                  onPressed: () =>
+                                      SafeOverlayPop.pop(detailsContext),
+                                  child: const Text('Close details'),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Open details'),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open map'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open map'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open details'), findsOneWidget);
+    expect(find.text('Close details'), findsNothing);
+    expect(find.text('Open map'), findsNothing);
+
+    await tester.tap(find.text('Open details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Close details'), findsOneWidget);
+  });
+
+  test('place restore returns the opened tab and ignores a home place', () {
+    final places = <DashboardReturnPlace>[];
+    DashboardReturnMemory.writePlace = places.add;
+    DashboardReturnMemory.readPlace = () => const DashboardReturnPlace(
+          tab: 1,
+          role: 2,
+          owner: 3,
+          marketer: 1,
+        );
+    final fromMyPage = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/listing/details'),
+      builder: (_) => const SizedBox.shrink(),
+    );
+    DashboardReturnMemory.pin(1);
+    DashboardReturnMemory.attach(fromMyPage);
+    DashboardReturnMemory.restoreRoute(fromMyPage);
+    expect(places, hasLength(1));
+    expect(places.single.tab, 1);
+    expect(places.single.role, 2);
+    expect(places.single.owner, 3);
+    expect(places.single.marketer, 1);
+
+    final staleHome = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/listing/details-home'),
+      builder: (_) => const SizedBox.shrink(),
+    );
+    DashboardReturnMemory.readPlace = () => const DashboardReturnPlace(tab: 0);
+    DashboardReturnMemory.attach(staleHome);
+    DashboardReturnMemory.restoreRoute(staleHome);
+    expect(places, hasLength(1));
+
+    DashboardReturnMemory.clearPin();
+    DashboardReturnMemory.writePlace = null;
+    DashboardReturnMemory.readPlace = null;
+  });
 }
 
 class _ProgrammaticPopObserver extends NavigatorObserver {

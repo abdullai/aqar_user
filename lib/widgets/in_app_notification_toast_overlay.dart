@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -87,7 +88,9 @@ class _InAppNotificationToastHostState extends State<InAppNotificationToastHost>
                       );
                     },
                     onDismiss: () {
+                      final row = Map<String, dynamic>.from(payload.rawRow);
                       InAppNotificationHub.dismiss();
+                      unawaited(InAppNotificationRouter.markRead(row));
                     },
                   ),
                 ),
@@ -190,7 +193,7 @@ class _InAppToastCard extends StatelessWidget {
                           children: [
                             TextButton.icon(
                               onPressed: onOpen,
-                              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                              icon: Icon(appGlyph(Icons.open_in_new_rounded), size: 18),
                               label: Text(isAr ? 'فتح' : 'Open'),
                             ),
                             const Spacer(),

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -259,7 +260,7 @@ class _OccasionThemeAdminPanelState extends State<OccasionThemeAdminPanel> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.publish_rounded),
+              : Icon(appGlyph(Icons.publish_rounded)),
           label: Text(isAr ? 'نشر للجميع' : 'Publish for everyone'),
         ),
         const SizedBox(height: 16),

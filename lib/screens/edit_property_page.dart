@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element
 
 // lib/screens/edit_property_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -1369,7 +1370,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            exhausted ? Icons.block_outlined : Icons.edit_note_outlined,
+            exhausted ? Icons.block_outlined : appGlyph(Icons.edit_note_outlined),
             color: exhausted ? cs.error : const Color(0xFF0F766E),
           ),
           const SizedBox(width: 10),
@@ -2341,7 +2342,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
                                           size: 20,
                                         ),
                                       )
-                                    : const Icon(Icons.video_file_outlined),
+                                    : Icon(appGlyph(Icons.video_file_outlined)),
                                 label:
                                     Text(_isAr ? 'رفع فيديو' : 'Upload video'),
                               ),
@@ -2937,7 +2938,7 @@ class _EditCommissionQuestion extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.percent, size: 18, color: cs.primary),
+              Icon(appGlyph(Icons.percent), size: 18, color: cs.primary),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

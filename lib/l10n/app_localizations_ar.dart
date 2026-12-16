@@ -565,7 +565,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get supportHubTicketsTab => 'التذاكر';
 
   @override
-  String get supportHubComplaintTab => 'شكوى داخل التطبيق';
+  String get supportHubComplaintTab => 'تذكرة جديدة';
 
   @override
   String get supportHubNeedLogin => 'سجّل الدخول لعرض الدعم الفني';
@@ -1843,14 +1843,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingMarketerTabPermit72Body =>
-      'مهلة التصريح خلال 72 ساعة. أكمل الإجراء قبل انتهاء المهلة.';
+      'بعد موافقة المالك يظهر الطلب هنا فوراً. من البطاقة: تتبع، إصدار إعلان عقاري، ونشر الإعلان العقاري خلال 72 ساعة.';
 
   @override
   String get onboardingMarketerTabInactiveTitle => 'بدون إجراء 72';
 
   @override
   String get onboardingMarketerTabInactiveBody =>
-      'ما توقف دون إجراء خلال 72 ساعة يظهر هنا للمتابعة.';
+      'إذا مضت 72 ساعة دون نشر ينتقل الطلب إلى هنا. من البطاقة يمكن إتاحة فرصة جديدة.';
 
   @override
   String get onboardingMarketerTabPublishedTitle => 'منشور / محجوز';

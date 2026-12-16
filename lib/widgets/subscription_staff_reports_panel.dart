@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/payment/invoice_copy.dart';
@@ -165,42 +164,45 @@ class _SubscriptionStaffReportsPanelState
               ],
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                FilledButton.tonalIcon(
-                  onPressed: _billing.isEmpty
-                      ? null
-                      : () => _svc.exportBillingSuccessExcel(
-                            rows: _billing,
-                            isAr: widget.isAr,
-                          ),
-                  icon: const Icon(Icons.table_chart_outlined),
-                  label: Text(
-                    widget.isAr
+                Expanded(
+                  child: _compactAction(
+                    tooltip: widget.isAr
                         ? 'تصدير مدفوعات Excel'
-                        : 'Export billing Excel',
+                        : 'Export payments Excel',
+                    label: widget.isAr ? 'مدفوعات' : 'Payments',
+                    onPressed: _billing.isEmpty
+                        ? null
+                        : () => _svc.exportBillingSuccessExcel(
+                              rows: _billing,
+                              isAr: widget.isAr,
+                            ),
                   ),
                 ),
-                FilledButton.tonalIcon(
-                  onPressed: _lifecycle.isEmpty
-                      ? null
-                      : () => _svc.exportLifecycleExcel(
-                            rows: _lifecycle,
-                            isAr: widget.isAr,
-                          ),
-                  icon: const Icon(Icons.history_edu_outlined),
-                  label: Text(
-                    widget.isAr
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _compactAction(
+                    tooltip: widget.isAr
                         ? 'تصدير أحداث Excel'
-                        : 'Export lifecycle Excel',
+                        : 'Export events Excel',
+                    label: widget.isAr ? 'أحداث' : 'Events',
+                    onPressed: _lifecycle.isEmpty
+                        ? null
+                        : () => _svc.exportLifecycleExcel(
+                              rows: _lifecycle,
+                              isAr: widget.isAr,
+                            ),
                   ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _billing.isEmpty ? null : _printBillingPdf,
-                  icon: const Icon(Icons.print_outlined),
-                  label: Text(widget.isAr ? 'طباعة ملخص' : 'Print summary'),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _compactAction(
+                    tooltip: widget.isAr ? 'طباعة ملخص' : 'Print summary',
+                    label: widget.isAr ? 'طباعة' : 'Print',
+                    outlined: true,
+                    onPressed: _billing.isEmpty ? null : _printBillingPdf,
+                  ),
                 ),
               ],
             ),
@@ -214,73 +216,65 @@ class _SubscriptionStaffReportsPanelState
                 color: cs.primary,
               ),
             ),
-            SizedBox(
-              height: 200,
-              child: AqarScrollbarShell(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SingleChildScrollView(
-                    child: DataTable(
-                      columns: [
-                        DataColumn(
-                          label: Text(widget.isAr ? 'المبلغ' : 'Amount'),
-                        ),
-                        DataColumn(
-                          label: Text(widget.isAr ? 'الطريقة' : 'Method'),
-                        ),
-                        DataColumn(
-                          label: Text(widget.isAr ? 'الحالة' : 'Status'),
-                        ),
-                        DataColumn(
-                          label: Text(
-                            widget.isAr ? 'تاريخ العملية' : 'Transaction date',
-                          ),
-                        ),
-                      ],
-                      rows: _billing.take(40).map((r) {
-                        return DataRow(
-                          cells: [
-                            DataCell(
-                              AppMoneyInline(
-                                amountText: AppMoney.formatNumber(
-                                  _amt(r),
-                                  isAr: widget.isAr,
-                                  maxFractionDigits: 2,
-                                ),
-                                isAr: widget.isAr,
-                              ),
-                            ),
-                            DataCell(
-                              Text(
-                                InvoiceCopy.methodLabel(
-                                  '${r['payment_method'] ?? ''}',
-                                  isAr: widget.isAr,
-                                ),
-                              ),
-                            ),
-                            DataCell(
-                              Text(
-                                SubscriptionAdminReportService
-                                    .billingStatusLabel(
-                                  r,
-                                  isAr: widget.isAr,
-                                ),
-                              ),
-                            ),
-                            DataCell(
-                              Text(
-                                DateHelper.fmtCivilDateTimeRaw(
-                                  r['completed_at'] ?? r['created_at'],
-                                  isAr: widget.isAr,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }).toList(),
+            const SizedBox(height: 6),
+            _wideTable(
+              DataTable(
+                columns: [
+                  DataColumn(
+                    label: Text(widget.isAr ? 'المبلغ' : 'Amount'),
+                  ),
+                  DataColumn(
+                    label: Text(widget.isAr ? 'الطريقة' : 'Method'),
+                  ),
+                  DataColumn(
+                    label: Text(widget.isAr ? 'الحالة' : 'Status'),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      widget.isAr ? 'تاريخ العملية' : 'Transaction date',
                     ),
                   ),
-                ),
+                ],
+                rows: _billing.take(40).map((r) {
+                  return DataRow(
+                    cells: [
+                      DataCell(
+                        AppMoneyInline(
+                          amountText: AppMoney.formatNumber(
+                            _amt(r),
+                            isAr: widget.isAr,
+                            maxFractionDigits: 2,
+                          ),
+                          isAr: widget.isAr,
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          InvoiceCopy.methodLabel(
+                            '${r['payment_method'] ?? ''}',
+                            isAr: widget.isAr,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          SubscriptionAdminReportService.billingStatusLabel(
+                            r,
+                            isAr: widget.isAr,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          DateHelper.fmtCivilDateTimeRaw(
+                            r['completed_at'] ?? r['created_at'],
+                            isAr: widget.isAr,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
             ),
             const SizedBox(height: 12),
@@ -291,46 +285,70 @@ class _SubscriptionStaffReportsPanelState
                 color: cs.primary,
               ),
             ),
-            SizedBox(
-              height: 160,
-              child: SingleChildScrollView(
-                child: DataTable(
-                  columns: [
-                    DataColumn(
-                      label: Text(widget.isAr ? 'الحدث' : 'Event'),
-                    ),
-                    DataColumn(
-                      label: Text(widget.isAr ? 'الوقت' : 'Time'),
-                    ),
-                  ],
-                  rows: _lifecycle.take(25).map((r) {
-                    return DataRow(
-                      cells: [
-                        DataCell(
-                          Text(
-                            SubscriptionAdminReportService.lifecycleEventLabel(
-                              '${r['event_type'] ?? ''}',
-                              isAr: widget.isAr,
-                            ),
+            const SizedBox(height: 6),
+            _wideTable(
+              DataTable(
+                columns: [
+                  DataColumn(
+                    label: Text(widget.isAr ? 'الحدث' : 'Event'),
+                  ),
+                  DataColumn(
+                    label: Text(widget.isAr ? 'الوقت' : 'Time'),
+                  ),
+                ],
+                rows: _lifecycle.take(25).map((r) {
+                  return DataRow(
+                    cells: [
+                      DataCell(
+                        Text(
+                          SubscriptionAdminReportService.lifecycleEventLabel(
+                            '${r['event_type'] ?? ''}',
+                            isAr: widget.isAr,
                           ),
                         ),
-                        DataCell(
-                          Text(
-                            DateHelper.fmtCivilDateTimeRaw(
-                              r['created_at'],
-                              isAr: widget.isAr,
-                            ),
+                      ),
+                      DataCell(
+                        Text(
+                          DateHelper.fmtCivilDateTimeRaw(
+                            r['created_at'],
+                            isAr: widget.isAr,
                           ),
                         ),
-                      ],
-                    );
-                  }).toList(),
-                ),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _compactAction({
+    required String label,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    bool outlined = false,
+  }) {
+    final child = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+    );
+    final button = outlined
+        ? OutlinedButton(onPressed: onPressed, child: child)
+        : FilledButton.tonal(onPressed: onPressed, child: child);
+    return Tooltip(message: tooltip, child: button);
+  }
+
+  Widget _wideTable(DataTable table) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: table,
     );
   }
 }

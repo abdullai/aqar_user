@@ -1,4 +1,6 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// لوحة الموظفين: مراجعة تشابه صور الإعلانات والإعلانات المُصعَّدة بالبلاغات.
@@ -150,6 +152,7 @@ class _StaffListingIntegrityPanelState
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(12),
@@ -168,7 +171,7 @@ class _StaffListingIntegrityPanelState
               IconButton(
                 tooltip: _ar ? 'تحديث' : 'Refresh',
                 onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: Icon(appGlyph(Icons.refresh_rounded)),
               ),
             ],
           ),

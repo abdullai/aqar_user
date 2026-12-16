@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:flutter/material.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
 import '../core/gestures/app_keyboard_inset.dart';
@@ -161,7 +162,7 @@ class YearBuiltPickerField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: isAr ? 'سنة البناء' : 'Year built',
-          suffixIcon: const Icon(Icons.edit_calendar_outlined),
+          suffixIcon: Icon(appGlyph(Icons.edit_calendar_outlined)),
           errorText: requiredField && value == null && enabled
               ? (isAr ? 'مطلوب' : 'Required')
               : null,

@@ -1,6 +1,8 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../l10n/app_localizations.dart';
@@ -285,6 +287,7 @@ class _OverviewTabState extends State<_OverviewTab>
       );
     }
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -298,7 +301,7 @@ class _OverviewTabState extends State<_OverviewTab>
           const SizedBox(height: 12),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.web_stories_outlined),
+              leading: Icon(appGlyph(Icons.web_stories_outlined)),
               title: Text(
                 AppLocalizations.of(context)!.ownerDeskManageListingsInMyPage,
                 style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35),

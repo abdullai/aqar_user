@@ -1,4 +1,4 @@
-﻿// lib/widgets/location_hierarchy_picker.dart
+// lib/widgets/location_hierarchy_picker.dart
 //
 // مختار هرمي للمنطقة → المحافظة → المدينة → الحي. يعمل فوق
 // [LocationHierarchyService] (التي تقرأ ملفات JSON الموجودة) ويعرض كل مستوى
@@ -21,6 +21,7 @@
 // }
 // ```
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
@@ -366,7 +367,7 @@ class _LocationHierarchyPickerState extends State<LocationHierarchyPicker> {
                   onChanged: (v) => setState(() => _searchQuery = v),
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    prefixIcon: Icon(appGlyph(Icons.search_rounded)),
                     hintText: _isAr ? 'ابحث…' : 'Search…',
                     filled: true,
                     fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -391,7 +392,7 @@ class _LocationHierarchyPickerState extends State<LocationHierarchyPicker> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    Icons.search_off_rounded,
+                                    appGlyph(Icons.search_off_rounded),
                                     color: cs.outline,
                                     size: 56,
                                   ),

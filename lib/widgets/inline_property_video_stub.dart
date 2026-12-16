@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -86,8 +87,8 @@ class _InlinePropertyVideoPlayerImplState
                 },
                 icon: Icon(
                   vp.value.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+                      ? appGlyph(Icons.pause_rounded)
+                      : appGlyph(Icons.play_arrow_rounded),
                 ),
               ),
             ),

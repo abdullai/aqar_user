@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -1243,7 +1244,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
             if (autoBase <= 0)
               _noticeCard(
                 cs: cs,
-                icon: Icons.warning_amber_rounded,
+                icon: appGlyph(Icons.warning_amber_rounded),
                 background: cs.errorContainer.withValues(alpha: 0.35),
                 iconColor: cs.error,
                 text: ListingWorkflowCopy.t(

@@ -1,6 +1,7 @@
 // lib/main.dart
 // ignore_for_file: unused_element
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -100,11 +101,13 @@ import 'core/platform/app_web_splash.dart';
 import 'core/platform/app_surface.dart';
 import 'core/haptics/app_haptics.dart';
 import 'core/motion/app_motion_policy.dart';
+import 'core/notifications/in_app_notification_catalog.dart';
 import 'core/notifications/in_app_notification_sound.dart';
 import 'core/notifications/chat_message_sound.dart';
 
 // ✅ Notifications
 import 'services/notification_service.dart';
+import 'services/push_navigation_service.dart';
 
 // ✅ Marketing Flow
 import 'routes.dart';
@@ -598,10 +601,27 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
               InAppNotificationHub.onInsertRecord(row);
               final toast = InAppNotificationHub.toast.value;
               if (toast != null) {
+                final data = InAppNotificationCatalog.parseDataColumn(
+                  toast.rawRow,
+                );
+                final cid = (data[InAppDataKeys.conversationId] ?? '')
+                    .toString()
+                    .trim();
                 NotificationService.handleIncomingWorkflowAlert(
                   title: toast.titleForLang(langNotifier.value),
                   body: toast.bodyForLang(langNotifier.value),
                   dedupeKey: toast.id,
+                  payloadMap: cid.isEmpty
+                      ? null
+                      : <String, String>{
+                          'conversation_id': cid,
+                          'kind': 'direct',
+                          'counterparty_id':
+                              (data['counterparty_id'] ?? '').toString(),
+                          'property_id': (data['property_id'] ?? '').toString(),
+                          'market_request_id':
+                              (data['market_request_id'] ?? '').toString(),
+                        },
                 );
               }
             },
@@ -1287,7 +1307,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
-                                                Icons.wifi_off_rounded,
+                                                appGlyph(Icons.wifi_off_rounded),
                                                 size: 48,
                                                 color: cs.error,
                                               ),
@@ -1333,7 +1353,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                                     ),
                                                   ),
                                                   icon: const Icon(
-                                                    Icons.refresh_rounded,
+                                                    appGlyph(Icons.refresh_rounded),
                                                   ),
                                                   label: Text(
                                                     loc?.retryLabel ??
@@ -1657,6 +1677,7 @@ class _StartRouterState extends State<StartRouter> {
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (!mounted) return;
       if (data.event == AuthChangeEvent.signedIn) {
+        PushNavigationService.consumeAfterLogin();
         // إلغاء الحل الجاري بلا إعادة تشغيله كان يترك شاشة التحميل عالقة بعد OTP.
         if (_loading || _resolvesInFlight > 0) {
           unawaited(_resolve());
@@ -2060,7 +2081,7 @@ class OfflineGate extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.wifi_off_rounded, size: 56, color: title),
+                      Icon(appGlyph(Icons.wifi_off_rounded), size: 56, color: title),
                       const SizedBox(height: 10),
                       Text(
                         l10n.offlineNoInternetTitle,
@@ -2103,7 +2124,7 @@ class OfflineGate extends StatelessWidget {
                                   child:
                                       AppLogoLoading(compact: true, size: 20),
                                 )
-                              : const Icon(Icons.refresh_rounded),
+                              : Icon(appGlyph(Icons.refresh_rounded)),
                           label: Text(l10n.retryLabel),
                         ),
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import '../widgets/aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import '../core/utils/date_helper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -37,6 +38,7 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
   String _actionLabel(String action) {
     final a = action.trim().toLowerCase();
     if (a.isEmpty) return _isAr ? 'إجراء غير معروف' : 'Unknown action';
+    final key = a.replaceAll('.', '_');
     const ar = <String, String>{
       'member_join': 'انضمام عضو',
       'member_leave': 'مغادرة عضو',
@@ -45,14 +47,21 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
       'role_change': 'تغيير صلاحية',
       'permissions_update': 'تحديث الصلاحيات',
       'listing_create': 'إنشاء إعلان',
+      'listing_created': 'إنشاء إعلان',
       'listing_update': 'تحديث إعلان',
       'listing_delete': 'حذف إعلان',
+      'listing_request_created': 'إنشاء طلب إعلان',
       'offer_create': 'إنشاء عرض',
       'offer_accept': 'قبول عرض',
       'offer_reject': 'رفض عرض',
       'contract_sign': 'توقيع عقد',
       'org_settings': 'إعدادات المنشأة',
       'login': 'تسجيل دخول',
+      'session_start': 'بدء جلسة',
+      'chat_open': 'فتح محادثة',
+      'team_invitation_created': 'إرسال دعوة انضمام',
+      'team_invitation_updated': 'تحديث دعوة الانضمام',
+      'team_invitation_completed': 'اكتمال انضمام عضو',
     };
     const en = <String, String>{
       'member_join': 'Member joined',
@@ -62,19 +71,35 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
       'role_change': 'Role changed',
       'permissions_update': 'Permissions updated',
       'listing_create': 'Listing created',
+      'listing_created': 'Listing created',
       'listing_update': 'Listing updated',
       'listing_delete': 'Listing deleted',
+      'listing_request_created': 'Listing request created',
       'offer_create': 'Offer created',
       'offer_accept': 'Offer accepted',
       'offer_reject': 'Offer rejected',
       'contract_sign': 'Contract signed',
       'org_settings': 'Organization settings',
       'login': 'Sign-in',
+      'session_start': 'Session started',
+      'chat_open': 'Chat opened',
+      'team_invitation_created': 'Join invitation sent',
+      'team_invitation_updated': 'Join invitation updated',
+      'team_invitation_completed': 'Member join completed',
     };
     final map = _isAr ? ar : en;
-    if (map.containsKey(a)) return map[a]!;
-    // لا تعرض مفاتيح خام طويلة — حسّن العرض.
-    return action.replaceAll('_', ' ');
+    final known = map[key] ?? map[a];
+    if (known != null) return known;
+    if (_isAr) {
+      if (key.contains('invit')) return 'دعوة عضو';
+      if (key.contains('listing')) return 'نشاط إعلان';
+      if (key.contains('session') || key.contains('login')) return 'جلسة';
+      if (key.contains('chat')) return 'محادثة';
+      if (key.contains('offer')) return 'عرض';
+      if (key.contains('member')) return 'نشاط عضو';
+      return 'نشاط في الفريق';
+    }
+    return key.replaceAll('_', ' ');
   }
 
   String _entityLabel(String et) {
@@ -88,7 +113,12 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
     }
     if (e.contains('offer')) return _isAr ? 'عرض' : 'Offer';
     if (e.contains('contract')) return _isAr ? 'عقد' : 'Contract';
+    if (e.contains('invit')) return _isAr ? 'دعوة' : 'Invitation';
+    if (e.contains('chat')) return _isAr ? 'محادثة' : 'Chat';
+    if (e.contains('session')) return _isAr ? 'جلسة' : 'Session';
+    if (e.contains('request')) return _isAr ? 'طلب' : 'Request';
     if (e.contains('org')) return _isAr ? 'منشأة' : 'Organization';
+    if (_isAr) return 'عنصر';
     return et.replaceAll('_', ' ');
   }
 
@@ -166,6 +196,7 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
       );
     }
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: AqarScrollbarShell(
         thumbVisibility: true,

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/deals/open_accepted_deal.dart';
@@ -19,7 +20,7 @@ Future<DealEnterPromptChoice?> showDealEnterCompletionPrompt({
     builder: (ctx) {
       return AlertDialog(
         icon: Icon(
-          Icons.handshake_outlined,
+          appGlyph(Icons.handshake_outlined),
           color: Theme.of(ctx).colorScheme.primary,
         ),
         title: Text(t.dealEnterPromptTitle),

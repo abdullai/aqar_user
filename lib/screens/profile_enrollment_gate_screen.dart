@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -198,7 +199,7 @@ class _ProfileEnrollmentGateScreenState
                           child: Row(
                             children: [
                               Icon(
-                                Icons.warning_amber_rounded,
+                                appGlyph(Icons.warning_amber_rounded),
                                 color: cs.error,
                                 size: 22,
                               ),

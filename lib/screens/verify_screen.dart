@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element, unused_field
 
 // lib/screens/verify_screen.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart'
     show kIsWeb, kDebugMode, defaultTargetPlatform, TargetPlatform;
@@ -2266,7 +2267,7 @@ class _VerifyScreenState extends State<VerifyScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.wifi_off_rounded, size: 52),
+                  Icon(appGlyph(Icons.wifi_off_rounded), size: 52),
                   const SizedBox(height: 10),
                   Text(
                     _isAr
@@ -2313,7 +2314,7 @@ class _VerifyScreenState extends State<VerifyScreen>
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.refresh_rounded),
+                          : Icon(appGlyph(Icons.refresh_rounded)),
                       label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
                     ),
                   ),

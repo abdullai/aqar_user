@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_logo_loading.dart';
 
-/// علامة تحديث: تُظلّل المحتوى دون حجب الشريط العلوي أو التبويبات أو القوائم.
+/// علامة تحديث تغطي المحتوى وتمنع التمرير خلفها حتى ينتهي الطلب.
 abstract final class AppRefreshBlockingOverlay {
   static OverlayEntry? _entry;
 
@@ -25,10 +25,13 @@ abstract final class AppRefreshBlockingOverlay {
     final entry = OverlayEntry(
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
-        return IgnorePointer(
-          child: ColoredBox(
-            color: Colors.black.withValues(alpha: 0.48),
-            child: Center(
+        return Stack(
+          children: [
+            const ModalBarrier(
+              dismissible: false,
+              color: Color(0x7A000000),
+            ),
+            Center(
               child: Material(
                 color: cs.surface,
                 elevation: 10,
@@ -54,7 +57,7 @@ abstract final class AppRefreshBlockingOverlay {
                 ),
               ),
             ),
-          ),
+          ],
         );
       },
     );

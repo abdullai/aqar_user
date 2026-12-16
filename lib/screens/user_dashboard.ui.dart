@@ -6,6 +6,21 @@ part of 'user_dashboard.dart';
 // الهدف: يحتوي تعريف UserDashboard و _UserDashboardState
 // (الحقول الأساسية + init/dispose وربط التبويبات).
 
+/// مكان اللوحة لحظة فتح صفحة: التبويب الرئيسي وتبويبات صفحتي.
+class _DashboardPlace {
+  const _DashboardPlace({
+    required this.tab,
+    this.role,
+    this.owner,
+    this.marketer,
+  });
+
+  final int tab;
+  final int? role;
+  final int? owner;
+  final int? marketer;
+}
+
 class UserDashboard extends StatefulWidget {
   final String lang;
 
@@ -60,7 +75,16 @@ class _UserDashboardState extends State<UserDashboard>
   /// لون التمييز الحي من الثيم (إعدادات + الوضع الليلي).
   Color get _brandPrimary => Theme.of(context).colorScheme.primary;
   final _sb = Supabase.instance.client;
-  final TextEditingController _inlineSearchCtrl = TextEditingController();
+  final TextEditingController _homeSearchCtrl = TextEditingController();
+  final TextEditingController _myPageSearchCtrl = TextEditingController();
+  final TextEditingController _submissionsSearchCtrl = TextEditingController();
+
+  /// حقل التبويب الظاهر فقط. كل تبويب يحتفظ بنصه ولا ينسخه إلى تبويب آخر.
+  TextEditingController get _inlineSearchCtrl => switch (_tabIndex) {
+        1 => _myPageSearchCtrl,
+        2 => _submissionsSearchCtrl,
+        _ => _homeSearchCtrl,
+      };
   final ScrollController _filterChipsHScrollCtrl = ScrollController();
 
   /// تمرير فيد الرئيسية — يُثبَّت أعلى البطاقة الجديدة بعد النشر.
@@ -101,11 +125,11 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _applyReturnedDashboardTab(int saved) {
     if (!mounted || _userChoseDashboardTab) return;
+    // ذاكرة المسار لا تنقل المستخدم إلى الرئيسية. الرئيسية اختيار صريح فقط.
+    if (saved == 0 && _tabIndex != 0) return;
     if (DashboardReturnMemory.blocks(saved)) return;
     final lock = _tabUserLockUntil;
-    if (lock != null &&
-        DateTime.now().isBefore(lock) &&
-        saved != _tabIndex) {
+    if (lock != null && DateTime.now().isBefore(lock) && saved != _tabIndex) {
       return;
     }
     if (_tabIndex == saved) return;
@@ -172,6 +196,17 @@ class _UserDashboardState extends State<UserDashboard>
   bool _userChoseDashboardTab = false;
   @override
   int _overlayNavDepth = 0;
+
+  /// أماكن الفتح المتداخلة (خريطة ثم تفاصيل…) حتى كل X يعيد طبقته فقط.
+  final List<_DashboardPlace> _dashboardPlaceStack = <_DashboardPlace>[];
+
+  /// بعد الإغلاق: ارفض القفز إلى الرئيسية لبضع مئات من الملّي ثانية.
+  int? _closeReturnTab;
+  DateTime? _closeReturnUntil;
+  _DashboardPlace? _closeReturnPlace;
+
+  /// كتابة تبويب مقصودة (نشر، تبديل حساب، زر الرئيسية) لا يُعاد قفلها.
+  bool _dashboardTabWriteAllowed = false;
 
   /// تمييز مؤقت لشريط التنقل أثناء شورتز (لا يُعاد للرئيسية بصرياً).
   int? _bottomNavTransientIndex;
@@ -269,6 +304,13 @@ class _UserDashboardState extends State<UserDashboard>
   final GlobalKey _tourActionsTargetKey =
       GlobalKey(debugLabel: 'tour-more-options');
   String _searchQuery = '';
+  String _submissionsSearchQuery = '';
+  final _DashboardAdvDraftHolder _submissionsAdvanced =
+      _DashboardAdvDraftHolder.fresh();
+
+  /// يُفعَّل فقط عند انتقال المستخدم إلى تبويب، فيبدأ ذلك التبويب من أول زر.
+  bool _arriveClean = false;
+  int? _liveAdvancedTab;
   String _cityFilter = 'all';
   String _regionFilter = '';
   String _governorateFilter = '';
@@ -316,6 +358,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// True while debounced search text is catching up to the applied query.
   bool _feedFilterBusy = false;
+  bool _toolbarRefreshBusy = false;
 
   /// عنوان مختصر لصفحة الجسم الداخلي (إعدادات، اشتراكات، …) عند فتحها فوق جذر اللوحة.
   String? _nestedShellTitle;
@@ -337,6 +380,17 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// يمنع إعادة فلترة الرئيسية في كل `build` — يُحدَّث عند تغيّر المدخلات فقط.
   int _homeFeedDataEpoch = 0;
+
+  /// يُجبر جسم التبويبات (داخل المسار الداخلي) على إعادة الرسم بعد أي setState.
+  /// المسار لا يُعاد بناؤه من تلقاء نفسه، فكان تبديل التبويب الشرط الوحيد لظهور البطاقات.
+  int _dashboardBodyEpoch = 0;
+  int _shownDashboardFeedKey = -1;
+  List<Property> _shownHomeItems = const [];
+  List<MarketPropertyRequestRow> _shownHomeRequests = const [];
+  List<HomeMixedFeedEntry> _shownMixed = const [];
+  int _shownMySubmissionsCount = 0;
+  int _shownSubmissionsKey = -1;
+  int _shownHomePoolSize = 0;
   int _nestedDashboardFeedCacheBuiltKey = -1;
   int _nestedDashboardHomePropertyPoolSize = 0;
   List<Property> _nestedDashboardHomeItems = const [];
@@ -356,6 +410,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// يمنع تداخل استدعاءات مباشرة لـ [_runNestedDashboardFeedCacheRebuildAsync].
   bool _nestedDashboardFeedCacheRebuildRunning = false;
+  bool _feedPaintScheduled = false;
   Timer? _feedCacheRebuildDebounce;
 
   bool _homeFeedPaintPending = false;
@@ -442,8 +497,11 @@ class _UserDashboardState extends State<UserDashboard>
 
   bool get _myPageFilterScope => _tabIndex == 1;
 
-  String get _activeInlineSearchQuery =>
-      _myPageFilterScope ? _myPageAdvancedFilters.query : _searchQuery;
+  String get _activeInlineSearchQuery => switch (_tabIndex) {
+        1 => _myPageAdvancedFilters.query,
+        2 => _submissionsSearchQuery,
+        _ => _searchQuery,
+      };
 
   double? _parseFilterNumber(String raw) {
     final normalized = raw
@@ -476,39 +534,26 @@ class _UserDashboardState extends State<UserDashboard>
     return v;
   }
 
-  bool get _hasActiveTopFilters {
-    if (_myPageFilterScope) {
-      final filters = _myPageAdvancedFilters;
-      return filters.query.trim().isNotEmpty ||
-          (filters.city.trim().isNotEmpty && filters.city != 'all') ||
-          filters.homeKind != HomeFeedKind.all ||
-          filters.photoFilter != 'all' ||
-          filters.type != null ||
-          filters.purpose != null ||
-          filters.furnished != null ||
-          _parseFilterNumber(filters.priceMin) != null ||
-          _parseFilterNumber(filters.priceMax) != null ||
-          _parseFilterNumber(filters.areaMin) != null ||
-          _parseFilterNumber(filters.areaMax) != null ||
-          filters.region.trim().isNotEmpty ||
-          filters.governorate.trim().isNotEmpty ||
-          filters.district.trim().isNotEmpty;
-    }
-    return _searchQuery.trim().isNotEmpty ||
-        (_cityFilter.trim().isNotEmpty && _cityFilter != 'all') ||
-        _typeFilter != null ||
-        _purposeFilter != null ||
-        _furnishedFilter != null ||
-        _priceMinFilter != null ||
-        _priceMaxFilter != null ||
-        _areaMinFilter != null ||
-        _areaMaxFilter != null ||
-        _regionFilter.trim().isNotEmpty ||
-        _governorateFilter.trim().isNotEmpty ||
-        _districtFilter.trim().isNotEmpty ||
-        _sortBy != 'latest' ||
-        _homeShowHiddenOnly;
-  }
+  bool get _hasActiveTopFilters => switch (_tabIndex) {
+        1 => _myPageAdvancedFilters.hasActiveFind,
+        2 => _submissionsAdvanced.hasActiveFind,
+        _ => _searchQuery.trim().isNotEmpty ||
+            (_cityFilter.trim().isNotEmpty && _cityFilter != 'all') ||
+            _typeFilter != null ||
+            _purposeFilter != null ||
+            _furnishedFilter != null ||
+            _priceMinFilter != null ||
+            _priceMaxFilter != null ||
+            _areaMinFilter != null ||
+            _areaMaxFilter != null ||
+            _regionFilter.trim().isNotEmpty ||
+            _governorateFilter.trim().isNotEmpty ||
+            _districtFilter.trim().isNotEmpty ||
+            _sortBy != 'latest' ||
+            _homeFeedKind != HomeFeedKind.all ||
+            _paidPriorityOnlyFilter ||
+            _homeShowHiddenOnly,
+      };
 
   String? _shortUserFacingApiError(String? raw, {int maxLen = 260}) {
     if (raw == null) return null;
@@ -755,39 +800,237 @@ class _UserDashboardState extends State<UserDashboard>
     setState(fn);
   }
 
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(() {
+      fn();
+      _holdDashboardTabAgainstStrayHome();
+      if (_arriveClean) {
+        _arriveClean = false;
+        _resetFindForArrivingTab(_tabIndex);
+      }
+      _dashboardBodyEpoch++;
+    });
+  }
+
+  /// التبويب الذي يُفتح يبدأ بلا بحث أو فلتر أو فرز من التبويب السابق.
+  void _resetFindForArrivingTab(int tab) {
+    _debounce?.cancel();
+    _feedFilterBusy = false;
+    switch (tab) {
+      case 0:
+        _homeSearchCtrl.clear();
+        _searchQuery = '';
+        _cityFilter = 'all';
+        _typeFilter = null;
+        _purposeFilter = null;
+        _furnishedFilter = null;
+        _paidPriorityOnlyFilter = false;
+        _priceMinFilter = null;
+        _priceMaxFilter = null;
+        _areaMinFilter = null;
+        _areaMaxFilter = null;
+        _regionFilter = '';
+        _governorateFilter = '';
+        _districtFilter = '';
+        _homeFeedKind = HomeFeedKind.all;
+        _sortBy = 'latest';
+        _homeShowHiddenOnly = false;
+        _markDashboardFeedDirty();
+      case 1:
+        _myPageAdvancedFilters.resetAll();
+        _myPageSearchCtrl.clear();
+        _marketerPhotographyMarketFilter = 'all';
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _tabIndex == 1) _focusMyPageFirstSubTab();
+        });
+      case 2:
+        _submissionsSearchCtrl.clear();
+        _submissionsSearchQuery = '';
+        _submissionsAdvanced.resetAll();
+      case 3:
+        _dealsSortFilter = 'newest';
+        _dealsTypeFilter = 'all';
+        _incomingDealSortNewest = true;
+        _dealsOngoingStatusFilter = 'all';
+        _dealsExclusionRoleFilter = 'all';
+        _cartPaneIndex = 0;
+    }
+  }
+
+  void _releaseDashboardReturnLock() {
+    _closeReturnTab = null;
+    _closeReturnUntil = null;
+    _closeReturnPlace = null;
+  }
+
+  void _armCloseReturn(_DashboardPlace place) {
+    _closeReturnPlace = place;
+    _closeReturnTab = place.tab;
+    // يبقى حتى يختار المستخدم تبويباً بنفسه. المهلة القصيرة كانت تنتهي
+    // فيُكمل رجوع المتصفح القفز إلى الرئيسية وتحديث بطاقاتها.
+    _closeReturnUntil = DateTime.now().add(const Duration(days: 30));
+  }
+
+  /// إغلاق الصفحة لا ينقل المستخدم إلى الرئيسية، واختياره الصريح يُحترم.
+  void _holdDashboardTabAgainstStrayHome() {
+    if (_userChoseDashboardTab || _dashboardTabWriteAllowed) {
+      _dashboardTabWriteAllowed = false;
+      _releaseDashboardReturnLock();
+      DashboardReturnMemory.clearPin();
+      return;
+    }
+    final pin = DashboardReturnMemory.pinnedTab;
+    final pinUntil = DashboardReturnMemory.pinUntil;
+    final pinLive =
+        pin != null && pinUntil != null && DateTime.now().isBefore(pinUntil);
+    if (_overlayNavDepth > 0 && pinLive && _tabIndex != pin) {
+      _tabIndex = pin;
+      return;
+    }
+    final locked = _closeReturnTab;
+    final until = _closeReturnUntil;
+    if (locked == null || until == null || !DateTime.now().isBefore(until)) {
+      return;
+    }
+    if (locked != 0 && _tabIndex == 0) {
+      _tabIndex = locked;
+    }
+  }
+
+  void _goDashboardHome() {
+    _dashboardTabWriteAllowed = true;
+    _userChoseDashboardTab = true;
+    _ss(() {
+      _arriveClean = _tabIndex != 0;
+      _tabIndex = 0;
+      _bottomNavTransientIndex = null;
+      _webVisitedTabs.add(0);
+    });
+    _userChoseDashboardTab = false;
+  }
+
   DateTime? _suppressFeedReloadUntil;
 
   Future<T?> _keepCurrentTab<T>(Future<T?> Function() action) async {
-    final origin = _tabIndex;
+    final place = _captureDashboardPlace();
     if (_overlayNavDepth == 0) {
-      DashboardReturnMemory.pin(origin);
+      DashboardReturnMemory.pin(place.tab);
     } else {
-      DashboardReturnMemory.extendPin(origin);
+      DashboardReturnMemory.extendPin(place.tab);
     }
+    _dashboardPlaceStack.add(place);
     _overlayNavDepth++;
     try {
       return await action();
     } finally {
       _overlayNavDepth--;
-      DashboardReturnMemory.extendPin(origin);
-      _suppressFeedReloadUntil =
-          DateTime.now().add(const Duration(seconds: 2));
+      if (_dashboardPlaceStack.isNotEmpty) {
+        _dashboardPlaceStack.removeLast();
+      }
+      _suppressFeedReloadUntil = DateTime.now().add(const Duration(seconds: 2));
+      final userMoved = _userChoseDashboardTab;
       if (mounted) {
-        if (_userChoseDashboardTab) {
+        if (userMoved) {
           if (_overlayNavDepth <= 0) {
             _userChoseDashboardTab = false;
           }
-        } else if (_tabIndex != origin) {
-          _ss(() {
-            _tabIndex = origin;
-            _bottomNavTransientIndex = null;
-            if (kIsWeb) _webVisitedTabs.add(origin);
-          });
-        } else if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
+        } else {
+          _restoreDashboardPlace(place);
+        }
+        if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
           _ss(() => _bottomNavTransientIndex = null);
         }
       }
+      if (_overlayNavDepth <= 0 && mounted && !userMoved) {
+        _armCloseReturn(place);
+        _schedulePlaceReapply(place);
+      }
     }
+  }
+
+  _DashboardPlace _captureDashboardPlace() {
+    return _DashboardPlace(
+      tab: _tabIndex,
+      role: _myPageRoleTabsCtrl?.index,
+      owner: _ownerTabsCtrl?.index,
+      marketer: _marketerTabsCtrl?.index,
+    );
+  }
+
+  DashboardReturnPlace _dashboardReturnPlace() {
+    final place = _captureDashboardPlace();
+    return DashboardReturnPlace(
+      tab: place.tab,
+      role: place.role,
+      owner: place.owner,
+      marketer: place.marketer,
+    );
+  }
+
+  /// إغلاق أي صفحة (تفاصيل عقار، فاتورة، نافذة إدارتي) يعيد مكان الفتح
+  /// دون إعادة تحميل بطاقات الرئيسية.
+  void _applyReturnedDashboardPlace(DashboardReturnPlace place) {
+    if (!mounted || _userChoseDashboardTab) return;
+    if (place.tab == 0 && _tabIndex != 0) return;
+    if (_tabIndex != place.tab || _bottomNavTransientIndex != null) {
+      _ss(() {
+        _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
+        _bottomNavTransientIndex = null;
+        _webVisitedTabs.add(_tabIndex);
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _userChoseDashboardTab) return;
+      _jumpTabController(_myPageRoleTabsCtrl, place.role);
+      _jumpTabController(_ownerTabsCtrl, place.owner);
+      _jumpTabController(_marketerTabsCtrl, place.marketer);
+    });
+  }
+
+  void _restoreDashboardPlace(_DashboardPlace place) {
+    if (_tabIndex != place.tab || _bottomNavTransientIndex != null) {
+      _ss(() {
+        _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
+        _bottomNavTransientIndex = null;
+        _webVisitedTabs.add(_tabIndex);
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _overlayNavDepth > 0) return;
+      _jumpTabController(_myPageRoleTabsCtrl, place.role);
+      _jumpTabController(_ownerTabsCtrl, place.owner);
+      _jumpTabController(_marketerTabsCtrl, place.marketer);
+    });
+  }
+
+  void _jumpTabController(TabController? controller, int? index) {
+    if (controller == null || index == null) return;
+    if (index < 0 || index >= controller.length) return;
+    if (controller.index == index) return;
+    controller.index = index;
+  }
+
+  void _schedulePlaceReapply(_DashboardPlace place) {
+    void apply() {
+      if (!mounted || _overlayNavDepth > 0) return;
+      if (_userChoseDashboardTab || _dashboardTabWriteAllowed) return;
+      final until = _closeReturnUntil;
+      if (until == null || !DateTime.now().isBefore(until)) return;
+      if (_tabIndex == 0 && place.tab != 0) {
+        _ss(() {
+          _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
+          _bottomNavTransientIndex = null;
+          _webVisitedTabs.add(_tabIndex);
+        });
+      }
+      _jumpTabController(_myPageRoleTabsCtrl, place.role);
+      _jumpTabController(_ownerTabsCtrl, place.owner);
+      _jumpTabController(_marketerTabsCtrl, place.marketer);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    Future<void>.delayed(const Duration(milliseconds: 280), apply);
   }
 
   Future<T?> _pushRootOverlay<T extends Object?>(Route<T> route) {
@@ -813,8 +1056,9 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _markDashboardFeedDirty() {
     _nestedDashboardFeedCacheBuiltKey = -1;
-    // لا تهدم IndexedStack — صفحتي تبقى حيّة عند تحديث فيد الرئيسية.
-    _scheduleNestedDashboardFeedCacheRebuild();
+    // نفس العدد مع محتوى جديد (تحديث) يجب أن يعيد الفلترة رغم ثبات الطول.
+    _shownDashboardFeedKey = -1;
+    _shownSubmissionsKey = -1;
   }
 
   void _flushHomeFeedMutations() {
@@ -824,12 +1068,13 @@ class _UserDashboardState extends State<UserDashboard>
     _homeFeedPendingMutations.clear();
     if (pending.isEmpty) return;
     _nestedDashboardFeedCacheBuiltKey = -1;
+    _shownDashboardFeedKey = -1;
+    _shownSubmissionsKey = -1;
     setState(() {
       for (final mutate in pending) {
         mutate();
       }
     });
-    _scheduleNestedDashboardFeedCacheRebuild();
   }
 
   /// على الويب: طبّق طابور الرئيسية فوراً (بعد الجلب) حتى لا يبقى `_all` فارغاً
@@ -842,18 +1087,14 @@ class _UserDashboardState extends State<UserDashboard>
   /// على الويب: دمج تحديثات الرئيسية المتتالية في إطار واحد.
   void _ssHomeFeed(VoidCallback fn) {
     if (!mounted) return;
-    if (kIsWeb) {
-      _homeFeedPendingMutations.add(fn);
-      if (!_homeFeedPaintPending) {
-        _homeFeedPaintPending = true;
-        SchedulerBinding.instance.addPostFrameCallback((_) {
-          _flushHomeFeedMutations();
-        });
-      }
-      return;
+    // كل المنصات: الرسم بعد إطار النقرة حتى تُفتح قائمة النقاط أثناء تحديث البطاقات.
+    _homeFeedPendingMutations.add(fn);
+    if (!_homeFeedPaintPending) {
+      _homeFeedPaintPending = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _flushHomeFeedMutations();
+      });
     }
-    _markDashboardFeedDirty();
-    _ss(fn);
   }
 
   /// بعد إتمام/إلغاء صفقة: أعد رسم الرئيسية و«صفقاتي» فوراً (ويب IndexedStack كان يُبقي التبويب قديماً).
@@ -1126,6 +1367,30 @@ class _UserDashboardState extends State<UserDashboard>
   String? _chatTitle;
   String _chatMode = 'property';
 
+  String _savedDealChatDraft({
+    required String note,
+    required bool request,
+    String title = '',
+  }) {
+    final written = note.trim();
+    if (written.isNotEmpty) return written;
+    final subject = title.trim();
+    if (_isArabic) {
+      final about = request
+          ? (subject.isEmpty ? 'الطلب العقاري' : 'الطلب العقاري «$subject»')
+          : (subject.isEmpty
+              ? 'الإعلان العقاري'
+              : 'الإعلان العقاري «$subject»');
+      return 'السلام عليكم، بخصوص $about. أرغب بمتابعة إتمام الصفقة معكم من هذه المحادثة. يمكن إرسال هذه الرسالة كما هي أو تعديلها ثم إرسالها.';
+    }
+    final about = request
+        ? (subject.isEmpty
+            ? 'the property request'
+            : 'the property request “$subject”')
+        : (subject.isEmpty ? 'the listing' : 'the listing “$subject”');
+    return 'Hello — about $about. I would like to continue this deal in this chat. You can send this message as it is, or edit it and then send.';
+  }
+
   void _openChat({
     required String mode,
     String? propertyId,
@@ -1134,6 +1399,8 @@ class _UserDashboardState extends State<UserDashboard>
     String? marketRequestId,
     ConversationKind? kind,
     String? counterpartyId,
+    String? initialDraft,
+    bool seedComposerOnly = false,
   }) {
     if (_isGuest) {
       _showLoginDialog();
@@ -1149,6 +1416,19 @@ class _UserDashboardState extends State<UserDashboard>
       _dashboardTouchScrollActive = false;
       _bottomNavSlideVisible = true;
     });
+    final isRequest = mode == 'market_request' ||
+        kind == ConversationKind.marketRequest ||
+        (marketRequestId ?? '').trim().isNotEmpty;
+    final isListing = !isRequest &&
+        (mode == 'property' ||
+            kind == ConversationKind.property ||
+            (propertyId ?? '').trim().isNotEmpty ||
+            (reservationId ?? '').trim().isNotEmpty);
+    if (isRequest || isListing) {
+      ChatInboxLaunch.arm(
+        isRequest ? ChatInboxLane.request : ChatInboxLane.listing,
+      );
+    }
     unawaited(
       _keepCurrentTab(
         () => ChatNavigation.push(
@@ -1160,6 +1440,8 @@ class _UserDashboardState extends State<UserDashboard>
           marketRequestId: marketRequestId,
           kind: kind,
           counterpartyId: counterpartyId,
+          initialDraftMessage: initialDraft,
+          seedComposerOnly: seedComposerOnly,
         ),
       ),
     );
@@ -1337,6 +1619,19 @@ class _UserDashboardState extends State<UserDashboard>
     return ListingWorkflowMapper.marketerSubTabIndex(status);
   }
 
+  /// إشعارات كُتبت عندما كان للمسوّق 7 تبويبات (مخطط 4) تُفتح على الفهرس الجديد.
+  int _remapLegacyMarketerHubTab(int idx, String schema) {
+    final v = int.tryParse(schema.trim()) ?? 4;
+    if (v >= 5) return idx;
+    return switch (idx) {
+      0 => 0,
+      1 => 1,
+      2 || 3 || 4 => 2,
+      5 => 3,
+      _ => 4,
+    };
+  }
+
   String _pickNotifValue(
     Map<String, dynamic> notif,
     List<String> keys,
@@ -1414,6 +1709,7 @@ class _UserDashboardState extends State<UserDashboard>
     if (_isGuest || !mounted || _savedSearchesOpen) return;
     if (_tabIndex != 0) {
       _ss(() {
+        _dashboardTabWriteAllowed = true;
         _tabIndex = 0;
         _bottomNavTransientIndex = null;
       });
@@ -1454,7 +1750,7 @@ class _UserDashboardState extends State<UserDashboard>
           if (mounted) unawaited(_loadNotifications());
         },
         onApply: (q) {
-          _inlineSearchCtrl.text = q;
+          _homeSearchCtrl.text = q;
           _setSearchQuery(q);
         },
         onOpenMatch: (item) async {
@@ -1565,7 +1861,6 @@ class _UserDashboardState extends State<UserDashboard>
       await _markInAppNotifReadAndRefresh(notif);
       if (!mounted) return;
       _myPageRoleKind = 2;
-      _inlineSearchCtrl.text = _myPageAdvancedFilters.query;
       _ss(() {
         _tabIndex = 1;
         _bottomNavTransientIndex = null;
@@ -1616,7 +1911,10 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     if (mainTab == WorkflowMainSections.home || mainTab == 'main') {
-      setState(() => _tabIndex = 0);
+      setState(() {
+        _dashboardTabWriteAllowed = true;
+        _tabIndex = 0;
+      });
       await _markInAppNotifReadAndRefresh(notif);
       return;
     }
@@ -1634,7 +1932,10 @@ class _UserDashboardState extends State<UserDashboard>
       return;
     }
     if (mainTab == WorkflowMainSections.cart) {
-      setState(() => _tabIndex = !_isGuest ? 3 : 0);
+      setState(() {
+        _dashboardTabWriteAllowed = _isGuest;
+        _tabIndex = !_isGuest ? 3 : 0;
+      });
       await _markInAppNotifReadAndRefresh(notif);
       return;
     }
@@ -1645,7 +1946,6 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     setState(() => _tabIndex = 1);
-    _inlineSearchCtrl.text = _myPageAdvancedFilters.query;
     _ensureSubTabControllers();
 
     final explicitMyAdsTab = int.tryParse(
@@ -1674,7 +1974,11 @@ class _UserDashboardState extends State<UserDashboard>
       if (_usesMarketerMyPageHub) {
         setState(() => _setMarketerPublisherHubMode(0, resetSubTab: false));
       }
-      final idx = explicitMyAdsTab ?? _marketerSubTabFromStatus(status);
+      final schema =
+          (data[WorkflowNotificationKeys.hubTabSchemaV] ?? '').toString();
+      final idx = explicitMyAdsTab == null
+          ? _marketerSubTabFromStatus(status)
+          : _remapLegacyMarketerHubTab(explicitMyAdsTab, schema);
       if (_marketerTabsCtrl != null &&
           idx >= 0 &&
           idx < _marketerTabsCtrl!.length) {
@@ -1847,6 +2151,7 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   Set<String> _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
+
   /// سحب مرة واحدة: الطلب يعود للرئيسية مع علامة «سبق أن قدّمت عرضاً».
   Set<String> _marketRequestIdsPreviouslyOffered = <String>{};
   Set<String> _hiddenCartMarketOfferIds = <String>{};
@@ -1902,40 +2207,28 @@ class _UserDashboardState extends State<UserDashboard>
   // Filter helpers
   // =========================
   void _setSearchQuery(String v) {
-    final next = v.trim();
-    if (_myPageFilterScope) {
+    final next = FindInputGuard.clamp(v);
+    if (_tabIndex == 1) {
       if (_myPageAdvancedFilters.query == next || !mounted) return;
       setState(() => _myPageAdvancedFilters.query = next);
       return;
     }
-    if (_searchQuery == next) return;
-    if (!mounted) return;
+    if (_tabIndex == 2) {
+      if (_submissionsSearchQuery == next || !mounted) return;
+      setState(() {
+        _submissionsSearchQuery = next;
+        _submissionsAdvanced.query = next;
+      });
+      return;
+    }
+    if (_searchQuery == next || !mounted) return;
     _markDashboardFeedDirty();
     setState(() => _searchQuery = next);
   }
 
-  /// Applies the inline search field to [_searchQuery] after a short delay so the
-  /// feed is not recomputed on every keystroke. Shows [_feedFilterBusy] while pending.
+  /// كل حرف أو رقم يصفّي قائمة التبويب الظاهر في نفس الإطار.
   void _scheduleInlineSearchApply() {
-    _debounce?.cancel();
-    final draft = _inlineSearchCtrl.text.trim();
-    if (draft == _activeInlineSearchQuery) {
-      if (_feedFilterBusy && mounted) {
-        setState(() => _feedFilterBusy = false);
-      }
-      return;
-    }
-    if (mounted) setState(() => _feedFilterBusy = true);
-    _debounce = Timer(const Duration(milliseconds: 420), () {
-      if (!mounted) return;
-      final next = _inlineSearchCtrl.text.trim();
-      if (next == _activeInlineSearchQuery) {
-        setState(() => _feedFilterBusy = false);
-        return;
-      }
-      _setSearchQuery(_inlineSearchCtrl.text);
-      if (mounted) setState(() => _feedFilterBusy = false);
-    });
+    _flushInlineSearchNow();
   }
 
   void _flushInlineSearchNow() {
@@ -1943,6 +2236,49 @@ class _UserDashboardState extends State<UserDashboard>
     if (!mounted) return;
     _setSearchQuery(_inlineSearchCtrl.text);
     setState(() => _feedFilterBusy = false);
+  }
+
+  void _commitAdvancedDraft(_DashboardAdvDraftHolder sheet, int tab) {
+    if (!mounted) return;
+    sheet.query = FindInputGuard.clamp(sheet.query);
+    if (tab == 1) {
+      setState(() {
+        _myPageAdvancedFilters.absorb(sheet);
+        _myPageSearchCtrl.text = _myPageAdvancedFilters.query;
+        _marketerPhotographyMarketFilter = sheet.photoFilter;
+        _feedFilterBusy = false;
+      });
+      return;
+    }
+    if (tab == 2) {
+      setState(() {
+        _submissionsAdvanced.absorb(sheet);
+        _submissionsSearchQuery = _submissionsAdvanced.query;
+        _submissionsSearchCtrl.text = _submissionsSearchQuery;
+        _feedFilterBusy = false;
+      });
+      return;
+    }
+    _markDashboardFeedDirty();
+    setState(() {
+      _searchQuery = sheet.query.trim();
+      _cityFilter = sheet.city.trim().isEmpty ? 'all' : sheet.city.trim();
+      _typeFilter = sheet.type;
+      _purposeFilter = sheet.purpose;
+      _furnishedFilter = sheet.furnished;
+      _priceMinFilter = _parseFilterNumber(sheet.priceMin);
+      _priceMaxFilter = _parseFilterNumber(sheet.priceMax);
+      _areaMinFilter = _parseFilterNumber(sheet.areaMin);
+      _areaMaxFilter = _parseFilterNumber(sheet.areaMax);
+      _sortBy = sheet.sort.trim().isEmpty ? 'latest' : sheet.sort.trim();
+      _homeFeedKind = sheet.homeKind;
+      _homeShowHiddenOnly = sheet.hidden;
+      _regionFilter = sheet.region.trim();
+      _governorateFilter = sheet.governorate.trim();
+      _districtFilter = sheet.district.trim();
+      _homeSearchCtrl.text = _searchQuery;
+      _feedFilterBusy = false;
+    });
   }
 
   void _setCityFilter(String v) {
@@ -2008,9 +2344,8 @@ class _UserDashboardState extends State<UserDashboard>
           for (final item in items)
             Expanded(
               child: Material(
-                color: selected == item.value
-                    ? _brandPrimary
-                    : Colors.transparent,
+                color:
+                    selected == item.value ? _brandPrimary : Colors.transparent,
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (_) => onSelect(item.value),
@@ -2059,12 +2394,23 @@ class _UserDashboardState extends State<UserDashboard>
   void _clearAllTopFilters() {
     _debounce?.cancel();
     _advancedSearchDraftTimer?.cancel();
-    if (_myPageFilterScope) {
+    if (_tabIndex == 1) {
       _resetMyPageAdvancedFilters();
       FocusScope.of(context).unfocus();
       return;
     }
-    _inlineSearchCtrl.clear();
+    if (_tabIndex == 2) {
+      _submissionsSearchCtrl.clear();
+      _submissionsAdvanced.resetAll();
+      if (!mounted) return;
+      setState(() {
+        _submissionsSearchQuery = '';
+        _feedFilterBusy = false;
+      });
+      FocusScope.of(context).unfocus();
+      return;
+    }
+    _homeSearchCtrl.clear();
     if (!mounted) return;
     _markDashboardFeedDirty();
     setState(() {
@@ -2158,7 +2504,7 @@ class _UserDashboardState extends State<UserDashboard>
   Future<void> _exitAdvancedSearchModeFull() async {
     _debounce?.cancel();
     _advancedSearchDraftTimer?.cancel();
-    _inlineSearchCtrl.clear();
+    _homeSearchCtrl.clear();
     if (!mounted) return;
     setState(() {
       _searchQuery = '';
@@ -2181,10 +2527,22 @@ class _UserDashboardState extends State<UserDashboard>
     FocusScope.of(context).unfocus();
   }
 
+  void _resetSubmissionsFind() {
+    _debounce?.cancel();
+    _submissionsSearchCtrl.clear();
+    _submissionsAdvanced.resetAll();
+    if (mounted) {
+      setState(() {
+        _submissionsSearchQuery = '';
+        _feedFilterBusy = false;
+      });
+    }
+  }
+
   void _resetMyPageAdvancedFilters() {
     _debounce?.cancel();
     _myPageAdvancedFilters.resetAll();
-    _inlineSearchCtrl.clear();
+    _myPageSearchCtrl.clear();
     if (mounted) setState(() => _feedFilterBusy = false);
   }
 
@@ -2195,12 +2553,16 @@ class _UserDashboardState extends State<UserDashboard>
     await Future<void>.delayed(Duration.zero); // let tap complete
     if (!mounted) return;
 
-    final myPageScope = _myPageFilterScope;
-    final sheet = myPageScope
-        ? (_myPageAdvancedFilters.copy()..persistDraft = false)
-        : _DashboardAdvDraftHolder.fromState(this);
-    if (!myPageScope) await sheet.mergePersistedIfAny();
+    final findTab = _tabIndex;
+    final myPageScope = findTab == 1;
+    final sheet = switch (findTab) {
+      1 => (_myPageAdvancedFilters.copy()..persistDraft = false),
+      2 => (_submissionsAdvanced.copy()..persistDraft = false),
+      _ => _DashboardAdvDraftHolder.fromState(this),
+    };
+    if (findTab == 0) await sheet.mergePersistedIfAny();
     if (!mounted) return;
+    _liveAdvancedTab = findTab;
 
     if (kIsWeb) {
       unawaited(
@@ -2210,811 +2572,876 @@ class _UserDashboardState extends State<UserDashboard>
       }));
     }
 
-    await showAppModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AqarBrandColors.surface(cs),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) {
-        final bottomInset = AppKeyboardInset.bottomOf(context);
-        final sheetScrollCtrl = ScrollController();
+    try {
+      await showAppModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: AqarBrandColors.surface(cs),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (context) {
+          final bottomInset = AppKeyboardInset.bottomOf(context);
+          final sheetScrollCtrl = ScrollController();
 
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            Widget actionChip({
-              required bool selected,
-              required String label,
-              required IconData icon,
-              required VoidCallback onTap,
-            }) {
-              return InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(16),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? AqarBrandColors.primary.withValues(alpha: 0.12)
-                        : cs.surfaceContainerHighest.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
+          return StatefulBuilder(
+            builder: (context, setModalState) {
+              Widget actionChip({
+                required bool selected,
+                required String label,
+                required IconData icon,
+                required VoidCallback onTap,
+              }) {
+                return InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(16),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
                       color: selected
-                          ? AqarBrandColors.primary.withValues(alpha: 0.45)
-                          : AqarBrandColors.frame(cs).withValues(alpha: 0.85),
+                          ? AqarBrandColors.primary.withValues(alpha: 0.12)
+                          : cs.surfaceContainerHighest.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: selected
+                            ? AqarBrandColors.primary.withValues(alpha: 0.45)
+                            : AqarBrandColors.frame(cs).withValues(alpha: 0.85),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 15,
+                          color: selected
+                              ? AqarBrandColors.primary
+                              : cs.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: selected
+                                ? AqarBrandColors.ink(cs)
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
+                );
+              }
+
+              final sheetMaxH = MediaQuery.sizeOf(context).height * 0.94;
+              return Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: sheetMaxH),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        icon,
-                        size: 15,
-                        color: selected
-                            ? AqarBrandColors.primary
-                            : cs.onSurfaceVariant,
+                      Expanded(
+                        child: AqarDesktopScrollbar(
+                          controller: sheetScrollCtrl,
+                          alwaysShowThumb: true,
+                          child: SingleChildScrollView(
+                            controller: sheetScrollCtrl,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.manual,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Center(
+                                  child: Container(
+                                    width: 42,
+                                    height: 5,
+                                    decoration: BoxDecoration(
+                                      color: AqarBrandColors.frame(cs)
+                                          .withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: AqarBrandColors.wash(cs),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: AqarBrandColors.gold
+                                              .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: const Icon(
+                                        appGlyph(Icons.tune_rounded),
+                                        color: AqarBrandColors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _isArabic
+                                            ? 'نظام التصفية والفلاتر الذكي'
+                                            : 'Smart filters',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w900,
+                                              fontFamily: 'Cairo',
+                                              color: AqarBrandColors.ink(cs),
+                                            ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () async {
+                                        Navigator.pop(context);
+                                        if (findTab == 1) {
+                                          _resetMyPageAdvancedFilters();
+                                        } else if (findTab == 2) {
+                                          _resetSubmissionsFind();
+                                        } else {
+                                          await _exitAdvancedSearchModeFull();
+                                        }
+                                      },
+                                      child: Text(
+                                        _isArabic ? 'إعادة ضبط' : 'Reset',
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                if (findTab == 0) ...[
+                                  Text(
+                                    _isArabic ? 'محتوى الرئيسية' : 'Home feed',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      actionChip(
+                                        selected:
+                                            sheet.homeKind == HomeFeedKind.all,
+                                        label: _isArabic ? 'الكل' : 'All',
+                                        icon: Icons.grid_view_rounded,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.all);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected: sheet.homeKind ==
+                                            HomeFeedKind.listings,
+                                        label:
+                                            _isArabic ? 'إعلانات' : 'Listings',
+                                        icon: Icons.home_work_outlined,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.listings);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected: sheet.homeKind ==
+                                            HomeFeedKind.requests,
+                                        label: _isArabic
+                                            ? 'طلبات السوق'
+                                            : 'Requests',
+                                        icon: Icons.request_quote_outlined,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.requests);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected: _paidPriorityOnlyFilter,
+                                        label: _isArabic
+                                            ? 'مدفوع / أولوية'
+                                            : 'Paid / Priority',
+                                        icon: appGlyph(Icons.workspace_premium_rounded),
+                                        onTap: () {
+                                          setModalState(() {
+                                            _paidPriorityOnlyFilter =
+                                                !_paidPriorityOnlyFilter;
+                                          });
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      if (!_isGuest)
+                                        actionChip(
+                                          selected: sheet.hidden,
+                                          label:
+                                              _isArabic ? 'المخفية' : 'Hidden',
+                                          icon: Icons.visibility_off_outlined,
+                                          onTap: () {
+                                            setModalState(() =>
+                                                sheet.hidden = !sheet.hidden);
+                                            _scheduleAdvSearchDraftSave(sheet);
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                                if (myPageScope) ...[
+                                  Text(
+                                    _isArabic
+                                        ? 'محتوى صفحتي'
+                                        : 'My Page content',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      actionChip(
+                                        selected:
+                                            sheet.homeKind == HomeFeedKind.all,
+                                        label: _isArabic ? 'الكل' : 'All',
+                                        icon: Icons.grid_view_rounded,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.all);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected: sheet.homeKind ==
+                                            HomeFeedKind.listings,
+                                        label:
+                                            _isArabic ? 'إعلانات' : 'Listings',
+                                        icon: Icons.home_work_outlined,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.listings);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      actionChip(
+                                        selected: sheet.homeKind ==
+                                            HomeFeedKind.requests,
+                                        label: _isArabic
+                                            ? 'طلبات التسويق'
+                                            : 'Marketing requests',
+                                        icon: Icons.request_quote_outlined,
+                                        onTap: () {
+                                          setModalState(() => sheet.homeKind =
+                                              HomeFeedKind.requests);
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                      ),
+                                      if (_isMarketingAccountType) ...[
+                                        actionChip(
+                                          selected: sheet.photoFilter == 'all',
+                                          label: _isArabic
+                                              ? 'كل حالات التصوير'
+                                              : 'All photo statuses',
+                                          icon:
+                                              Icons.photo_camera_back_outlined,
+                                          onTap: () {
+                                            setModalState(() =>
+                                                sheet.photoFilter = 'all');
+                                            _scheduleAdvSearchDraftSave(sheet);
+                                          },
+                                        ),
+                                        actionChip(
+                                          selected:
+                                              sheet.photoFilter == 'required',
+                                          label: _isArabic
+                                              ? 'بحاجة تصوير'
+                                              : 'Needs photography',
+                                          icon: Icons.camera_alt_outlined,
+                                          onTap: () {
+                                            setModalState(() =>
+                                                sheet.photoFilter = 'required');
+                                            _scheduleAdvSearchDraftSave(sheet);
+                                          },
+                                        ),
+                                        actionChip(
+                                          selected: sheet.photoFilter ==
+                                              'not_required',
+                                          label: _isArabic
+                                              ? 'بلا تصوير'
+                                              : 'No photography',
+                                          icon: Icons.no_photography_outlined,
+                                          onTap: () {
+                                            setModalState(() => sheet
+                                                .photoFilter = 'not_required');
+                                            _scheduleAdvSearchDraftSave(sheet);
+                                          },
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                                if (findTab == 2) ...[
+                                  Text(
+                                    _isArabic
+                                        ? 'تصفية طلباتي وإعلاناتي'
+                                        : 'Filter my requests and ads',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                AqarTextFormField(
+                                  initialValue: sheet.query,
+                                  onChanged: (v) {
+                                    sheet.query = v;
+                                    _scheduleAdvSearchDraftSave(sheet);
+                                  },
+                                  textInputAction: TextInputAction.search,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.search),
+                                    hintText: _isArabic
+                                        ? 'ابحث برقم الإعلان/الطلب، السعر، المساحة، الاسم، المسوق، المكتب...'
+                                        : 'Search by ID, price, area, name, marketer, office...',
+                                    filled: true,
+                                    fillColor: cs.surfaceContainerHighest
+                                        .withValues(alpha: 0.22),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide(
+                                        color: cs.outlineVariant
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide(
+                                        color: cs.outlineVariant
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide(
+                                        color: _brandPrimary.withValues(
+                                            alpha: 0.70),
+                                        width: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (findTab == 0) ...[
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    _isArabic ? 'الموقع' : 'Location',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  AqarTextFormField(
+                                    initialValue: sheet.region,
+                                    onChanged: (v) {
+                                      sheet.region = FindInputGuard.clamp(v);
+                                      _scheduleAdvSearchDraftSave(sheet);
+                                    },
+                                    decoration: InputDecoration(
+                                      prefixIcon: const Icon(Icons.map_outlined),
+                                      hintText: _isArabic ? 'المنطقة' : 'Region',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  AqarTextFormField(
+                                    initialValue: sheet.city == 'all'
+                                        ? ''
+                                        : sheet.city,
+                                    onChanged: (v) {
+                                      final next = FindInputGuard.clamp(v);
+                                      sheet.city = next.isEmpty ? 'all' : next;
+                                      _scheduleAdvSearchDraftSave(sheet);
+                                    },
+                                    decoration: InputDecoration(
+                                      prefixIcon:
+                                          const Icon(Icons.location_city_outlined),
+                                      hintText: _isArabic ? 'المدينة' : 'City',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  AqarTextFormField(
+                                    initialValue: sheet.district,
+                                    onChanged: (v) {
+                                      sheet.district = FindInputGuard.clamp(v);
+                                      _scheduleAdvSearchDraftSave(sheet);
+                                    },
+                                    decoration: InputDecoration(
+                                      prefixIcon:
+                                          const Icon(Icons.place_outlined),
+                                      hintText:
+                                          _isArabic ? 'الحي' : 'District',
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 14),
+                                AqarMoneyRangeField(
+                                  isAr: _isArabic,
+                                  label: _isArabic
+                                      ? 'المبلغ المحدد / السعر'
+                                      : 'Specified amount / Price',
+                                  minInitial: sheet.priceMin,
+                                  maxInitial: sheet.priceMax,
+                                  minHint: _isArabic ? 'من' : 'From',
+                                  maxHint: _isArabic ? 'إلى' : 'To',
+                                  onMinChanged: (v) {
+                                    sheet.priceMin = v;
+                                    _scheduleAdvSearchDraftSave(sheet);
+                                  },
+                                  onMaxChanged: (v) {
+                                    sheet.priceMax = v;
+                                    _scheduleAdvSearchDraftSave(sheet);
+                                  },
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _isArabic ? 'المساحة' : 'Area',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: AqarTextFormField(
+                                        initialValue: sheet.areaMin,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters:
+                                            latinDecimalNumberFormatters(),
+                                        onChanged: (v) {
+                                          sheet.areaMin = v;
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                        decoration: InputDecoration(
+                                          prefixIcon:
+                                              const Icon(Icons.square_foot),
+                                          hintText:
+                                              _isArabic ? 'من م²' : 'From m2',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: AqarTextFormField(
+                                        initialValue: sheet.areaMax,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters:
+                                            latinDecimalNumberFormatters(),
+                                        onChanged: (v) {
+                                          sheet.areaMax = v;
+                                          _scheduleAdvSearchDraftSave(sheet);
+                                        },
+                                        decoration: InputDecoration(
+                                          prefixIcon:
+                                              const Icon(Icons.straighten),
+                                          hintText:
+                                              _isArabic ? 'إلى م²' : 'To m2',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _isArabic ? 'نوع العقار' : 'Property type',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    actionChip(
+                                      selected: sheet.type == null,
+                                      label: _isArabic ? 'الكل' : 'All',
+                                      icon: Icons.apps_outlined,
+                                      onTap: () {
+                                        setModalState(() => sheet.type = null);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected:
+                                          sheet.type == PropertyType.villa,
+                                      label: _isArabic ? 'فيلا' : 'Villa',
+                                      icon: Icons.home_work_outlined,
+                                      onTap: () {
+                                        setModalState(() {
+                                          sheet.type =
+                                              sheet.type == PropertyType.villa
+                                                  ? null
+                                                  : PropertyType.villa;
+                                        });
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected:
+                                          sheet.type == PropertyType.apartment,
+                                      label: _isArabic ? 'شقة' : 'Apartment',
+                                      icon: Icons.apartment_outlined,
+                                      onTap: () {
+                                        setModalState(() {
+                                          sheet.type = sheet.type ==
+                                                  PropertyType.apartment
+                                              ? null
+                                              : PropertyType.apartment;
+                                        });
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.type == PropertyType.land,
+                                      label: _isArabic ? 'أرض' : 'Land',
+                                      icon: Icons.landscape_outlined,
+                                      onTap: () {
+                                        setModalState(() {
+                                          sheet.type =
+                                              sheet.type == PropertyType.land
+                                                  ? null
+                                                  : PropertyType.land;
+                                        });
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _isArabic ? 'غرض الإعلان' : 'Listing purpose',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    actionChip(
+                                      selected: sheet.purpose == null,
+                                      label: _isArabic ? 'الكل' : 'All',
+                                      icon: Icons.layers_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.purpose = null);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.purpose == 'sale',
+                                      label: _isArabic ? 'بيع' : 'Sale',
+                                      icon: Icons.sell_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.purpose = 'sale');
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.purpose == 'rent',
+                                      label: _isArabic ? 'إيجار' : 'Rent',
+                                      icon: appGlyph(Icons.calendar_month_outlined),
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.purpose = 'rent');
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.purpose == 'auction',
+                                      label: _isArabic ? 'مزاد' : 'Auction',
+                                      icon: Icons.gavel_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.purpose = 'auction');
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.purpose == 'investment',
+                                      label:
+                                          _isArabic ? 'استثمار' : 'Investment',
+                                      icon: Icons.trending_up_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.purpose = 'investment');
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _isArabic ? 'التأثيث' : 'Furnishing',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    actionChip(
+                                      selected: sheet.furnished == null,
+                                      label: _isArabic ? 'الكل' : 'All',
+                                      icon: Icons.layers_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.furnished = null);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.furnished == true,
+                                      label: _isArabic ? 'مفروش' : 'Furnished',
+                                      icon: Icons.chair_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.furnished = true);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.furnished == false,
+                                      label: _isArabic
+                                          ? 'غير مفروش'
+                                          : 'Unfurnished',
+                                      icon: Icons.event_seat_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.furnished = false);
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _isArabic ? 'الترتيب' : 'Sort',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    actionChip(
+                                      selected: sheet.sort == 'latest',
+                                      label: _isArabic ? 'الأحدث' : 'Newest',
+                                      icon: appGlyph(Icons.schedule_rounded),
+                                      onTap: () {
+                                        setModalState(
+                                            () => sheet.sort = 'latest');
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.sort == 'nearest',
+                                      label: _isArabic ? 'الأقرب' : 'Nearest',
+                                      icon: Icons.near_me_outlined,
+                                      onTap: () {
+                                        setModalState(
+                                          () => sheet.sort = 'nearest',
+                                        );
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.sort == 'price_asc',
+                                      label: _isArabic
+                                          ? 'السعر الأقل'
+                                          : 'Lowest price',
+                                      icon: Icons.arrow_downward_rounded,
+                                      onTap: () {
+                                        setModalState(
+                                          () => sheet.sort = 'price_asc',
+                                        );
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                    actionChip(
+                                      selected: sheet.sort == 'price_desc',
+                                      label: _isArabic
+                                          ? 'السعر الأعلى'
+                                          : 'Highest price',
+                                      icon: Icons.arrow_upward_rounded,
+                                      onTap: () {
+                                        setModalState(
+                                          () => sheet.sort = 'price_desc',
+                                        );
+                                        _scheduleAdvSearchDraftSave(sheet);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: TextButton.icon(
+                                    onPressed: () async {
+                                      FocusScope.of(context).unfocus();
+                                      Navigator.pop(context);
+                                      if (findTab == 1) {
+                                        _resetMyPageAdvancedFilters();
+                                      } else if (findTab == 2) {
+                                        _resetSubmissionsFind();
+                                      } else {
+                                        await _exitAdvancedSearchModeFull();
+                                      }
+                                    },
+                                    icon: const Icon(
+                                        appGlyph(Icons.filter_alt_off_outlined)),
+                                    label: Text(
+                                      _isArabic
+                                          ? 'إنهاء البحث المتقدم'
+                                          : 'End advanced search',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color:
-                              selected ? AqarBrandColors.ink(cs) : cs.onSurface,
+                      SafeArea(
+                        top: false,
+                        minimum: EdgeInsets.zero,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                },
+                                icon: const Icon(Icons.close),
+                                label: Text(_isArabic ? 'إغلاق' : 'Close'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _brandPrimary,
+                                  foregroundColor: Colors.white,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 14),
+                                ),
+                                onPressed: () async {
+                                  if (!mounted) return;
+                                  _debounce?.cancel();
+                                  _commitAdvancedDraft(sheet, findTab);
+
+                                  if (findTab == 0 &&
+                                      _sortBy == 'nearest' &&
+                                      (_myLat == null || _myLng == null)) {
+                                    _showNotification(
+                                      _isArabic
+                                          ? 'تم تفعيل الأقرب'
+                                          : 'Nearest enabled',
+                                      _isArabic
+                                          ? 'سيتم استخدام الترتيب الأقرب عند توفر موقعك.'
+                                          : 'Nearest sorting will be used when your location is available.',
+                                    );
+                                  }
+
+                                  final nav = Navigator.of(context);
+                                  nav.pop();
+                                  if (findTab == 0) {
+                                    await _clearAdvSearchDraftPrefs();
+                                  }
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                },
+                                icon: const Icon(Icons.check_circle_outline),
+                                label: Text(_isArabic ? 'تطبيق' : 'Apply'),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
               );
-            }
-
-            final sheetMaxH = MediaQuery.sizeOf(context).height * 0.94;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: sheetMaxH),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Expanded(
-                      child: AqarDesktopScrollbar(
-                        controller: sheetScrollCtrl,
-                        alwaysShowThumb: true,
-                        child: SingleChildScrollView(
-                          controller: sheetScrollCtrl,
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.manual,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Center(
-                                child: Container(
-                                  width: 42,
-                                  height: 5,
-                                  decoration: BoxDecoration(
-                                    color: AqarBrandColors.frame(cs)
-                                        .withValues(alpha: 0.9),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: AqarBrandColors.wash(cs),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: AqarBrandColors.gold
-                                            .withValues(alpha: 0.35),
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.tune_rounded,
-                                      color: AqarBrandColors.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      _isArabic
-                                          ? 'نظام التصفية والفلاتر الذكي'
-                                          : 'Smart filters',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w900,
-                                            fontFamily: 'Cairo',
-                                            color: AqarBrandColors.ink(cs),
-                                          ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () async {
-                                      Navigator.pop(context);
-                                      if (myPageScope) {
-                                        _resetMyPageAdvancedFilters();
-                                      } else {
-                                        await _exitAdvancedSearchModeFull();
-                                      }
-                                    },
-                                    child: Text(
-                                      _isArabic ? 'إعادة ضبط' : 'Reset',
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              if (!myPageScope) ...[
-                                Text(
-                                  _isArabic ? 'محتوى الرئيسية' : 'Home feed',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                        fontFamily: 'Cairo',
-                                      ),
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    actionChip(
-                                      selected:
-                                          sheet.homeKind == HomeFeedKind.all,
-                                      label: _isArabic ? 'الكل' : 'All',
-                                      icon: Icons.grid_view_rounded,
-                                      onTap: () {
-                                        setModalState(() =>
-                                            sheet.homeKind = HomeFeedKind.all);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    actionChip(
-                                      selected: sheet.homeKind ==
-                                          HomeFeedKind.listings,
-                                      label: _isArabic ? 'إعلانات' : 'Listings',
-                                      icon: Icons.home_work_outlined,
-                                      onTap: () {
-                                        setModalState(() => sheet.homeKind =
-                                            HomeFeedKind.listings);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    actionChip(
-                                      selected: sheet.homeKind ==
-                                          HomeFeedKind.requests,
-                                      label: _isArabic
-                                          ? 'طلبات السوق'
-                                          : 'Requests',
-                                      icon: Icons.request_quote_outlined,
-                                      onTap: () {
-                                        setModalState(() => sheet.homeKind =
-                                            HomeFeedKind.requests);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    actionChip(
-                                      selected: _paidPriorityOnlyFilter,
-                                      label: _isArabic
-                                          ? 'مدفوع / أولوية'
-                                          : 'Paid / Priority',
-                                      icon: Icons.workspace_premium_rounded,
-                                      onTap: () {
-                                        setModalState(() {
-                                          _paidPriorityOnlyFilter =
-                                              !_paidPriorityOnlyFilter;
-                                        });
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    if (!_isGuest)
-                                      actionChip(
-                                        selected: sheet.hidden,
-                                        label: _isArabic ? 'المخفية' : 'Hidden',
-                                        icon: Icons.visibility_off_outlined,
-                                        onTap: () {
-                                          setModalState(() =>
-                                              sheet.hidden = !sheet.hidden);
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-                              if (myPageScope) ...[
-                                Text(
-                                  _isArabic
-                                      ? 'محتوى صفحتي'
-                                      : 'My Page content',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                        fontFamily: 'Cairo',
-                                      ),
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    actionChip(
-                                      selected:
-                                          sheet.homeKind == HomeFeedKind.all,
-                                      label: _isArabic ? 'الكل' : 'All',
-                                      icon: Icons.grid_view_rounded,
-                                      onTap: () {
-                                        setModalState(() =>
-                                            sheet.homeKind = HomeFeedKind.all);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    actionChip(
-                                      selected: sheet.homeKind ==
-                                          HomeFeedKind.listings,
-                                      label: _isArabic ? 'إعلانات' : 'Listings',
-                                      icon: Icons.home_work_outlined,
-                                      onTap: () {
-                                        setModalState(() => sheet.homeKind =
-                                            HomeFeedKind.listings);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    actionChip(
-                                      selected: sheet.homeKind ==
-                                          HomeFeedKind.requests,
-                                      label: _isArabic
-                                          ? 'طلبات التسويق'
-                                          : 'Marketing requests',
-                                      icon: Icons.request_quote_outlined,
-                                      onTap: () {
-                                        setModalState(() => sheet.homeKind =
-                                            HomeFeedKind.requests);
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                    ),
-                                    if (_isMarketingAccountType) ...[
-                                      actionChip(
-                                        selected: sheet.photoFilter == 'all',
-                                        label: _isArabic
-                                            ? 'كل حالات التصوير'
-                                            : 'All photo statuses',
-                                        icon: Icons.photo_camera_back_outlined,
-                                        onTap: () {
-                                          setModalState(
-                                              () => sheet.photoFilter = 'all');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                      actionChip(
-                                        selected:
-                                            sheet.photoFilter == 'required',
-                                        label: _isArabic
-                                            ? 'بحاجة تصوير'
-                                            : 'Needs photography',
-                                        icon: Icons.camera_alt_outlined,
-                                        onTap: () {
-                                          setModalState(() =>
-                                              sheet.photoFilter = 'required');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                      actionChip(
-                                        selected:
-                                            sheet.photoFilter == 'not_required',
-                                        label: _isArabic
-                                            ? 'بلا تصوير'
-                                            : 'No photography',
-                                        icon: Icons.no_photography_outlined,
-                                        onTap: () {
-                                          setModalState(() => sheet
-                                              .photoFilter = 'not_required');
-                                          _scheduleAdvSearchDraftSave(sheet);
-                                        },
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-                              AqarTextFormField(
-                                initialValue: sheet.query,
-                                onChanged: (v) {
-                                  sheet.query = v;
-                                  _scheduleAdvSearchDraftSave(sheet);
-                                },
-                                textInputAction: TextInputAction.search,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.search),
-                                  hintText: _isArabic
-                                      ? 'ابحث برقم الإعلان/الطلب، السعر، المساحة، الاسم، المسوق، المكتب...'
-                                      : 'Search by ID, price, area, name, marketer, office...',
-                                  filled: true,
-                                  fillColor: cs.surfaceContainerHighest
-                                      .withValues(alpha: 0.22),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                    borderSide: BorderSide(
-                                      color: cs.outlineVariant
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                    borderSide: BorderSide(
-                                      color: cs.outlineVariant
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                    borderSide: BorderSide(
-                                      color:
-                                          _brandPrimary.withValues(alpha: 0.70),
-                                      width: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              AqarMoneyRangeField(
-                                isAr: _isArabic,
-                                label: _isArabic
-                                    ? 'المبلغ المحدد / السعر'
-                                    : 'Specified amount / Price',
-                                minInitial: sheet.priceMin,
-                                maxInitial: sheet.priceMax,
-                                minHint: _isArabic ? 'من' : 'From',
-                                maxHint: _isArabic ? 'إلى' : 'To',
-                                onMinChanged: (v) {
-                                  sheet.priceMin = v;
-                                  _scheduleAdvSearchDraftSave(sheet);
-                                },
-                                onMaxChanged: (v) {
-                                  sheet.priceMax = v;
-                                  _scheduleAdvSearchDraftSave(sheet);
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isArabic ? 'المساحة' : 'Area',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: AqarTextFormField(
-                                      initialValue: sheet.areaMin,
-                                      keyboardType: TextInputType.number,
-                                      inputFormatters:
-                                          latinDecimalNumberFormatters(),
-                                      onChanged: (v) {
-                                        sheet.areaMin = v;
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                      decoration: InputDecoration(
-                                        prefixIcon:
-                                            const Icon(Icons.square_foot),
-                                        hintText:
-                                            _isArabic ? 'من م²' : 'From m2',
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: AqarTextFormField(
-                                      initialValue: sheet.areaMax,
-                                      keyboardType: TextInputType.number,
-                                      inputFormatters:
-                                          latinDecimalNumberFormatters(),
-                                      onChanged: (v) {
-                                        sheet.areaMax = v;
-                                        _scheduleAdvSearchDraftSave(sheet);
-                                      },
-                                      decoration: InputDecoration(
-                                        prefixIcon:
-                                            const Icon(Icons.straighten),
-                                        hintText:
-                                            _isArabic ? 'إلى م²' : 'To m2',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isArabic ? 'نوع العقار' : 'Property type',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  actionChip(
-                                    selected: sheet.type == null,
-                                    label: _isArabic ? 'الكل' : 'All',
-                                    icon: Icons.apps_outlined,
-                                    onTap: () {
-                                      setModalState(() => sheet.type = null);
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.type == PropertyType.villa,
-                                    label: _isArabic ? 'فيلا' : 'Villa',
-                                    icon: Icons.home_work_outlined,
-                                    onTap: () {
-                                      setModalState(() {
-                                        sheet.type =
-                                            sheet.type == PropertyType.villa
-                                                ? null
-                                                : PropertyType.villa;
-                                      });
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected:
-                                        sheet.type == PropertyType.apartment,
-                                    label: _isArabic ? 'شقة' : 'Apartment',
-                                    icon: Icons.apartment_outlined,
-                                    onTap: () {
-                                      setModalState(() {
-                                        sheet.type = sheet.type ==
-                                                PropertyType.apartment
-                                            ? null
-                                            : PropertyType.apartment;
-                                      });
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.type == PropertyType.land,
-                                    label: _isArabic ? 'أرض' : 'Land',
-                                    icon: Icons.landscape_outlined,
-                                    onTap: () {
-                                      setModalState(() {
-                                        sheet.type =
-                                            sheet.type == PropertyType.land
-                                                ? null
-                                                : PropertyType.land;
-                                      });
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isArabic ? 'غرض الإعلان' : 'Listing purpose',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  actionChip(
-                                    selected: sheet.purpose == null,
-                                    label: _isArabic ? 'الكل' : 'All',
-                                    icon: Icons.layers_outlined,
-                                    onTap: () {
-                                      setModalState(() => sheet.purpose = null);
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.purpose == 'sale',
-                                    label: _isArabic ? 'بيع' : 'Sale',
-                                    icon: Icons.sell_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.purpose = 'sale');
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.purpose == 'rent',
-                                    label: _isArabic ? 'إيجار' : 'Rent',
-                                    icon: Icons.calendar_month_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.purpose = 'rent');
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.purpose == 'auction',
-                                    label: _isArabic ? 'مزاد' : 'Auction',
-                                    icon: Icons.gavel_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.purpose = 'auction');
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.purpose == 'investment',
-                                    label: _isArabic ? 'استثمار' : 'Investment',
-                                    icon: Icons.trending_up_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.purpose = 'investment');
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isArabic ? 'التأثيث' : 'Furnishing',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  actionChip(
-                                    selected: sheet.furnished == null,
-                                    label: _isArabic ? 'الكل' : 'All',
-                                    icon: Icons.layers_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.furnished = null);
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.furnished == true,
-                                    label: _isArabic ? 'مفروش' : 'Furnished',
-                                    icon: Icons.chair_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.furnished = true);
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                  actionChip(
-                                    selected: sheet.furnished == false,
-                                    label:
-                                        _isArabic ? 'غير مفروش' : 'Unfurnished',
-                                    icon: Icons.event_seat_outlined,
-                                    onTap: () {
-                                      setModalState(
-                                          () => sheet.furnished = false);
-                                      _scheduleAdvSearchDraftSave(sheet);
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isArabic ? 'الترتيب' : 'Sort',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              if (!myPageScope) ...[
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.schedule_rounded,
-                                      size: 18,
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _isArabic
-                                          ? 'الأحدث أولاً'
-                                          : 'Newest first',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton.icon(
-                                  onPressed: () async {
-                                    FocusScope.of(context).unfocus();
-                                    Navigator.pop(context);
-                                    if (myPageScope) {
-                                      _resetMyPageAdvancedFilters();
-                                    } else {
-                                      await _exitAdvancedSearchModeFull();
-                                    }
-                                  },
-                                  icon:
-                                      const Icon(Icons.filter_alt_off_outlined),
-                                  label: Text(
-                                    _isArabic
-                                        ? 'إنهاء البحث المتقدم'
-                                        : 'End advanced search',
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      minimum: EdgeInsets.zero,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(context);
-                              },
-                              icon: const Icon(Icons.close),
-                              label: Text(_isArabic ? 'إغلاق' : 'Close'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _brandPrimary,
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              onPressed: () async {
-                                if (!mounted) return;
-                                _debounce?.cancel();
-                                if (myPageScope) {
-                                  setState(() {
-                                    _feedFilterBusy = false;
-                                    _myPageAdvancedFilters
-                                      ..query = sheet.query.trim()
-                                      ..city = sheet.city.trim().isEmpty
-                                          ? 'all'
-                                          : sheet.city
-                                      ..type = sheet.type
-                                      ..purpose = sheet.purpose
-                                      ..furnished = sheet.furnished
-                                      ..priceMin = sheet.priceMin
-                                      ..priceMax = sheet.priceMax
-                                      ..areaMin = sheet.areaMin
-                                      ..areaMax = sheet.areaMax
-                                      ..sort = 'latest'
-                                      ..region = sheet.region
-                                      ..governorate = sheet.governorate
-                                      ..district = sheet.district
-                                      ..homeKind = sheet.homeKind
-                                      ..photoFilter = sheet.photoFilter;
-                                    _marketerPhotographyMarketFilter =
-                                        sheet.photoFilter;
-                                    _inlineSearchCtrl.text =
-                                        _myPageAdvancedFilters.query;
-                                  });
-                                } else {
-                                  setState(() {
-                                    _feedFilterBusy = false;
-                                    _searchQuery = sheet.query.trim();
-                                    _cityFilter = sheet.city.trim().isEmpty
-                                        ? 'all'
-                                        : sheet.city;
-                                    _typeFilter = sheet.type;
-                                    _purposeFilter = sheet.purpose;
-                                    _furnishedFilter = sheet.furnished;
-                                    _priceMinFilter = _parseFilterNumber(
-                                      sheet.priceMin,
-                                    );
-                                    _priceMaxFilter = _parseFilterNumber(
-                                      sheet.priceMax,
-                                    );
-                                    _areaMinFilter = _parseFilterNumber(
-                                      sheet.areaMin,
-                                    );
-                                    _areaMaxFilter = _parseFilterNumber(
-                                      sheet.areaMax,
-                                    );
-                                    _sortBy = 'latest';
-                                    _homeFeedKind = sheet.homeKind;
-                                    _homeShowHiddenOnly = sheet.hidden;
-                                    _inlineSearchCtrl.text = _searchQuery;
-                                  });
-                                }
-
-                                if (!myPageScope &&
-                                    _sortBy == 'nearest' &&
-                                    (_myLat == null || _myLng == null)) {
-                                  _showNotification(
-                                    _isArabic
-                                        ? 'تم تفعيل الأقرب'
-                                        : 'Nearest enabled',
-                                    _isArabic
-                                        ? 'سيتم استخدام الترتيب الأقرب عند توفر موقعك.'
-                                        : 'Nearest sorting will be used when your location is available.',
-                                  );
-                                }
-
-                                final nav = Navigator.of(context);
-                                nav.pop();
-                                if (!myPageScope) {
-                                  await _clearAdvSearchDraftPrefs();
-                                }
-                                FocusManager.instance.primaryFocus?.unfocus();
-                              },
-                              icon: const Icon(Icons.check_circle_outline),
-                              label: Text(_isArabic ? 'تطبيق' : 'Apply'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
+            },
+          );
+        },
+      );
+    } finally {
+      _liveAdvancedTab = null;
+    }
   }
 
   Widget _buildActiveFilterChips() {
@@ -3079,8 +3506,13 @@ class _UserDashboardState extends State<UserDashboard>
                   : 'Search: ${_searchQuery.trim()}'),
           icon: intent.isStructured ? Icons.auto_awesome : Icons.search,
           onRemove: () {
-            _inlineSearchCtrl.clear();
-            _setSearchQuery('');
+            _homeSearchCtrl.clear();
+            if (_tabIndex == 0) {
+              _setSearchQuery('');
+            } else if (mounted) {
+              _markDashboardFeedDirty();
+              setState(() => _searchQuery = '');
+            }
           },
         ),
       );
@@ -3094,7 +3526,7 @@ class _UserDashboardState extends State<UserDashboard>
           ActionChip(
             avatar: Icon(
               WorkLocationPrefs.isSet
-                  ? Icons.work_outline_rounded
+                  ? appGlyph(Icons.work_outline_rounded)
                   : Icons.add_location_alt_outlined,
               size: 16,
             ),
@@ -3269,7 +3701,7 @@ class _UserDashboardState extends State<UserDashboard>
       chips.add(
         item(
           text: _isArabic ? 'مدفوع / أولوية' : 'Paid / Priority',
-          icon: Icons.workspace_premium_rounded,
+          icon: appGlyph(Icons.workspace_premium_rounded),
           onRemove: () => setState(() => _paidPriorityOnlyFilter = false),
         ),
       );
@@ -3391,8 +3823,6 @@ class _UserDashboardState extends State<UserDashboard>
       }
       if (_tabIndex == idx) return;
       _tabIndex = idx;
-      _inlineSearchCtrl.text =
-          idx == 1 ? _myPageAdvancedFilters.query : _searchQuery;
       WebBootstrapDiag.log('dashboard.tab', 'opened from url tab=$idx');
     } catch (_) {}
   }
@@ -3407,7 +3837,7 @@ class _UserDashboardState extends State<UserDashboard>
     _didInitialLoad = true;
     final initialAccountEpoch = _dashboardAccountEpoch;
     _lastAuthUserId = _sb.auth.currentUser?.id;
-    _inlineSearchCtrl.text = _searchQuery;
+    _homeSearchCtrl.text = _searchQuery;
 
     _ss(() {
       _homeFeedIdentityReady = _isGuest;
@@ -3459,7 +3889,11 @@ class _UserDashboardState extends State<UserDashboard>
         _hiddenMarketRequestIds = {};
         _myLat = null;
         _myLng = null;
-        _inlineSearchCtrl.clear();
+        _submissionsSearchQuery = '';
+        _myPageAdvancedFilters.resetAll();
+        _homeSearchCtrl.clear();
+        _myPageSearchCtrl.clear();
+        _submissionsSearchCtrl.clear();
       }
     });
 
@@ -3803,8 +4237,7 @@ class _UserDashboardState extends State<UserDashboard>
         _loadHome(force: true, silent: true),
         if (!_isGuest) _loadMyMarketRequestOfferTracking(),
         if (!_isGuest) _loadCart(force: true, silent: true),
-        if (!_isGuest && _tabIndex == 2)
-          _ensureMyAdsHubDataLoaded(force: true),
+        if (!_isGuest && _tabIndex == 2) _ensureMyAdsHubDataLoaded(force: true),
       ]));
     });
   }
@@ -3939,6 +4372,7 @@ class _UserDashboardState extends State<UserDashboard>
     final offerAccentAfterReplay = _offerAccentAfterTourReplay;
     _offerAccentAfterTourReplay = false;
     setState(() {
+      _dashboardTabWriteAllowed = resetTabToHome;
       _showDashboardOnboarding = false;
       if (resetTabToHome) _tabIndex = 0;
     });
@@ -4053,9 +4487,8 @@ class _UserDashboardState extends State<UserDashboard>
       title: isWeb
           ? l10n.onboardingWelcomeTitleWeb
           : l10n.onboardingWelcomeTitleApp,
-      body: isWeb
-          ? l10n.onboardingWelcomeBodyWeb
-          : l10n.onboardingWelcomeBodyApp,
+      body:
+          isWeb ? l10n.onboardingWelcomeBodyWeb : l10n.onboardingWelcomeBodyApp,
       arrow: DashboardCoachArrow.none,
     );
     homeStep(
@@ -4148,29 +4581,19 @@ class _UserDashboardState extends State<UserDashboard>
         marketerTab: 1,
       );
       myPageStep(
-        title: l10n.onboardingMarketerTabPermitTitle,
-        body: l10n.onboardingMarketerTabPermitBody,
-        marketerTab: 2,
-      );
-      myPageStep(
         title: l10n.onboardingMarketerTabPermit72Title,
         body: l10n.onboardingMarketerTabPermit72Body,
-        marketerTab: 3,
-      );
-      myPageStep(
-        title: l10n.onboardingMarketerTabPublishedTitle,
-        body: l10n.onboardingMarketerTabPublishedBody,
-        marketerTab: 4,
+        marketerTab: 2,
       );
       myPageStep(
         title: l10n.onboardingMarketerTabInactiveTitle,
         body: l10n.onboardingMarketerTabInactiveBody,
-        marketerTab: 5,
+        marketerTab: 3,
       );
       myPageStep(
         title: l10n.onboardingMarketerTabTerminatedTitle,
         body: l10n.onboardingMarketerTabTerminatedBody,
-        marketerTab: 6,
+        marketerTab: 4,
       );
     } else {
       myPageStep(
@@ -4334,6 +4757,7 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     _ss(() {
+      _dashboardTabWriteAllowed = true;
       _homeFeedIdentityReady = signedOut;
       _homeCartVisibilityLoaded = signedOut;
       _homeRequestTrackingLoaded = signedOut;
@@ -4386,7 +4810,19 @@ class _UserDashboardState extends State<UserDashboard>
         _tabIndex = 0;
         _previousDashboardTabIndex = 0;
         _bottomNavTransientIndex = null;
-        _inlineSearchCtrl.clear();
+        _submissionsSearchQuery = '';
+        _submissionsAdvanced.resetAll();
+        _myPageAdvancedFilters.resetAll();
+        _marketerPhotographyMarketFilter = 'all';
+        _dealsSortFilter = 'newest';
+        _dealsTypeFilter = 'all';
+        _incomingDealSortNewest = true;
+        _dealsOngoingStatusFilter = 'all';
+        _dealsExclusionRoleFilter = 'all';
+        _cartPaneIndex = 0;
+        _homeSearchCtrl.clear();
+        _myPageSearchCtrl.clear();
+        _submissionsSearchCtrl.clear();
         _accountType = 'user';
         _verified = false;
         _accountRoleLoaded = false;
@@ -4453,6 +4889,7 @@ class _UserDashboardState extends State<UserDashboard>
 
     // خروج بلا uid: لا تُعد تحميل لوحة مستخدم — اترك الحارس يوجّه للدخول.
     if (signedOut && (uid == null || uid.isEmpty)) {
+      unawaited(_clearAdvSearchDraftPrefs());
       if (_dashboardAccountEpoch == reloadEpoch) _reloading = false;
       return;
     }
@@ -4494,6 +4931,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _onMarketingWorkflowBucketsRevision() {
     if (!mounted || _isGuest) return;
+    _ss(() {});
     final pendingTab = MarketingWorkflowHub.takePendingMarketerTab();
     if (pendingTab != null && _isMarketerRole) {
       _jumpMyPageHubTabs(marketerTabIndex: pendingTab);
@@ -4704,6 +5142,8 @@ class _UserDashboardState extends State<UserDashboard>
     if (!mounted || tab < 0 || tab >= _kDashboardTabCount) return;
     if (_tabIndex != tab) {
       setState(() {
+        _arriveClean = true;
+        _dashboardTabWriteAllowed = true;
         _previousDashboardTabIndex = _tabIndex;
         _tabIndex = tab;
         _bottomNavTransientIndex = null;
@@ -4760,7 +5200,7 @@ class _UserDashboardState extends State<UserDashboard>
             titleEn: 'Support',
             hintAr: 'تذكرة أو متابعة',
             hintEn: 'Open or follow a ticket',
-            icon: Icons.support_agent_outlined,
+            icon: appGlyph(Icons.support_agent_outlined),
             onTap: () => unawaited(_openSupportHubOverlay()),
           ),
           DashboardCommand(
@@ -4815,6 +5255,9 @@ class _UserDashboardState extends State<UserDashboard>
     WebInAppNav.popNested = _popDashboardBodyRoute;
     DashboardReturnMemory.readTab = () => mounted ? _tabIndex : null;
     DashboardReturnMemory.writeTab = _applyReturnedDashboardTab;
+    DashboardReturnMemory.readPlace =
+        () => mounted ? _dashboardReturnPlace() : null;
+    DashboardReturnMemory.writePlace = _applyReturnedDashboardPlace;
     SafeOverlayPop.nestedNavigatorKey = _dashboardBodyNavKey;
     SafeOverlayPop.popNested = _popDashboardBodyRoute;
     SafeOverlayPop.canPopNested =
@@ -4824,7 +5267,7 @@ class _UserDashboardState extends State<UserDashboard>
     _hydrateAccountRoleFromCache();
     unawaited(_hydrateGreetingNameCache());
     HardwareKeyboard.instance.addHandler(_onDashboardCommandKey);
-    _inlineSearchCtrl.text = _searchQuery;
+    _homeSearchCtrl.text = _searchQuery;
 
     langNotifier.addListener(_onLiveAppearanceChanged);
     themeModeNotifier.addListener(_onLiveAppearanceChanged);
@@ -4854,6 +5297,20 @@ class _UserDashboardState extends State<UserDashboard>
       if (!_isGuest) {
         unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
       }
+    };
+    InAppNotificationHub.onMarkedRead = (id) {
+      if (!mounted || id.isEmpty) return;
+      var changed = false;
+      for (final row in _notifications) {
+        if ((row['id'] ?? '').toString() != id) continue;
+        if (row['is_read'] == true) continue;
+        row['is_read'] = true;
+        changed = true;
+      }
+      if (!changed) return;
+      setState(() {
+        if (_unreadNotificationsCount > 0) _unreadNotificationsCount--;
+      });
     };
 
     InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
@@ -4955,6 +5412,20 @@ class _UserDashboardState extends State<UserDashboard>
       if (!_isGuest) {
         unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
       }
+    };
+    InAppNotificationHub.onMarkedRead = (id) {
+      if (!mounted || id.isEmpty) return;
+      var changed = false;
+      for (final row in _notifications) {
+        if ((row['id'] ?? '').toString() != id) continue;
+        if (row['is_read'] == true) continue;
+        row['is_read'] = true;
+        changed = true;
+      }
+      if (!changed) return;
+      setState(() {
+        if (_unreadNotificationsCount > 0) _unreadNotificationsCount--;
+      });
     };
 
     InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
@@ -5060,24 +5531,34 @@ class _UserDashboardState extends State<UserDashboard>
       _webMaterializedTabs.clear();
     }
     final feedSig = Object.hash(
-      _nestedDashboardFeedCacheBuiltKey,
-      homeItems.length,
-      homeRequestsFiltered.length,
-      homeLoadedPropertyRows,
-      _marketHomeRequests.length,
-      _nestedDashboardMixedEntries.length,
-      _errorHome,
-      _homeFeedKind,
-      _homeFeedDataEpoch,
-      _homeRevealOwnPropertyId,
-      _homeRevealOwnMarketRequestId,
-      _marketRequestIdsPreviouslyOffered.length,
-      _homeShowHiddenOnly,
-      _paidPriorityOnlyFilter,
-      homeItems.isEmpty ? 0 : identityHashCode(homeItems.first),
-      homeRequestsFiltered.isEmpty
-          ? 0
-          : identityHashCode(homeRequestsFiltered.first),
+      Object.hash(
+        _nestedDashboardFeedCacheBuiltKey,
+        _searchQuery,
+        homeItems.length,
+        homeRequestsFiltered.length,
+        homeLoadedPropertyRows,
+        _marketHomeRequests.length,
+        _nestedDashboardMixedEntries.length,
+        _errorHome,
+        _homeFeedKind,
+        _homeFeedDataEpoch,
+        _homeRevealOwnPropertyId,
+        _homeRevealOwnMarketRequestId,
+        _marketRequestIdsPreviouslyOffered.length,
+        _homeShowHiddenOnly,
+        _paidPriorityOnlyFilter,
+        homeItems.isEmpty ? 0 : identityHashCode(homeItems.first),
+        homeRequestsFiltered.isEmpty
+            ? 0
+            : identityHashCode(homeRequestsFiltered.first),
+      ),
+      Object.hash(
+        _loadingHome,
+        _loadingMarketRequests,
+        _homeFeedIdentityReady,
+        _lastHomeFetch == null,
+        _errorMarketRequests,
+      ),
     );
     final feedChanged = _webTabChildrenFeedSig != feedSig;
     // بيانات إعلاناتي/طلباتي — منفصلة عن عاصفة home.paint.
@@ -5109,8 +5590,17 @@ class _UserDashboardState extends State<UserDashboard>
             _mkPermits.isNotEmpty ||
             _mkPublished.isNotEmpty,
       ),
-      Object.hash(
-        _searchQuery,
+      Object.hashAll([
+        _submissionsSearchQuery,
+        _submissionsAdvanced.city,
+        _submissionsAdvanced.type,
+        _submissionsAdvanced.purpose,
+        _submissionsAdvanced.sort,
+        _submissionsAdvanced.homeKind,
+        _submissionsAdvanced.priceMin,
+        _submissionsAdvanced.priceMax,
+        _myPageAdvancedFilters.query,
+        _myPageAdvancedFilters.sort,
         _cityFilter,
         _typeFilter,
         _purposeFilter,
@@ -5122,13 +5612,19 @@ class _UserDashboardState extends State<UserDashboard>
         _sortBy,
         _paidPriorityOnlyFilter,
         _myPageAdvancedFilters.photoFilter,
+        _bucketPaintKey(_mkInvites),
+        _bucketPaintKey(_mkOffers),
+        _bucketPaintKey(_mkContracts),
+        _bucketPaintKey(_mkPermits),
+        _bucketPaintKey(_mkPublished),
+        _bucketPaintKey(_ownerListingRequests),
         _myPageAdvancedFilters.homeKind,
         _myPageAdvancedFilters.city,
         _myPageAdvancedFilters.type,
         _myPageAdvancedFilters.purpose,
         _marketerPhotographyMarketFilter,
         _myPageRoleKind,
-      ),
+      ]),
     );
     final hubChanged = _webTabChildrenHubSig != hubSig;
     final cartSig = Object.hashAll([
@@ -5178,10 +5674,10 @@ class _UserDashboardState extends State<UserDashboard>
             KeyedSubtree(
               key: ValueKey(_homeFeedKind),
               child: _buildHomeBody(
-              homeItems,
-              homeRequestsFiltered,
-              loadedPropertyRows: homeLoadedPropertyRows,
-              loadedRequestRows: _marketHomeRequests.length,
+                homeItems,
+                homeRequestsFiltered,
+                loadedPropertyRows: homeLoadedPropertyRows,
+                loadedRequestRows: _marketHomeRequests.length,
               ),
             ),
           );
@@ -5195,8 +5691,8 @@ class _UserDashboardState extends State<UserDashboard>
       }
       final isActive = i == active;
       if (i == 0) {
-        // حتى على الرئيسية: لا تعِد البناء إلا عند تغيّر الفيد أو أول زيارة.
-        // (setState من الإشعارات/المتصل كان يطلق home.paint عشرات المرات.)
+        // الرئيسية تُرسم عندما تكون ظاهرة والبيانات تغيّرت.
+        // رسمها وهي مخفية كان يجمّد النقرات ويُظهر وميض تحديث عند إغلاق صفحة.
         if (prev == null ||
             !_webMaterializedTabs.contains(0) ||
             (isActive && (feedChanged || tabSwitched))) {
@@ -5359,6 +5855,21 @@ class _UserDashboardState extends State<UserDashboard>
     });
   }
 
+  int _bucketPaintKey(List<Map<String, dynamic>> rows) {
+    var hash = rows.length;
+    final take = rows.length < 16 ? rows.length : 16;
+    for (var i = 0; i < take; i++) {
+      final row = rows[i];
+      hash = Object.hash(
+        hash,
+        row['id'] ?? row['request_id'] ?? row['property_id'],
+        row['status'] ?? row['request_status'],
+        row['updated_at'],
+      );
+    }
+    return hash;
+  }
+
   bool _onDashboardScrollForBottomNav(ScrollNotification n) {
     if (_dashboardMapRouteOpen || _shortsRouteOpen) {
       _showDashboardChromeImmediately();
@@ -5445,8 +5956,6 @@ class _UserDashboardState extends State<UserDashboard>
     final current = _tabIndex;
     final previous = _previousDashboardTabIndex;
     final target = previous == current ? 0 : previous;
-    _inlineSearchCtrl.text =
-        target == 1 ? _myPageAdvancedFilters.query : _searchQuery;
     _ss(() {
       _previousDashboardTabIndex = current;
       _tabIndex = target;
@@ -5754,6 +6263,8 @@ class _UserDashboardState extends State<UserDashboard>
     if (identical(DashboardReturnMemory.writeTab, _applyReturnedDashboardTab)) {
       DashboardReturnMemory.readTab = null;
       DashboardReturnMemory.writeTab = null;
+      DashboardReturnMemory.readPlace = null;
+      DashboardReturnMemory.writePlace = null;
       DashboardReturnMemory.clearPin();
     }
     HardwareKeyboard.instance.removeHandler(_onDashboardCommandKey);
@@ -5766,6 +6277,7 @@ class _UserDashboardState extends State<UserDashboard>
     _disposeWorkflowRealtimeChannel();
     _disposeHomeFeedRealtimeChannel();
     InAppNotificationHub.onInboxInvalidate = null;
+    InAppNotificationHub.onMarkedRead = null;
     InAppDashboardDeepLink.pending.removeListener(_onDashboardDeepLinkPending);
     _notificationPoll?.cancel();
     _chatBadgeChannel?.unsubscribe();
@@ -5779,7 +6291,9 @@ class _UserDashboardState extends State<UserDashboard>
     _authSub?.cancel();
     _orgJoinBadgeTimer?.cancel();
     _dashboardChromeRevealTimer?.cancel();
-    _inlineSearchCtrl.dispose();
+    _homeSearchCtrl.dispose();
+    _myPageSearchCtrl.dispose();
+    _submissionsSearchCtrl.dispose();
     _filterChipsHScrollCtrl.dispose();
     _homeFeedScrollCtrl.dispose();
     _dashboardOnboardingBackdropScroll.dispose();
@@ -5897,18 +6411,24 @@ class _UserDashboardState extends State<UserDashboard>
   /// (بدون ذلك يبقى [onGenerateInitialRoutes] ببناء أول إطار فقط وقوائم فارغة للأبد على الويب/الجوال.)
   Widget _buildNestedDashboardBody(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final homePropertyPool = _mergedHomePropertyPool();
-    final homeItems = _pinRevealedPropertyFirst(
-      _applyHiddenFeedFilterToProperties(
+    // الفلترة ثقيلة. لا تُعاد عند تبديل التبويب أو نبض الحضور إن لم تتغيّر المدخلات.
+    final shownKey = Object.hash(
+      _nestedDashboardFeedCacheKey(),
+      _homeRevealOwnPropertyId,
+      _homeRevealOwnMarketRequestId,
+    );
+    // بطاقات الرئيسية تُفلتر فقط وهي ظاهرة. إغلاق صفحة من تبويب آخر كان
+    // يعيد الفلترة على خيط النقرة فيجمّد زر النقاط ويومض تحديث الرئيسية.
+    if (_tabIndex == 0 && _shownDashboardFeedKey != shownKey) {
+      final homePropertyPool = _mergedHomePropertyPool();
+      final filteredItems = _applyHiddenFeedFilterToProperties(
         filterListDashboard(
           homePropertyPool,
           excludePropertiesInCart: !_isGuest && _uid.isNotEmpty,
           homeDiscoveryListingCardsOnly: true,
         ),
-      ),
-    );
-    final homeRequestsFiltered = _pinRevealedRequestFirst(
-      _applyHiddenFeedFilterToRequests(
+      );
+      final filteredRequests = _applyHiddenFeedFilterToRequests(
         filterMarketRequests(
           _isGuest || _uid.isEmpty
               ? _marketHomeRequests
@@ -5917,32 +6437,51 @@ class _UserDashboardState extends State<UserDashboard>
                   return _isFreshPublishRevealRequest(r.id);
                 }).toList(),
         ),
-      ),
-    );
-    // حدّث كاش العرض المتزامن حتى تستخدمه بطاقات الرئيسية المختلطة.
-    _nestedDashboardHomeItems = homeItems;
-    _nestedDashboardHomeRequests = homeRequestsFiltered;
-    _nestedDashboardHomePropertyPoolSize = homePropertyPool.length;
-    final mixedTimeline = _pinRevealedMixedFirst(
-      buildMixedHomeTimeline(homeItems, homeRequestsFiltered),
-    );
-    _nestedDashboardMixedEntries = mixedTimeline;
+      );
+      final mixed = buildMixedHomeTimeline(filteredItems, filteredRequests);
+      final submissions = buildMixedHomeTimeline(
+        filterListDashboard(_mine, excludePropertiesInCart: true),
+        _marketHomeRequests
+            .where((r) => r.requesterId == _uid && _uid.isNotEmpty)
+            .toList(),
+      ).length;
+      _shownHomeItems = filteredItems;
+      _shownHomeRequests = filteredRequests;
+      _shownMixed = mixed;
+      _shownMySubmissionsCount = submissions;
+      _shownHomePoolSize = homePropertyPool.length;
+      _shownDashboardFeedKey = shownKey;
+      _nestedDashboardHomeItems = filteredItems;
+      _nestedDashboardHomeRequests = filteredRequests;
+      _nestedDashboardHomePropertyPoolSize = homePropertyPool.length;
+      _nestedDashboardMixedEntries = mixed;
+      _nestedDashboardMySubmissionsCount = submissions;
+      _shownSubmissionsKey = shownKey;
+    } else if (_tabIndex == 2 && _shownSubmissionsKey != shownKey) {
+      final submissions = buildMixedHomeTimeline(
+        filterListDashboard(_mine, excludePropertiesInCart: true),
+        _marketHomeRequests
+            .where((r) => r.requesterId == _uid && _uid.isNotEmpty)
+            .toList(),
+      ).length;
+      _shownMySubmissionsCount = submissions;
+      _nestedDashboardMySubmissionsCount = submissions;
+      _shownSubmissionsKey = shownKey;
+    }
+    final homeItems = _pinRevealedPropertyFirst(_shownHomeItems);
+    final homeRequestsFiltered = _pinRevealedRequestFirst(_shownHomeRequests);
+    final mixedTimeline = _pinRevealedMixedFirst(_shownMixed);
     final mixedHomeCount = _tabIndex == 0 && _homeFeedKind == HomeFeedKind.all
         ? mixedTimeline.length
         : null;
-    final mySubmissionsCount = buildMixedHomeTimeline(
-      filterListDashboard(_mine, excludePropertiesInCart: true),
-      _marketHomeRequests
-          .where((r) => r.requesterId == _uid && _uid.isNotEmpty)
-          .toList(),
-    ).length;
+    final mySubmissionsCount = _shownMySubmissionsCount;
     return _buildDashboardRootStack(
       l10n: l10n,
       homeItems: homeItems,
       mySubmissionsCount: mySubmissionsCount,
       homeRequestsFiltered: homeRequestsFiltered,
       mixedHomeTimelineCount: mixedHomeCount,
-      homeLoadedPropertyRows: homePropertyPool.length,
+      homeLoadedPropertyRows: _shownHomePoolSize,
     );
   }
 
@@ -6129,14 +6668,19 @@ class _UserDashboardState extends State<UserDashboard>
             label: l10n.subscriptionsMenuHub,
             badge: _subscriptionMenuBadge,
           ),
-          if (OrgPermissionManager.can(
-                _orgMembershipPermissions,
-                OrgPermissionKeys.viewReports,
-              ) ||
-              OrgPermissionManager.can(
-                _orgMembershipPermissions,
-                OrgPermissionKeys.viewAnalytics,
-              ))
+          if (!(AppRoleHelper.isMarketingAccountType(_accountType) &&
+                  OrgPermissionManager.can(
+                    _orgMembershipPermissions,
+                    OrgPermissionKeys.viewReports,
+                  )) &&
+              (OrgPermissionManager.can(
+                    _orgMembershipPermissions,
+                    OrgPermissionKeys.viewReports,
+                  ) ||
+                  OrgPermissionManager.can(
+                    _orgMembershipPermissions,
+                    OrgPermissionKeys.viewAnalytics,
+                  )))
             _dashboardActionMenuItem(
               value: 'reports_dashboard',
               icon: Icons.assessment_outlined,
@@ -6147,7 +6691,7 @@ class _UserDashboardState extends State<UserDashboard>
         if (!_isGuest && _packageVersionLine.isNotEmpty)
           _dashboardActionMenuItem(
             value: '__version_line__',
-            icon: Icons.tag_rounded,
+            icon: appGlyph(Icons.tag_rounded),
             label: _isArabic
                 ? 'الإصدار: $_packageVersionLine'
                 : 'Version: $_packageVersionLine',
@@ -6251,7 +6795,7 @@ class _UserDashboardState extends State<UserDashboard>
                           child: Padding(
                             padding: const EdgeInsets.all(10),
                             child: Icon(
-                              Icons.groups_2_rounded,
+                              appGlyph(Icons.groups_2_rounded),
                               color: cs.primary,
                               size: 26,
                             ),
@@ -6285,7 +6829,7 @@ class _UserDashboardState extends State<UserDashboard>
                       _audienceStatTile(
                         ctx,
                         cs,
-                        icon: Icons.online_prediction_rounded,
+                        icon: appGlyph(Icons.online_prediction_rounded),
                         label: _audienceOnlineNowLabel(isAr: ar),
                         value: online?.toString() ?? '—',
                         highlight: true,
@@ -6294,7 +6838,7 @@ class _UserDashboardState extends State<UserDashboard>
                       _audienceStatTile(
                         ctx,
                         cs,
-                        icon: Icons.person_outline_rounded,
+                        icon: appGlyph(Icons.person_outline_rounded),
                         label: _audienceGuestsLabel(isAr: ar),
                         value: guests?.toString() ?? '—',
                       ),
@@ -6389,7 +6933,7 @@ class _UserDashboardState extends State<UserDashboard>
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Icon(
-                    Icons.groups_2_rounded,
+                    appGlyph(Icons.groups_2_rounded),
                     color: cs.primary,
                     size: 22,
                   ),
@@ -6649,22 +7193,22 @@ class _UserDashboardState extends State<UserDashboard>
             Expanded(
               key: const ValueKey('dashboard-body-nav'),
               child: NotificationListener<ScrollNotification>(
-                  onNotification: _onDashboardScrollForBottomNav,
-                  child: _DashboardTabScope(
-                    tabIndex: _tabIndex,
-                    child: Navigator(
-                      key: _dashboardBodyNavKey,
-                      observers: <NavigatorObserver>[_dashboardBodyNavObserver],
-                      onGenerateInitialRoutes: (nav, initialRoute) => [
-                        MaterialPageRoute<void>(
-                          settings:
-                              const RouteSettings(name: '/dashboard/root'),
-                          builder: (routeContext) => const _LiveDashboardBody(),
-                        ),
-                      ],
-                    ),
+                onNotification: _onDashboardScrollForBottomNav,
+                child: _DashboardTabScope(
+                  tabIndex: _tabIndex,
+                  bodyEpoch: _dashboardBodyEpoch,
+                  child: Navigator(
+                    key: _dashboardBodyNavKey,
+                    observers: <NavigatorObserver>[_dashboardBodyNavObserver],
+                    onGenerateInitialRoutes: (nav, initialRoute) => [
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: '/dashboard/root'),
+                        builder: (routeContext) => const _LiveDashboardBody(),
+                      ),
+                    ],
                   ),
                 ),
+              ),
             ),
           ],
         ),
@@ -6730,33 +7274,33 @@ class _UserDashboardState extends State<UserDashboard>
               },
             )
           : null,
-      bottomNavigationBar: (useSideNav || bodyNavCanPop) &&
-              !_dashboardMapRouteOpen
-          ? null
-          : ClipRect(
-              child: TweenAnimationBuilder<double>(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                tween: Tween<double>(
-                  begin: 1,
-                  end: _bottomNavSlideVisible ? 1 : 0,
-                ),
-                builder: (context, factor, child) {
-                  return Align(
-                    alignment: Alignment.bottomCenter,
-                    heightFactor: factor.clamp(0.0, 1.0),
-                    child: child,
-                  );
-                },
-                child: IgnorePointer(
-                  ignoring: !_bottomNavSlideVisible,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        buildBottomNavBar(constraints),
+      bottomNavigationBar:
+          (useSideNav || bodyNavCanPop) && !_dashboardMapRouteOpen
+              ? null
+              : ClipRect(
+                  child: TweenAnimationBuilder<double>(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    tween: Tween<double>(
+                      begin: 1,
+                      end: _bottomNavSlideVisible ? 1 : 0,
+                    ),
+                    builder: (context, factor, child) {
+                      return Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: factor.clamp(0.0, 1.0),
+                        child: child,
+                      );
+                    },
+                    child: IgnorePointer(
+                      ignoring: !_bottomNavSlideVisible,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            buildBottomNavBar(constraints),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
     );
 
     final mainChrome = useSideNav && !bodyNavCanPop
@@ -6859,7 +7403,7 @@ class _UserDashboardState extends State<UserDashboard>
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.wifi_off_rounded,
+                                    Icon(appGlyph(Icons.wifi_off_rounded),
                                         size: 52, color: cs.onSurface),
                                     const SizedBox(height: 10),
                                     Text(
@@ -6910,7 +7454,7 @@ class _UserDashboardState extends State<UserDashboard>
                                                   size: 20,
                                                 ),
                                               )
-                                            : const Icon(Icons.refresh_rounded),
+                                            : Icon(appGlyph(Icons.refresh_rounded)),
                                         label: Text(l10n.retryLabel),
                                       ),
                                     ),
@@ -7019,11 +7563,6 @@ class _UserDashboardState extends State<UserDashboard>
       DashboardBottomSlot.myDesk => 5,
       _ => null,
     };
-    if (instantTab == 1) {
-      _inlineSearchCtrl.text = _myPageAdvancedFilters.query;
-    } else if (instantTab == 0 || instantTab == 2) {
-      _inlineSearchCtrl.text = _searchQuery;
-    }
     final guestBlocked = _isGuest &&
         slot != DashboardBottomSlot.home &&
         slot != DashboardBottomSlot.support &&
@@ -7031,6 +7570,7 @@ class _UserDashboardState extends State<UserDashboard>
         slot != DashboardBottomSlot.addListing;
     if (!guestBlocked && instantTab != null && _tabIndex != instantTab) {
       setState(() {
+        _arriveClean = true;
         _previousDashboardTabIndex = _tabIndex;
         _tabIndex = instantTab;
         _bottomNavTransientIndex = null;
@@ -7257,7 +7797,7 @@ class _UserDashboardState extends State<UserDashboard>
                 width: addSize,
                 height: addSize,
                 child: Icon(
-                  Icons.smart_display_rounded,
+                  appGlyph(Icons.smart_display_rounded),
                   size: addIconSize,
                   color: csAdd.onPrimary,
                 ),
@@ -7302,14 +7842,14 @@ class _UserDashboardState extends State<UserDashboard>
             key: _tourDealsTargetKey,
             icon: wrap(
               _BadgeIcon(
-                icon: Icons.handshake_outlined,
+                icon: appGlyph(Icons.handshake_outlined),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
               ),
             ),
             selectedIcon: wrap(
               _BadgeIcon(
-                icon: Icons.handshake,
+                icon: appGlyph(Icons.handshake),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
               ),
@@ -7320,7 +7860,7 @@ class _UserDashboardState extends State<UserDashboard>
         case DashboardBottomSlot.support:
           return NavigationDestination(
             key: _tourSupportTargetKey,
-            icon: wrap(const Icon(Icons.support_agent_outlined)),
+            icon: wrap(Icon(appGlyph(Icons.support_agent_outlined))),
             selectedIcon: wrap(const Icon(Icons.support_agent)),
             label: lab(_isArabic ? 'الدعم الفني' : l10n.navSupport),
             tooltip: noTip,
@@ -7468,8 +8008,8 @@ class _UserDashboardState extends State<UserDashboard>
             child: ValueListenableBuilder<String>(
               valueListenable: ProfileAvatarHub.url,
               builder: (context, avatar, _) {
-                final mine = ProfileAvatarHub.uid == _uid &&
-                    avatar.trim().isNotEmpty;
+                final mine =
+                    ProfileAvatarHub.uid == _uid && avatar.trim().isNotEmpty;
                 return CircleAvatar(
                   radius: compactChrome ? 16 : 18,
                   backgroundColor: cs.primary.withValues(alpha: 0.12),
@@ -7489,70 +8029,73 @@ class _UserDashboardState extends State<UserDashboard>
         const SizedBox(width: 8),
         Expanded(
           child: LayoutBuilder(
-      builder: (context, constraints) {
-        final nameSize = constraints.maxWidth < 200
-            ? 13.5
-            : (constraints.maxWidth < 280 ? 15.0 : 16.5);
-        final pageSize = constraints.maxWidth < 220 ? 11.0 : 12.5;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment:
-                  _isArabic ? Alignment.centerRight : Alignment.centerLeft,
-              child: Text(
-                salute,
-                maxLines: 1,
-                softWrap: false,
-                style: subStyle,
-              ),
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment:
-                  _isArabic ? Alignment.centerRight : Alignment.centerLeft,
-              child: Text(
-                nameLine.isNotEmpty
-                    ? nameLine
-                    : (_tabIndex == 0 ? l10n.navHome : tabTitle),
-                maxLines: 1,
-                softWrap: false,
-                textAlign: _isArabic ? TextAlign.right : TextAlign.left,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: nameSize,
-                  height: 1.1,
-                  color: cs.onSurface,
-                ),
-              ),
-            ),
-            if (pageLine.isNotEmpty) ...[
-              const SizedBox(height: 1),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment:
-                    _isArabic ? Alignment.centerRight : Alignment.centerLeft,
-                child: Text(
-                  pageLine,
-                  maxLines: 1,
-                  softWrap: false,
-                  textAlign: _isArabic ? TextAlign.right : TextAlign.left,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: pageSize,
-                    height: 1.1,
-                    color: cs.primary,
+            builder: (context, constraints) {
+              final nameSize = constraints.maxWidth < 200
+                  ? 13.5
+                  : (constraints.maxWidth < 280 ? 15.0 : 16.5);
+              final pageSize = constraints.maxWidth < 220 ? 11.0 : 12.5;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: _isArabic
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Text(
+                      salute,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: subStyle,
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ],
-        );
-      },
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: _isArabic
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Text(
+                      nameLine.isNotEmpty
+                          ? nameLine
+                          : (_tabIndex == 0 ? l10n.navHome : tabTitle),
+                      maxLines: 1,
+                      softWrap: false,
+                      textAlign: _isArabic ? TextAlign.right : TextAlign.left,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: nameSize,
+                        height: 1.1,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (pageLine.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: _isArabic
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Text(
+                        pageLine,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: _isArabic ? TextAlign.right : TextAlign.left,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: pageSize,
+                          height: 1.1,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -7789,7 +8332,7 @@ class _UserDashboardState extends State<UserDashboard>
     final clearAllBtn = OutlinedButton.icon(
       onPressed: _clearAllTopFilters,
       style: compactOutlinedStyle,
-      icon: const Icon(Icons.filter_alt_off_outlined),
+      icon: Icon(appGlyph(Icons.filter_alt_off_outlined)),
       label: Text(
         _isArabic ? 'مسح الفلاتر' : 'Clear filters',
         maxLines: 1,
@@ -7798,18 +8341,29 @@ class _UserDashboardState extends State<UserDashboard>
     );
 
     Future<void> runToolbarRefresh() async {
-      if (!mounted) return;
-      await AppRefreshBlockingOverlay.run(
-        context,
-        isAr: _isArabic,
-        task: () => _retryWithOfflineHint(onRefresh),
-      );
+      if (!mounted || _toolbarRefreshBusy) return;
+      setState(() => _toolbarRefreshBusy = true);
+      try {
+        await AppRefreshBlockingOverlay.run(
+          context,
+          isAr: _isArabic,
+          task: () => _retryWithOfflineHint(onRefresh),
+        );
+      } finally {
+        if (mounted) setState(() => _toolbarRefreshBusy = false);
+      }
     }
 
     final refreshBtn = FilledButton.icon(
-      onPressed: () async => await runToolbarRefresh(),
+      onPressed: _toolbarRefreshBusy ? null : () => unawaited(runToolbarRefresh()),
       style: compactFilledStyle,
-      icon: const Icon(Icons.refresh),
+      icon: _toolbarRefreshBusy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh),
       label: Text(
         _isArabic ? 'تحديث' : 'Refresh',
         maxLines: 1,
@@ -7874,6 +8428,7 @@ class _UserDashboardState extends State<UserDashboard>
         builder: (context, val, _) {
           final hasDraft = val.text.trim().isNotEmpty;
           return AqarTextField(
+            key: ValueKey<int>(_tabIndex),
             controller: _inlineSearchCtrl,
             onChanged: (_) => _scheduleInlineSearchApply(),
             onSubmitted: (_) {
@@ -8057,6 +8612,41 @@ class _UserDashboardState extends State<UserDashboard>
       );
     }
 
+    Widget liveCaption() {
+      final q = _activeInlineSearchQuery.trim();
+      if (q.isEmpty) return const SizedBox.shrink();
+      final empty = _tabIndex != 1 && resultCount == 0;
+      final line = _tabIndex == 1
+          ? (_isArabic
+              ? 'صفحتي تُصفّى الآن حسب «$q»'
+              : 'My page is filtered by “$q”')
+          : empty
+              ? (_isArabic ? 'لا نتائج لـ «$q»' : 'No results for “$q”')
+              : (_isArabic
+                  ? '$resultCount نتيجة تطابق «$q»'
+                  : '$resultCount matches for “$q”');
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Align(
+            key: ValueKey<String>('$q|$resultCount|$_tabIndex'),
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: empty ? cs.error : _brandPrimary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Material(
       color: cs.surface,
       elevation: 0,
@@ -8090,6 +8680,7 @@ class _UserDashboardState extends State<UserDashboard>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         buildSearchField(),
+                        liveCaption(),
                         const SizedBox(height: 6),
                         stretchRow(primaryActions),
                       ],
@@ -8100,7 +8691,13 @@ class _UserDashboardState extends State<UserDashboard>
                     children: [
                       Expanded(
                         flex: 4,
-                        child: buildSearchField(),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            buildSearchField(),
+                            liveCaption(),
+                          ],
+                        ),
                       ),
                       const SizedBox(width: 8),
                       refreshBtn,
@@ -8127,6 +8724,7 @@ class _UserDashboardState extends State<UserDashboard>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       searchField,
+                      liveCaption(),
                       const SizedBox(height: 8),
                       feedKindTabs,
                       const SizedBox(height: 8),
@@ -8144,7 +8742,16 @@ class _UserDashboardState extends State<UserDashboard>
 
                 return Row(
                   children: [
-                    Expanded(flex: 4, child: searchField),
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          searchField,
+                          liveCaption(),
+                        ],
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     SizedBox(width: _isArabic ? 292 : 274, child: feedKindTabs),
                     const SizedBox(width: 10),
@@ -8421,7 +9028,9 @@ class _UserDashboardState extends State<UserDashboard>
                 ? (_isArabic
                     ? 'تأكد من اتصال الإنترنت ثم أعد المحاولة.'
                     : 'Make sure you are online, then retry.')
-                : (_isArabic ? 'أعد المحاولة بعد قليل.' : 'Please try again shortly.'),
+                : (_isArabic
+                    ? 'أعد المحاولة بعد قليل.'
+                    : 'Please try again shortly.'),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: cs.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
@@ -8464,9 +9073,8 @@ class _UserDashboardState extends State<UserDashboard>
       return const SizedBox.shrink();
     }
     if (!_isGuest && !_homeFeedIdentityReady) {
-      final waitingForFirstCards = _all.isEmpty &&
-          _marketHomeRequests.isEmpty &&
-          _lastHomeFetch == null;
+      final waitingForFirstCards =
+          _all.isEmpty && _marketHomeRequests.isEmpty && _lastHomeFetch == null;
       if (waitingForFirstCards) {
         final identityError = _homeFeedIdentityError;
         if (identityError != null) {
@@ -8542,11 +9150,13 @@ class _UserDashboardState extends State<UserDashboard>
       return fallback;
     }
 
-    final suppressFullPageHomeListingError = _errorHome != null &&
+    final listingFeedFailed =
+        _errorHome != null && _all.isEmpty && homeItems.isEmpty;
+    final suppressFullPageHomeListingError = listingFeedFailed &&
         _homeFeedKind == HomeFeedKind.all &&
         homeRequestsFiltered.isNotEmpty;
 
-    if (_errorHome != null &&
+    if (listingFeedFailed &&
         _homeFeedKind != HomeFeedKind.requests &&
         !suppressFullPageHomeListingError) {
       final offline = _isOfflineErrorStr(_errorHome);
@@ -8611,8 +9221,12 @@ class _UserDashboardState extends State<UserDashboard>
 
     final listingsEmpty = !showListings || homeItems.isEmpty;
     final requestsEmpty = !showRequests || homeRequestsFiltered.isEmpty;
+    final filtersHidePassedCards = homeItems.isEmpty &&
+        homeRequestsFiltered.isEmpty &&
+        _hasActiveTopFilters;
     final mixedReady = _homeFeedKind == HomeFeedKind.all &&
-        _nestedDashboardMixedEntries.isNotEmpty;
+        _nestedDashboardMixedEntries.isNotEmpty &&
+        !filtersHidePassedCards;
 
     // لا تُظهر «لا توجد بطاقات» إن وُجدت تسليمة مختلطة جاهزة (كان يسبق رسم البطاقات).
     // ولا أثناء أول تحميل قبل اكتمال الجلب — الهيكل العظمي بدل رسالة فارغة مضلّلة.
@@ -8765,9 +9379,13 @@ class _UserDashboardState extends State<UserDashboard>
                     onPressed: () {
                       AppHaptics.light();
                       _clearAllTopFilters();
-                      unawaited(_retryWithOfflineHint(_reloadAll));
+                      unawaited(AppRefreshBlockingOverlay.run(
+                        context,
+                        isAr: _isArabic,
+                        task: () => _retryWithOfflineHint(_reloadAll),
+                      ));
                     },
-                    icon: const Icon(Icons.restart_alt_rounded),
+                    icon: Icon(appGlyph(Icons.restart_alt_rounded)),
                     label: Text(
                       _isArabic
                           ? 'إعادة ضبط الفلاتر وتحديث'
@@ -8777,7 +9395,11 @@ class _UserDashboardState extends State<UserDashboard>
                 ],
                 const SizedBox(height: 22),
                 ElevatedButton.icon(
-                  onPressed: () => _retryWithOfflineHint(_reloadAll),
+                  onPressed: () => unawaited(AppRefreshBlockingOverlay.run(
+                    context,
+                    isAr: _isArabic,
+                    task: () => _retryWithOfflineHint(_reloadAll),
+                  )),
                   icon: const Icon(Icons.refresh),
                   label: Text(_isArabic ? 'تحديث' : 'Refresh'),
                   style: ElevatedButton.styleFrom(
@@ -8807,7 +9429,9 @@ class _UserDashboardState extends State<UserDashboard>
     var mixedEntries = useMergedTimeline
         ? (homeItems.isNotEmpty || homeRequestsFiltered.isNotEmpty
             ? buildMixedHomeTimeline(homeItems, homeRequestsFiltered)
-            : _nestedDashboardMixedEntries)
+            : (filtersHidePassedCards
+                ? const <HomeMixedFeedEntry>[]
+                : _nestedDashboardMixedEntries))
         : const <HomeMixedFeedEntry>[];
     if (useMergedTimeline &&
         mixedEntries.isEmpty &&
@@ -9088,7 +9712,7 @@ class _UserDashboardState extends State<UserDashboard>
                         AppHaptics.light();
                         _clearAllTopFilters();
                       },
-                      icon: const Icon(Icons.restart_alt_rounded),
+                      icon: Icon(appGlyph(Icons.restart_alt_rounded)),
                       label: Text(
                         _isArabic ? 'إعادة ضبط الفلاتر' : 'Reset filters',
                       ),
@@ -9117,7 +9741,7 @@ class _UserDashboardState extends State<UserDashboard>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    Icons.warning_amber_rounded,
+                    appGlyph(Icons.warning_amber_rounded),
                     color: cs.onErrorContainer,
                     size: 22,
                   ),
@@ -9135,9 +9759,13 @@ class _UserDashboardState extends State<UserDashboard>
                     ),
                   ),
                   TextButton(
-                    onPressed: () => unawaited(_retryWithOfflineHint(() async {
-                      await _loadHome(force: true);
-                    })),
+                    onPressed: () => unawaited(AppRefreshBlockingOverlay.run(
+                      context,
+                      isAr: _isArabic,
+                      task: () => _retryWithOfflineHint(() async {
+                        await _loadHome(force: true);
+                      }),
+                    )),
                     child: Text(_isArabic ? 'تحديث' : 'Refresh'),
                   ),
                 ],
@@ -9170,7 +9798,7 @@ class _UserDashboardState extends State<UserDashboard>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.warning_amber_rounded,
+                      appGlyph(Icons.warning_amber_rounded),
                       color: cs.onErrorContainer,
                       size: 22,
                     ),
@@ -9676,7 +10304,7 @@ class _UserDashboardState extends State<UserDashboard>
                 onPressed: notesReady
                     ? () => Navigator.pop(dialogContext, true)
                     : null,
-                icon: const Icon(Icons.support_agent_outlined),
+                icon: Icon(appGlyph(Icons.support_agent_outlined)),
                 label: Text(_isArabic ? 'رفع الطلب' : 'Submit request'),
               ),
             ],
@@ -9731,7 +10359,7 @@ class _UserDashboardState extends State<UserDashboard>
   Widget _mySubmissionPropertyActions(Property property) {
     final detailsButton = OutlinedButton.icon(
       onPressed: () => _openDetails(property),
-      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+      icon: Icon(appGlyph(Icons.open_in_new_rounded), size: 18),
       label: Text(
         _isArabic ? 'تفاصيل العقار' : 'Property details',
         maxLines: 1,
@@ -9850,6 +10478,8 @@ class _UserDashboardState extends State<UserDashboard>
     final mineFiltered = filterListDashboard(
       _propertiesOwnedOrPublishedByMe(),
       includeMyPipelineListings: true,
+      searchQuery: _submissionsSearchQuery,
+      facets: _submissionsAdvanced,
     );
     // طلبات السوق التي قدّمتها أنا (مسار مخصّص) — لا تعتمد على فيد الرئيسية فقط.
     final myReqSource = _myMarketSubmissions.isNotEmpty
@@ -9857,7 +10487,12 @@ class _UserDashboardState extends State<UserDashboard>
         : _marketHomeRequests
             .where((r) => r.requesterId == _uid && _uid.isNotEmpty)
             .toList();
-    final myReq = filterMarketRequests(myReqSource, forMySubmissions: true);
+    final myReq = filterMarketRequests(
+      myReqSource,
+      forMySubmissions: true,
+      searchQuery: _submissionsSearchQuery,
+      facets: _submissionsAdvanced,
+    );
 
     final loading = _loadingMine ||
         (_uid.isNotEmpty &&
@@ -9977,7 +10612,7 @@ class _UserDashboardState extends State<UserDashboard>
                 ),
                 const SizedBox(height: 22),
                 ElevatedButton.icon(
-                  onPressed: () => setState(() => _tabIndex = 0),
+                  onPressed: _goDashboardHome,
                   icon: const Icon(Icons.home_outlined),
                   label: Text(l10n.navHome),
                   style: ElevatedButton.styleFrom(
@@ -10436,7 +11071,7 @@ class _UserDashboardState extends State<UserDashboard>
                 ),
                 const SizedBox(height: 22),
                 ElevatedButton.icon(
-                  onPressed: () => setState(() => _tabIndex = 0),
+                  onPressed: _goDashboardHome,
                   icon: const Icon(Icons.home_outlined),
                   label: Text(
                     _isArabic ? 'استعرض الإعلانات' : 'Browse Listings',
@@ -10631,15 +11266,13 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   List<Map<String, dynamic>> get _incomingListingReservationsForCart {
-    return _offers
-        .where((r) {
-          final st = (r['status'] ?? '').toString().toLowerCase().trim();
-          final buyer = (r['user_id'] ?? '').toString();
-          return buyer.isNotEmpty &&
-              buyer != _uid &&
-              (st == 'pending' || st == 'paid' || st == 'accepted');
-        })
-        .toList(growable: false);
+    return _offers.where((r) {
+      final st = (r['status'] ?? '').toString().toLowerCase().trim();
+      final buyer = (r['user_id'] ?? '').toString();
+      return buyer.isNotEmpty &&
+          buyer != _uid &&
+          (st == 'pending' || st == 'paid' || st == 'accepted');
+    }).toList(growable: false);
   }
 
   DateTime? _incomingDealCreatedAt(Map<String, dynamic> row) =>
@@ -10944,9 +11577,8 @@ class _UserDashboardState extends State<UserDashboard>
     required List<Map<String, dynamic>> rows,
   }) {
     if (listing) {
-      final p = _cartPropertyById[id] ??
-          _myPropertyById[id] ??
-          _propertyCache[id];
+      final p =
+          _cartPropertyById[id] ?? _myPropertyById[id] ?? _propertyCache[id];
       final raw = (p?.title ?? '').trim();
       return raw.isNotEmpty
           ? LocaleContent.forUi(raw, isAr: _isArabic)
@@ -11017,7 +11649,8 @@ class _UserDashboardState extends State<UserDashboard>
                 title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
               ),
               const SizedBox(height: 10),
               if (name.isNotEmpty)
@@ -11204,7 +11837,10 @@ class _UserDashboardState extends State<UserDashboard>
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   listing
-                      ? ((row['reserved_by_name'] ?? '').toString().trim().isEmpty
+                      ? ((row['reserved_by_name'] ?? '')
+                              .toString()
+                              .trim()
+                              .isEmpty
                           ? (_isArabic ? 'متقدم' : 'Applicant')
                           : (row['reserved_by_name'] ?? '').toString())
                       : ((row['_offerer_display_name'] ?? '')
@@ -11863,7 +12499,7 @@ class _UserDashboardState extends State<UserDashboard>
             child: Column(
               children: [
                 Icon(
-                  Icons.handshake_outlined,
+                  appGlyph(Icons.handshake_outlined),
                   size: 84,
                   color: _brandPrimary.withValues(alpha: _op(180)),
                 ),
@@ -11897,7 +12533,7 @@ class _UserDashboardState extends State<UserDashboard>
                 ],
                 const SizedBox(height: 22),
                 ElevatedButton.icon(
-                  onPressed: () => setState(() => _tabIndex = 0),
+                  onPressed: _goDashboardHome,
                   icon: const Icon(Icons.home_outlined),
                   label: Text(_isArabic ? 'اذهب للرئيسية' : 'Go to Home'),
                   style: ElevatedButton.styleFrom(
@@ -11963,15 +12599,13 @@ class _UserDashboardState extends State<UserDashboard>
               .where((id) => id.isNotEmpty),
         };
         filteredOffers = filteredOffers
-            .where((o) =>
-                !closedReqIds.contains((o['market_request_id'] ?? '').toString().trim()))
+            .where((o) => !closedReqIds
+                .contains((o['market_request_id'] ?? '').toString().trim()))
             .toList();
-        filteredListings = filteredListings
-            .where((r) {
-              final pid = (r['property_id'] ?? '').toString().trim();
-              return !soldPropIds.contains(pid) && !_hideSharedListingFromMe(pid);
-            })
-            .toList();
+        filteredListings = filteredListings.where((r) {
+          final pid = (r['property_id'] ?? '').toString().trim();
+          return !soldPropIds.contains(pid) && !_hideSharedListingFromMe(pid);
+        }).toList();
 
         if (_dealsTypeFilter == 'listings') {
           filteredOffers = const [];
@@ -12670,7 +13304,7 @@ class _UserDashboardState extends State<UserDashboard>
     }
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: Icons.handshake_outlined,
+      icon: appGlyph(Icons.handshake_outlined),
       title: titleHint.isNotEmpty
           ? titleHint
           : (owned?.title ?? (_isArabic ? 'طلب عقاري' : 'Request')),
@@ -12770,11 +13404,18 @@ class _UserDashboardState extends State<UserDashboard>
                         mode: 'market_request',
                         marketRequestId: rid,
                         kind: ConversationKind.marketRequest,
+                        counterpartyId: offererId.isEmpty ? null : offererId,
                         title: titleHint.isNotEmpty
                             ? titleHint
                             : (_isArabic
                                 ? 'مراسلة الطلب'
                                 : 'Request messaging'),
+                        initialDraft: _savedDealChatDraft(
+                          note: msg,
+                          request: true,
+                          title: titleHint,
+                        ),
+                        seedComposerOnly: true,
                       ),
             )
           : null,
@@ -12856,7 +13497,7 @@ class _UserDashboardState extends State<UserDashboard>
         ),
         if (oid.isNotEmpty)
           _MiniChip(
-            icon: Icons.handshake_outlined,
+            icon: appGlyph(Icons.handshake_outlined),
             text: _isArabic ? 'صفقة رقم: $dealNo' : 'Deal no. $dealNo',
             color: _brandPrimary,
             onTap: () => _copyPlainToClipboard(
@@ -12932,11 +13573,18 @@ class _UserDashboardState extends State<UserDashboard>
                         mode: 'market_request',
                         marketRequestId: rid,
                         kind: ConversationKind.marketRequest,
+                        counterpartyId: ownerId.isEmpty ? null : ownerId,
                         title: titleHint.isNotEmpty
                             ? titleHint
                             : (_isArabic
                                 ? 'مراسلة الطلب'
                                 : 'Request messaging'),
+                        initialDraft: _savedDealChatDraft(
+                          note: msg,
+                          request: true,
+                          title: titleHint,
+                        ),
+                        seedComposerOnly: true,
                       ),
             )
           : _ReservationAction(
@@ -12975,7 +13623,7 @@ class _UserDashboardState extends State<UserDashboard>
     final cs = Theme.of(context).colorScheme;
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: Icons.handshake_outlined,
+      icon: appGlyph(Icons.handshake_outlined),
       title: r.title,
       subtitle: Text(
         _isArabic
@@ -13203,7 +13851,7 @@ class _UserDashboardState extends State<UserDashboard>
 
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: Icons.handshake_outlined,
+      icon: appGlyph(Icons.handshake_outlined),
       title: p?.title ?? (_isArabic ? 'عقار' : 'Property'),
       subtitle: canMessage
           ? Column(
@@ -13305,11 +13953,23 @@ class _UserDashboardState extends State<UserDashboard>
               onPressed: () {
                 final t = p?.title ??
                     (_isArabic ? 'مراسلة الصفقة' : 'Deal messaging');
+                final publisher =
+                    (p?.publishedByMarketerId ?? '').trim();
+                final peer = ownerSide
+                    ? applicantId
+                    : (publisher.isNotEmpty ? publisher : ownerId);
                 _openChat(
                   mode: 'reservation',
                   propertyId: propertyId,
                   reservationId: reservationId,
+                  counterpartyId: peer.trim().isEmpty ? null : peer.trim(),
                   title: t,
+                  initialDraft: _savedDealChatDraft(
+                    note: note,
+                    request: false,
+                    title: t,
+                  ),
+                  seedComposerOnly: true,
                 );
               },
             )
@@ -13430,11 +14090,20 @@ class _UserDashboardState extends State<UserDashboard>
         onPressed: () {
           final t =
               p?.title ?? (_isArabic ? 'مراسلة الصفقة' : 'Deal messaging');
+          final publisher = (p?.publishedByMarketerId ?? '').trim();
+          final peer = publisher.isNotEmpty ? publisher : (p?.ownerId ?? '');
           _openChat(
             mode: 'reservation',
             propertyId: propertyId,
             reservationId: reservationId,
+            counterpartyId: peer.trim().isEmpty ? null : peer.trim(),
             title: t,
+            initialDraft: _savedDealChatDraft(
+              note: (r['applicant_note'] ?? '').toString(),
+              request: false,
+              title: t,
+            ),
+            seedComposerOnly: true,
           );
         },
       ),
@@ -13755,11 +14424,19 @@ class _UserDashboardState extends State<UserDashboard>
                   onPressed: () {
                     final t = p?.title ??
                         (_isArabic ? 'مراسلة الحجز' : 'Reservation messaging');
+                    final buyerId = (r['user_id'] ?? '').toString().trim();
                     _openChat(
                       mode: 'reservation',
                       propertyId: propertyId,
                       reservationId: reservationId,
+                      counterpartyId: buyerId.isEmpty ? null : buyerId,
                       title: t,
+                      initialDraft: _savedDealChatDraft(
+                        note: (r['applicant_note'] ?? '').toString(),
+                        request: false,
+                        title: t,
+                      ),
+                      seedComposerOnly: true,
                     );
                   },
                 )
@@ -13863,20 +14540,24 @@ class _DeferredTabBodyState extends State<_DeferredTabBody> {
 class _DashboardTabScope extends InheritedWidget {
   const _DashboardTabScope({
     required this.tabIndex,
+    required this.bodyEpoch,
     required super.child,
   });
 
   final int tabIndex;
+  final int bodyEpoch;
+
+  static _DashboardTabScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_DashboardTabScope>();
+  }
 
   static int of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<_DashboardTabScope>();
-    return scope?.tabIndex ?? 0;
+    return maybeOf(context)?.tabIndex ?? 0;
   }
 
   @override
   bool updateShouldNotify(_DashboardTabScope oldWidget) =>
-      tabIndex != oldWidget.tabIndex;
+      tabIndex != oldWidget.tabIndex || bodyEpoch != oldWidget.bodyEpoch;
 }
 
 class _LiveDashboardBody extends StatelessWidget {

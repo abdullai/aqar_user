@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -151,7 +152,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    prefixIcon: Icon(appGlyph(Icons.search_rounded)),
                     hintText: isAr
                         ? 'ابحث: رئيسية، صفحتي، دعم…'
                         : 'Search: Home, My page, Support…',

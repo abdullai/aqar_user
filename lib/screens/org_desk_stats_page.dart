@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../l10n/app_localizations.dart';
@@ -79,6 +80,7 @@ class _OrgDeskStatsPageState extends State<OrgDeskStatsPage> {
     }
 
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),

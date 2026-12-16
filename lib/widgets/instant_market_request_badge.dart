@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/market/instant_market_request_feed.dart';
@@ -130,7 +131,7 @@ class InstantMarketRequestFeatureStrip extends StatelessWidget {
             message: tip,
             child: Chip(
               visualDensity: VisualDensity.compact,
-              avatar: Icon(Icons.star_rounded, size: 14, color: cs.error),
+              avatar: Icon(appGlyph(Icons.star_rounded), size: 14, color: cs.error),
               label: Text(
                 chip,
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),

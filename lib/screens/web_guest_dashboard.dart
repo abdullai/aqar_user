@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async' show unawaited;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -245,7 +246,7 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
                 leading: CircleAvatar(
                   backgroundColor: cs.primaryContainer,
                   child: Icon(
-                    Icons.domain_add_rounded,
+                    appGlyph(Icons.domain_add_rounded),
                     color: cs.onPrimaryContainer,
                   ),
                 ),
@@ -265,7 +266,7 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
                 leading: CircleAvatar(
                   backgroundColor: cs.secondaryContainer,
                   child: Icon(
-                    Icons.travel_explore_rounded,
+                    appGlyph(Icons.travel_explore_rounded),
                     color: cs.onSecondaryContainer,
                   ),
                 ),
@@ -383,12 +384,12 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
                   label: _navLabel(desk),
                 ),
                 NavigationDestination(
-                  icon: const Icon(Icons.handshake_outlined),
-                  selectedIcon: const Icon(Icons.handshake),
+                  icon: Icon(appGlyph(Icons.handshake_outlined)),
+                  selectedIcon: Icon(appGlyph(Icons.handshake)),
                   label: _navLabel(cart),
                 ),
                 NavigationDestination(
-                  icon: const Icon(Icons.support_agent_outlined),
+                  icon: Icon(appGlyph(Icons.support_agent_outlined)),
                   selectedIcon: const Icon(Icons.support_agent),
                   label: _navLabel(support),
                 ),
@@ -413,7 +414,7 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.support_agent_rounded, size: 56, color: cs.primary),
+            Icon(appGlyph(Icons.support_agent_rounded), size: 56, color: cs.primary),
             const SizedBox(height: 12),
             Text(
               _isAr ? 'الدعم متاح بعد تسجيل الدخول' : 'Support after sign-in',
@@ -453,7 +454,7 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () => unawaited(_loadFeed()),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: Icon(appGlyph(Icons.refresh_rounded)),
                 label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
               ),
             ],
@@ -474,6 +475,7 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
     }
 
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _loadFeed,
       child: ListView.separated(
         primary: false,

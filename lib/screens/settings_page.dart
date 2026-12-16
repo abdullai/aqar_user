@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element, unused_element_parameter, unused_field
 
 // lib/screens/settings_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 
@@ -21,6 +22,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/auth/auth_challenge_service.dart';
+import '../widgets/app_refresh_blocking_overlay.dart';
 import '../core/auth/in_app_otp_handoff.dart';
 import '../core/compliance/platform_compliance_config.dart';
 import '../core/config/app_config.dart';
@@ -92,7 +94,7 @@ import 'profile_enrollment_gate_screen.dart';
 import 'regulatory_operator_checklist_screen.dart';
 import 'session_history_screen.dart';
 import 'switch_account_screen.dart';
-import '../widgets/account_upgrade_card.dart';
+import 'become_independent_screen.dart';
 
 /// أقسام الإعدادات — ويب: تبويب لكل قسم، جوال: صف يفتح الشاشة الفرعية.
 enum _SettingsSection {
@@ -119,6 +121,7 @@ class SettingsPage extends StatefulWidget {
     this.embedAppBar = false,
     this.focusPresenceDisplay = false,
     this.focusProfileCompletion = false,
+    this.focusQuickLogin = false,
   });
 
   final bool embedAppBar;
@@ -128,6 +131,7 @@ class SettingsPage extends StatefulWidget {
 
   /// يفتح قسم الملف ويركّز على استكمال البيانات الناقصة.
   final bool focusProfileCompletion;
+  final bool focusQuickLogin;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -300,6 +304,8 @@ class _SettingsPageState extends State<SettingsPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _scrollToProfileCompletion();
       });
+    } else if (widget.focusQuickLogin) {
+      _mobileDetail = _SettingsSection.security;
     }
   }
 
@@ -806,7 +812,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   leading: Icon(
                     z == _listingDateZone
                         ? Icons.check_circle_rounded
-                        : Icons.radio_button_off_rounded,
+                        : appGlyph(Icons.radio_button_off_rounded),
                     color: z == _listingDateZone
                         ? Theme.of(ctx).colorScheme.primary
                         : Theme.of(ctx).colorScheme.outline,
@@ -1804,7 +1810,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 return ListTile(
                   leading: Icon(
                     e.kind == 'request'
-                        ? Icons.handshake_outlined
+                        ? appGlyph(Icons.handshake_outlined)
                         : Icons.home_work_outlined,
                     color: cs.primary,
                   ),
@@ -2471,35 +2477,56 @@ class _SettingsPageState extends State<SettingsPage> {
                       ? 'أعد إدخال الرمز الجديد للتأكد من مطابقته.'
                       : 'Re-enter the new PIN to confirm it.');
 
+          final stepLabel = step == 0
+              ? (_isAr ? 'التحقق' : 'Check')
+              : step == 1
+                  ? (_isAr ? 'الرمز' : 'PIN')
+                  : (_isAr ? 'التأكيد' : 'Confirm');
           return AlertDialog(
             title: Text(title),
-            content: _keyboardAwareDialogBody(
-              Column(
-                mainAxisSize: MainAxisSize.min,
+            content: SizedBox(
+              width: 360,
+              height: 280,
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(
+                    _isAr
+                        ? '$stepLabel — بعد التأكيد يفتح رمز التحقق المرسل'
+                        : '$stepLabel — confirmation opens the code that was sent',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
                   Text(instruction),
                   const SizedBox(height: 14),
                   if (step == 0)
                     SixDigitPinFields(
+                      key: const ValueKey('pin-current'),
                       controller: currentPin,
                       label: _isAr ? 'رمز الدخول الحالي' : 'Current PIN',
                       enabled: !busy,
                       autofocus: true,
+                      onCompleted: busy ? null : () => unawaited(advance()),
                     )
                   else if (step == 1)
                     SixDigitPinFields(
+                      key: const ValueKey('pin-new'),
                       controller: newPin,
                       label: t.newPinLabel,
                       enabled: !busy,
                       autofocus: true,
+                      onCompleted: busy ? null : () => unawaited(advance()),
                     )
                   else
                     SixDigitPinFields(
+                      key: const ValueKey('pin-confirm'),
                       controller: confirmPin,
                       label: t.confirmPinLabel,
                       enabled: !busy,
                       autofocus: true,
+                      onCompleted: busy ? null : () => unawaited(advance()),
                     ),
                   if (error != null) ...[
                     const SizedBox(height: 10),
@@ -2512,6 +2539,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ],
                 ],
+              ),
               ),
             ),
             actions: [
@@ -2528,9 +2556,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(step == 2
-                        ? (_isAr ? 'حفظ' : 'Save')
-                        : (_isAr ? 'التالي' : 'Next')),
+                    : Text(_isAr ? 'التالي' : 'Next'),
               ),
             ],
           );
@@ -3624,7 +3650,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: () => _loadDevices(),
+                    onPressed: () => unawaited(
+                      AppRefreshBlockingOverlay.run(
+                        context,
+                        isAr: _isAr,
+                        task: () async {
+                          await _loadDevices();
+                        },
+                      ),
+                    ),
                     child: Text(_isAr ? 'تحديث' : 'Refresh'),
                   ),
                 ],
@@ -3635,17 +3669,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
         IconData iconFor(String? platform) {
           final p = (platform ?? '').toLowerCase();
-          if (p.contains('web')) return Icons.language_rounded;
+          if (p.contains('web')) return appGlyph(Icons.language_rounded);
           if (p.contains('android')) return Icons.android_rounded;
           if (p.contains('ios') || p.contains('iphone')) {
-            return Icons.phone_iphone_rounded;
+            return appGlyph(Icons.phone_iphone_rounded);
           }
           if (p.contains('windows') ||
               p.contains('mac') ||
               p.contains('linux')) {
             return Icons.desktop_windows_rounded;
           }
-          return Icons.smartphone_rounded;
+          return appGlyph(Icons.smartphone_rounded);
         }
 
         Widget kv({
@@ -3906,7 +3940,7 @@ class _SettingsPageState extends State<SettingsPage> {
         leading: Icon(Icons.history_rounded, color: cs.primary),
         title: Text(t.settingsOpenSessionHistoryTitle),
         subtitle: Text(t.settingsOpenSessionHistorySubtitle),
-        trailing: const Icon(Icons.open_in_new_rounded),
+        trailing: Icon(appGlyph(Icons.open_in_new_rounded)),
         onTap: () {
           Navigator.of(context).push<void>(
             MaterialPageRoute<void>(
@@ -4039,7 +4073,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       IconButton(
                         tooltip: _isAr ? 'اختيار وقت' : 'Pick time',
                         onPressed: _pickPresenceHideUntil,
-                        icon: const Icon(Icons.schedule_rounded),
+                        icon: Icon(appGlyph(Icons.schedule_rounded)),
                       ),
                     ],
                   ),
@@ -4650,7 +4684,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         children: [
           ListTile(
-            leading: const Icon(Icons.swipe_rounded),
+            leading: Icon(appGlyph(Icons.swipe_rounded)),
             title: Text(_isAr ? 'إيماءات التنقل' : 'Navigation gestures'),
             subtitle: Text(
               _isAr
@@ -4661,7 +4695,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           if (supportsTouch) ...[
             SwitchListTile(
-              secondary: const Icon(Icons.swipe_left_alt_outlined),
+              secondary: Icon(appGlyph(Icons.swipe_left_alt_outlined)),
               title: Text(
                 _isAr
                     ? 'الرجوع بالسحب يميناً أو يساراً'
@@ -4868,14 +4902,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const Divider(height: 1),
           ListTile(
-            leading: Icon(Icons.support_agent_outlined, color: cs.primary),
+            leading: Icon(appGlyph(Icons.support_agent_outlined), color: cs.primary),
             title: Text(t.supportLabel),
             subtitle: Text(
               _isAr
                   ? 'الدعم الفني واستقبال الشكاوى'
                   : 'Support & complaints intake',
             ),
-            trailing: Icon(Icons.open_in_new_rounded, color: cs.primary),
+            trailing: Icon(appGlyph(Icons.open_in_new_rounded), color: cs.primary),
             onTap: () => unawaited(_openSupportHub()),
           ),
           const Divider(height: 1),
@@ -4884,14 +4918,14 @@ class _SettingsPageState extends State<SettingsPage> {
             title: Text(_isAr
                 ? 'الهيئة العامة للعقار (بوابة عامة)'
                 : 'REGA (public portal)'),
-            trailing: Icon(Icons.open_in_new_rounded, color: cs.primary),
+            trailing: Icon(appGlyph(Icons.open_in_new_rounded), color: cs.primary),
             onTap: () => unawaited(
                 _openComplianceUrl(PlatformComplianceConfig.regaPublicUrl())),
           ),
           ListTile(
             leading: Icon(Icons.verified_user_outlined, color: cs.primary),
             title: Text(_isAr ? 'النفاذ الوطني الموحّد' : 'Nafath'),
-            trailing: Icon(Icons.open_in_new_rounded, color: cs.primary),
+            trailing: Icon(appGlyph(Icons.open_in_new_rounded), color: cs.primary),
             onTap: () => unawaited(
                 _openComplianceUrl(PlatformComplianceConfig.nafathPublicUrl())),
           ),
@@ -4900,7 +4934,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: Text(
               _isAr ? 'المركز السعودي للأعمال' : 'Saudi Business Center',
             ),
-            trailing: Icon(Icons.open_in_new_rounded, color: cs.primary),
+            trailing: Icon(appGlyph(Icons.open_in_new_rounded), color: cs.primary),
             onTap: () => unawaited(_openComplianceUrl(
                 PlatformComplianceConfig.mcBusinessCenterUrl())),
           ),
@@ -5024,11 +5058,11 @@ class _SettingsPageState extends State<SettingsPage> {
   IconData _settingsSectionIcon(_SettingsSection s) {
     switch (s) {
       case _SettingsSection.profile:
-        return Icons.person_outline_rounded;
+        return appGlyph(Icons.person_outline_rounded);
       case _SettingsSection.upgrade:
-        return Icons.upgrade_rounded;
+        return appGlyph(Icons.upgrade_rounded);
       case _SettingsSection.accountHub:
-        return Icons.hub_outlined;
+        return appGlyph(Icons.hub_outlined);
       case _SettingsSection.security:
         return Icons.lock_outline_rounded;
       case _SettingsSection.organization:
@@ -5040,15 +5074,15 @@ class _SettingsPageState extends State<SettingsPage> {
       case _SettingsSection.discovery:
         return Icons.explore_outlined;
       case _SettingsSection.appDevice:
-        return Icons.phone_android_rounded;
+        return appGlyph(Icons.phone_android_rounded);
       case _SettingsSection.permissions:
         return Icons.privacy_tip_outlined;
       case _SettingsSection.notificationsPreferences:
-        return Icons.tune_rounded;
+        return appGlyph(Icons.tune_rounded);
       case _SettingsSection.platformCompliance:
         return Icons.gavel_outlined;
       case _SettingsSection.gestures:
-        return Icons.swipe_rounded;
+        return appGlyph(Icons.swipe_rounded);
       case _SettingsSection.danger:
         return Icons.delete_forever_rounded;
     }
@@ -5104,8 +5138,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case _SettingsSection.upgrade:
         return [
-          AccountUpgradeCard(
-            isAr: _isAr,
+          BecomeIndependentScreen(
+            lang: _isAr ? 'ar' : 'en',
+            mode: AccountChangeMode.changeType,
+            embedded: true,
             currentAccountType: _accountTypeRaw,
             onUpgraded: () async {
               await _loadUser();
@@ -5306,6 +5342,9 @@ class _SettingsPageState extends State<SettingsPage> {
       if (i >= 0) initialIndex = i;
     } else if (widget.focusProfileCompletion) {
       final i = sections.indexOf(_SettingsSection.profile);
+      if (i >= 0) initialIndex = i;
+    } else if (widget.focusQuickLogin) {
+      final i = sections.indexOf(_SettingsSection.security);
       if (i >= 0) initialIndex = i;
     }
     return LayoutBuilder(
@@ -5888,12 +5927,13 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
           final maxW = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : (MediaQuery.sizeOf(context).width - 48).clamp(240.0, 420.0);
+          final stableH = (MediaQuery.sizeOf(context).height * 0.62)
+              .clamp(240.0, 460.0)
+              .toDouble();
           return ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: maxW,
-          maxHeight: (AppKeyboardInset.visibleHeightOf(context) - 48)
-              .clamp(160.0, 620.0)
-              .toDouble(),
+          maxHeight: stableH,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -5951,7 +5991,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.refresh_rounded),
+                          : Icon(appGlyph(Icons.refresh_rounded)),
                       label: Text(isAr ? 'إعادة إرسال' : 'Resend'),
                     ),
                   ],

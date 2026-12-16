@@ -1078,8 +1078,8 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
     for (var i = 0; i < rows.length; i++) {
       if (!isCurrent()) break;
       list.add(_propertyFromRowWithProfiles(rows[i], ownerProfiles));
-      if (kIsWeb && (i + 1) % batch == 0 && i + 1 < rows.length) {
-        await Future<void>.delayed(const Duration(milliseconds: 16));
+      if ((i + 1) % batch == 0 && i + 1 < rows.length) {
+        await Future<void>.delayed(Duration.zero);
         if (!isCurrent()) break;
       }
     }
@@ -1286,21 +1286,40 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         );
       }
 
+      Future<dynamic> loadOnce() async {
+        try {
+          return await loadProps(filterSuppressed: true);
+        } catch (e) {
+          if (_errorLooksLikeUnauthorized(e) ||
+              SupabasePublicReadGuard.isAuthError(e) ||
+              _errorLooksLikeHomeFeedRlsDenied(e)) {
+            rethrow;
+          }
+          if (_errorLooksLikeMissingHomeFeedSuppressedColumn(e)) {
+            if (kDebugMode) {
+              print('[DBG][HOME] retry without home_feed_suppressed filter');
+            }
+            return loadProps(filterSuppressed: false);
+          }
+          rethrow;
+        }
+      }
+
       try {
-        data = await loadProps(filterSuppressed: true);
+        data = await loadOnce();
       } catch (e) {
         if (_errorLooksLikeUnauthorized(e) ||
-            SupabasePublicReadGuard.isAuthError(e)) {
+            SupabasePublicReadGuard.isAuthError(e) ||
+            _errorLooksLikeHomeFeedRlsDenied(e)) {
           rethrow;
         }
-        if (_errorLooksLikeMissingHomeFeedSuppressedColumn(e)) {
-          if (kDebugMode) {
-            print('[DBG][HOME] retry without home_feed_suppressed filter');
-          }
-          data = await loadProps(filterSuppressed: false);
-        } else {
-          rethrow;
-        }
+        data = await loadOnce();
+      }
+
+      if (data == null) {
+        try {
+          data = await loadOnce();
+        } catch (_) {}
       }
 
       if (data == null) {
@@ -1344,21 +1363,11 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _activeReservationByPropertyId
           .removeWhere((k, v) => !propIds.contains(k));
 
-      var list = kIsWeb
-          ? await _parseHomeRowsYielding(
-              rows,
-              const <String, Map<String, dynamic>>{},
-              isCurrent: () =>
-                  _isCurrentDashboardAccount(requestUid, accountEpoch),
-            )
-          : rows
-              .map(
-                (row) => _propertyFromRowWithProfiles(
-                  row,
-                  <String, Map<String, dynamic>>{},
-                ),
-              )
-              .toList();
+      var list = await _parseHomeRowsYielding(
+        rows,
+        const <String, Map<String, dynamic>>{},
+        isCurrent: () => _isCurrentDashboardAccount(requestUid, accountEpoch),
+      );
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
 
       var activeRes = <String, Map<String, dynamic>>{};
@@ -1376,6 +1385,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           _ssHomeFeed(() {
             _loadingHome = false;
             _homeLoadingSince = null;
+            _errorHome = null;
           });
         }
         unawaited(_enrichHomeFeedAfterFirstPaint(
@@ -1527,6 +1537,13 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       }
     } catch (e) {
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
+      if (_all.isNotEmpty) {
+        if (kDebugMode) {
+          print('[DBG][HOME] listings already shown; ignored later error: $e');
+        }
+        _ssHomeFeed(() => _errorHome = null);
+        return;
+      }
       if (_errorLooksLikeUnauthorized(e) ||
           SupabasePublicReadGuard.isAuthError(e)) {
         if (kDebugMode) {

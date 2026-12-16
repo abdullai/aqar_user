@@ -209,8 +209,15 @@
           el.setAttribute('autocomplete', 'off');
         }
         el.setAttribute('autocorrect', 'off');
-        el.setAttribute('autocapitalize', 'off');
+        el.setAttribute('autocapitalize', 'none');
+        el.setAttribute('data-lpignore', 'true');
+        el.setAttribute('data-1p-ignore', 'true');
+        el.setAttribute('data-form-type', 'other');
         el.spellcheck = false;
+        if (type === 'number' || type === 'tel' || el.inputMode === 'numeric' || el.inputMode === 'decimal') {
+          el.setAttribute('inputmode', el.inputMode || 'numeric');
+          el.setAttribute('enterkeyhint', 'done');
+        }
       }
       document.addEventListener('focusin', function (e) { quiet(e.target); }, true);
       try {

@@ -47,7 +47,6 @@ class _ReportsDashboardScreenState extends State<ReportsDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final isAr = _isArFromCtx(context);
     _ensureLive(isAr);
@@ -63,26 +62,6 @@ class _ReportsDashboardScreenState extends State<ReportsDashboardScreen> {
             24,
           ),
           children: [
-            if (widget.embedded)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Icon(Icons.verified_outlined, color: cs.primary, size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        t.appTitle,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             Card(
               margin: EdgeInsets.zero,
               color: cs.primaryContainer.withValues(alpha: 0.35),

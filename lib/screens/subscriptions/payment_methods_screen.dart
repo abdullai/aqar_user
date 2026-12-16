@@ -1,4 +1,6 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
@@ -244,6 +246,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
     return AqarPrimaryScrollScope(
       child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _load,
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
@@ -398,7 +401,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
             const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _canAddCard ? _openAddCard : null,
-              icon: const Icon(Icons.add_card_outlined),
+              icon: Icon(appGlyph(Icons.add_card_outlined)),
               label: Text(
                 _isAr
                     ? 'إضافة بطاقة أو طريقة دفع'

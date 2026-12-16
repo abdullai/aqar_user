@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -274,7 +275,7 @@ class _PropertyViewingPanelState extends State<PropertyViewingPanel> {
               const SizedBox(height: 6),
               FilledButton.icon(
                 onPressed: _busy ? null : _request,
-                icon: const Icon(Icons.calendar_month_rounded),
+                icon: Icon(appGlyph(Icons.calendar_month_rounded)),
                 label: Text(_ar ? 'اطلب معاينة' : 'Request a viewing'),
               ),
               const SizedBox(height: 6),

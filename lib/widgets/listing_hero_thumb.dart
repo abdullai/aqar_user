@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/branding/branding_logo_image.dart';
@@ -86,7 +87,7 @@ class ListingHeroThumb extends StatelessWidget {
                   child: const Padding(
                     padding: EdgeInsets.all(3),
                     child: Icon(
-                      Icons.play_circle_fill_rounded,
+                      appGlyph(Icons.play_circle_fill_rounded),
                       color: Colors.white,
                       size: 18,
                     ),

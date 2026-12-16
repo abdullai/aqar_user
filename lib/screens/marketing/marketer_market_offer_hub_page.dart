@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart';
@@ -302,7 +303,7 @@ class MarketerMarketOfferHubPage extends StatelessWidget {
                         if (round > 1)
                           _metricChip(
                             context,
-                            Icons.replay_rounded,
+                            appGlyph(Icons.replay_rounded),
                             isAr ? 'جولة التسويق' : 'Marketing round',
                             ListingWorkflowCopy.marketingRoundLabel(
                                 isAr, round),
@@ -381,7 +382,7 @@ class MarketerMarketOfferHubPage extends StatelessWidget {
                         AppHaptics.medium();
                         await onSubmitOffer!();
                       },
-                      icon: const Icon(Icons.edit_note_outlined),
+                      icon: Icon(appGlyph(Icons.edit_note_outlined)),
                       label: Text(
                         isAr ? 'إتمام الصفقة' : 'Complete deal',
                         style: const TextStyle(fontWeight: FontWeight.w900),

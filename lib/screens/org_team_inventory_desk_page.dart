@@ -1,4 +1,6 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/l10n/locale_content.dart';
@@ -125,6 +127,7 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: Column(
         children: [
@@ -175,30 +178,27 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
   ) {
     final selected = _filter == value;
     final narrow = MediaQuery.sizeOf(context).width < 420;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final labelWidth = (constraints.maxWidth - 48).clamp(24.0, 220.0);
-        return FilterChip(
-          selected: selected,
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          labelPadding: EdgeInsets.symmetric(horizontal: narrow ? 2 : 6),
-          label: SizedBox(
-            width: labelWidth,
-            child: Text(
-              '$label ($count)',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: narrow ? 11 : 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+    return FilterChip(
+      selected: selected,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      labelPadding: EdgeInsets.symmetric(horizontal: narrow ? 2 : 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '$label ($count)',
+          maxLines: 1,
+          softWrap: false,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: narrow ? 12 : 13,
+            fontWeight: FontWeight.w800,
           ),
-          onSelected: (_) => setState(() => _filter = value),
-        );
-      },
+        ),
+      ),
+      onSelected: (_) => setState(() => _filter = value),
     );
   }
 
@@ -388,7 +388,7 @@ class _OrgTeamInventoryDeskPageState extends State<OrgTeamInventoryDeskPage> {
   IconData _iconForKind(String kind) {
     switch (kind) {
       case 'marketing_request':
-        return Icons.handshake_outlined;
+        return appGlyph(Icons.handshake_outlined);
       case 'market_request':
         return Icons.travel_explore_outlined;
       default:

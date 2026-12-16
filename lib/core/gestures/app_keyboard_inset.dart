@@ -82,8 +82,12 @@ abstract final class AppKeyboardInset {
     return layoutH;
   }
 
-  /// شريط أفق الإدخال فوق الكيبورد — مُعطَّل (لا يُخصم ارتفاع).
-  static double accessoryHeightOf(BuildContext context) => 0;
+  /// شريط اقتراحات الشركة المصنّعة فوق مفاتيح الجوال (موقع، بطاقات، إخفاء اللوحة).
+  /// لا يمكن حذفه من لوحة الجهاز، لذا نُبقي الحقل فوقه.
+  static double accessoryLaneOf(BuildContext context) {
+    if (rawInsetOf(context) < 48) return 0;
+    return 16;
+  }
 
   /// لا يُرفع إطار الصفحة مع الكيبورد. أزرار السابق/التالي تبقى أسفل الشاشة
   /// وتختفي تحت اللوحة. إظهار الحقل يتم بتمرير المحتوى فقط.
@@ -114,7 +118,12 @@ abstract final class AppKeyboardInset {
 
   /// صفر دائماً: هامش Flutter الافتراضي يرفع النافذة كلها مع الحقل.
   /// إظهار الحقل فوق اللوحة يتولاه التمرير الداخلي فقط.
-  static EdgeInsets inputScrollPadding(BuildContext context) => EdgeInsets.zero;
+  /// هامش قصير داخل التمرير حتى لا يلتصق الحرف بشريط الاختصارات.
+  static EdgeInsets inputScrollPadding(BuildContext context) {
+    final kb = rawInsetOf(context);
+    if (kb < 48) return const EdgeInsets.only(bottom: 20);
+    return EdgeInsets.only(bottom: accessoryLaneOf(context) + 24);
+  }
 
   static double aqarKeyboardScrollBottom(BuildContext context) {
     if (bottomOf(context) < 8) return 24;

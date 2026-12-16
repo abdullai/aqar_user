@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../services/fast_login_service.dart';
@@ -9,8 +7,7 @@ import 'fast_login_offer_dialog.dart';
 ///
 /// أفضل ممارسة أمنية/UX:
 /// - التطبيق الأصلي (جوال): الأنسب — PIN + بصمة/وجه.
-/// - ويب سطح المكتب (ويندوز/ماك/لينكس): PIN لإعادة فتح الجلسة بعد الخمول — مفيد ومقبول.
-/// - ويب الجوال: لا نعرض الاقتراح (تجربة ضعيفة وأمان أقل من التطبيق).
+/// - ويب سطح المكتب وويب الجوال: نفس النافذة بعد الدخول.
 class FastLoginOfferHost extends StatefulWidget {
   const FastLoginOfferHost({
     super.key,
@@ -21,13 +18,8 @@ class FastLoginOfferHost extends StatefulWidget {
   final String lang;
   final Widget child;
 
-  /// منصات يُفضَّل عليها عرض اقتراح الدخول السريع.
-  static bool get isPreferredOfferPlatform {
-    if (!kIsWeb) return true;
-    return defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.linux;
-  }
+  /// التطبيق وويب سطح المكتب وويب الجوال: نفس نافذة اقتراح الدخول السريع.
+  static bool get isPreferredOfferPlatform => true;
 
   @override
   State<FastLoginOfferHost> createState() => _FastLoginOfferHostState();

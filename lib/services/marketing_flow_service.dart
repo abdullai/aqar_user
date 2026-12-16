@@ -1761,59 +1761,11 @@ class MarketingFlowService {
       return _asListOfMaps(rows);
     }
 
-    Future<List<Map<String, dynamic>>> pullByUsername(String username) async {
-      final rows = await sb
-          .from('in_app_notifications')
-          .select(cols)
-          .eq('username', username)
-          .order('created_at', ascending: false);
-      return _asListOfMaps(rows);
-    }
-
     try {
-      var list = await pullByUserId();
-      if (list.isEmpty) {
-        try {
-          final prof = await sb
-              .from('users_profiles')
-              .select('username')
-              .eq('user_id', uid)
-              .maybeSingle();
-          final un = (prof?['username'] ?? '').toString().trim();
-          if (un.isNotEmpty) {
-            list = await pullByUsername(un);
-          }
-        } catch (_) {}
-      } else {
-        // دمج صفوف قديمة مربوطة بـ username فقط (بدون user_id).
-        try {
-          final prof = await sb
-              .from('users_profiles')
-              .select('username')
-              .eq('user_id', uid)
-              .maybeSingle();
-          final un = (prof?['username'] ?? '').toString().trim();
-          if (un.isNotEmpty) {
-            final byName = await pullByUsername(un);
-            final seen = list.map((e) => '${e['id']}').toSet();
-            for (final r in byName) {
-              final id = '${r['id']}';
-              if (id.isNotEmpty && !seen.contains(id)) {
-                list.add(r);
-                seen.add(id);
-              }
-            }
-            list.sort((a, b) {
-              final ta = DateTime.tryParse('${a['created_at']}') ??
-                  DateTime.fromMillisecondsSinceEpoch(0);
-              final tb = DateTime.tryParse('${b['created_at']}') ??
-                  DateTime.fromMillisecondsSinceEpoch(0);
-              return tb.compareTo(ta);
-            });
-          }
-        } catch (_) {}
-      }
-      return list;
+      final list = await pullByUserId();
+      final mine = list.where((r) => _notificationOwnedBy(r, uid)).toList();
+      final broadcasts = await _platformBroadcastNotifications(cols);
+      return _mergeNotificationRows(mine, broadcasts);
     } catch (_) {
       try {
         return await pullByUserId();
@@ -1953,7 +1905,6 @@ class MarketingFlowService {
   }
 
   static bool countsForGeneralInboxBadge(Map<String, dynamic> row) {
-    if (isOpsCampaignNotificationRow(row)) return false;
     return countsForInboxUnreadBadge(row);
   }
 
@@ -1962,10 +1913,57 @@ class MarketingFlowService {
     return countsForInboxUnreadBadge(row);
   }
 
+  bool _notificationOwnedBy(Map<String, dynamic> row, String uid) {
+    final rowUid = (row['user_id'] ?? '').toString().trim();
+    if (rowUid.isEmpty) return InAppNotificationCatalog.isPlatformBroadcast(row);
+    return rowUid == uid;
+  }
+
+  Future<List<Map<String, dynamic>>> _platformBroadcastNotifications(
+    String cols,
+  ) async {
+    try {
+      final rows = await sb
+          .from('in_app_notifications')
+          .select(cols)
+          .filter('data->>audience', 'in', '("platform","all")')
+          .order('created_at', ascending: false)
+          .limit(40);
+      return _asListOfMaps(rows).where((r) {
+        final rowUid = (r['user_id'] ?? '').toString().trim();
+        return rowUid.isEmpty && InAppNotificationCatalog.isPlatformBroadcast(r);
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  List<Map<String, dynamic>> _mergeNotificationRows(
+    List<Map<String, dynamic>> mine,
+    List<Map<String, dynamic>> extra,
+  ) {
+    final seen = mine.map((e) => '${e['id']}').toSet();
+    final out = List<Map<String, dynamic>>.from(mine);
+    for (final r in extra) {
+      final id = '${r['id']}';
+      if (id.isEmpty || !seen.add(id)) continue;
+      out.add(r);
+    }
+    out.sort((a, b) {
+      final ta = DateTime.tryParse('${a['created_at']}') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final tb = DateTime.tryParse('${b['created_at']}') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return tb.compareTo(ta);
+    });
+    return out;
+  }
+
   Future<void> deleteInAppNotification(String id) async {
     final sid = id.trim();
     if (sid.isEmpty) return;
-    await sb.from('in_app_notifications').delete().eq('id', sid);
+    final uid = _uidOrThrow();
+    await sb.from('in_app_notifications').delete().eq('id', sid).eq('user_id', uid);
   }
 
   /// أرشفة إشعار بدون حذفه: نضع علامة `archived: true` داخل `data` JSON. لا يتطلّب
@@ -2703,13 +2701,14 @@ class MarketingFlowService {
       'status': ListingStatus.pendingMarketer,
       'main_tab': 'my_ads',
       WorkflowNotificationKeys.myAdsSubTab: '2',
+      WorkflowNotificationKeys.hubTabSchemaV: '5',
       WorkflowNotificationKeys.deepRoute: InAppDeepRoutes.listingRequestStatus,
       'title_ar': 'عقد تسويق بانتظار توقيعك',
       'title_en': 'Marketing contract awaiting your signature',
       'body_ar':
-          'وافق المعلن على العرض ووُقِع الطرف الأول إلكترونياً. أكمل التوقيع من تبويب العقود.',
+          'وافق المعلن على العرض. أصدر الإعلان وانشره من تبويب التصريح 72 ساعة.',
       'body_en':
-          'The owner approved the offer and signed. Please complete your signature in the contracts tab.',
+          'The owner approved the offer. Issue and publish the listing from the 72-hour permit tab.',
       'request_id': requestId,
       'contract_id': contractId,
     };

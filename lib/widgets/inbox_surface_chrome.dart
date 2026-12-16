@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import 'aqar_text_field.dart';
@@ -123,7 +124,7 @@ class InboxSurfaceChrome extends StatelessWidget {
                 tooltip: searchTooltip,
                 onPressed: onToggleSearch,
                 icon: Icon(
-                  searchOpen ? Icons.search_off_rounded : Icons.search_rounded,
+                  searchOpen ? appGlyph(Icons.search_off_rounded) : appGlyph(Icons.search_rounded),
                 ),
               ),
             ...trailing,
@@ -179,7 +180,7 @@ class InboxSearchBar extends StatelessWidget {
           onChanged: onChanged,
           decoration: InputDecoration(
             hintText: hintText,
-            prefixIcon: const Icon(Icons.search_rounded),
+            prefixIcon: Icon(appGlyph(Icons.search_rounded)),
             isDense: true,
             filled: true,
             fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.45),

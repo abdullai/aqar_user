@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -1134,31 +1135,27 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       );
     }
     _showProcessingOverlay();
-    try {
-      final confirmation = paymentId == null
-          ? const <String, dynamic>{'ok': false}
-          : await _pay.confirmMoyasarPayment(
-              billingTransactionId: billingTransactionId,
-              paymentId: paymentId,
-            );
-      final result = confirmation['ok'] == true
-          ? await _pay.verifyBillingTransactionPaid(
-              billingTransactionId: billingTransactionId,
-              expectedAmountSar: expectedAmountSar,
-            )
-          : await _pay.pollUntilBillingTransactionPaid(
-              billingTransactionId: billingTransactionId,
-              expectedAmountSar: expectedAmountSar,
-            );
-      if (result['ok'] == true) {
-        await PaymentRecoveryCoordinator.clearPending(
-          userId: Supabase.instance.client.auth.currentUser?.id ?? '',
-        );
-      }
-      return result;
-    } finally {
-      _hideProcessingOverlay();
+    final confirmation = paymentId == null
+        ? const <String, dynamic>{'ok': false}
+        : await _pay.confirmMoyasarPayment(
+            billingTransactionId: billingTransactionId,
+            paymentId: paymentId,
+          );
+    final result = confirmation['ok'] == true
+        ? await _pay.verifyBillingTransactionPaid(
+            billingTransactionId: billingTransactionId,
+            expectedAmountSar: expectedAmountSar,
+          )
+        : await _pay.pollUntilBillingTransactionPaid(
+            billingTransactionId: billingTransactionId,
+            expectedAmountSar: expectedAmountSar,
+          );
+    if (result['ok'] == true) {
+      await PaymentRecoveryCoordinator.clearPending(
+        userId: Supabase.instance.client.auth.currentUser?.id ?? '',
+      );
     }
+    return result;
   }
 
   Future<bool> _maybeBiometric() async {
@@ -1174,56 +1171,68 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     }
   }
 
+  OverlayEntry? _payShield;
+
   void _showProcessingOverlay() {
     if (_processingOverlayShown || !mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
     _processingOverlayShown = true;
-    unawaited(
-      showAppDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        useRootNavigator: true,
-        builder: (ctx) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(
-                  _isAr ? 'جاري إكمال الدفع...' : 'Processing payment...',
-                  style: Theme.of(ctx).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _isAr
-                      ? 'يرجى الانتظار حتى اكتمال العملية'
-                      : 'Please wait until the process completes',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-              ],
+    final isAr = _isAr;
+    final entry = OverlayEntry(
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Stack(
+          children: [
+            const ModalBarrier(
+              dismissible: false,
+              color: Color(0x7A000000),
             ),
-          ),
-        ),
-      ),
+            Center(
+              child: Material(
+                color: cs.surface,
+                elevation: 8,
+                borderRadius: BorderRadius.circular(18),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppLogoLoading(compact: true, size: 44),
+                      const SizedBox(height: 14),
+                      Text(
+                        isAr ? 'جاري إكمال الدفع' : 'Completing payment',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
+    _payShield = entry;
+    overlay.insert(entry);
   }
 
   void _hideProcessingOverlay() {
-    if (!_processingOverlayShown || !mounted) return;
+    if (!_processingOverlayShown) return;
     _processingOverlayShown = false;
-    final nav = Navigator.of(context, rootNavigator: true);
-    if (nav.canPop()) nav.pop();
+    _payShield?.remove();
+    _payShield = null;
   }
 
   Future<void> _complete() async {
     if (_completionRequestInProgress || _paying) return;
     _completionRequestInProgress = true;
+    _showProcessingOverlay();
     if (mounted) setState(() {});
     try {
       await _performCheckout();
     } finally {
+      _hideProcessingOverlay();
       _completionRequestInProgress = false;
       if (mounted) setState(() {});
     }
@@ -1808,7 +1817,9 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       return true;
     }).toList();
 
-    final body = _loading
+    final body = AbsorbPointer(
+      absorbing: _paying || _completionRequestInProgress,
+      child: _loading
         ? const Center(child: AppLogoLoading())
         : AppKeyboardPad(
             extra: 16,
@@ -2080,6 +2091,29 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                             ),
                             child: Row(
                               children: [
+                                Checkbox(
+                                  value: _mode == 'saved' &&
+                                      (_selectedCardId ?? '').isNotEmpty,
+                                  onChanged: (checked) {
+                                    Map<String, dynamic>? pick;
+                                    for (final raw in _cards) {
+                                      if (PaymentService.isCardExpired(raw)) {
+                                        continue;
+                                      }
+                                      pick = raw;
+                                      break;
+                                    }
+                                    setState(() {
+                                      if (checked == true && pick != null) {
+                                        _mode = 'saved';
+                                        _selectedCardId = '${pick['id']}';
+                                      } else {
+                                        _mode = 'new';
+                                        _selectedCardId = null;
+                                      }
+                                    });
+                                  },
+                                ),
                                 Icon(
                                   Icons.credit_card,
                                   color: Theme.of(context).colorScheme.primary,
@@ -2174,7 +2208,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                             );
                           }
                         },
-                        icon: const Icon(Icons.add_card_outlined),
+                        icon: Icon(appGlyph(Icons.add_card_outlined)),
                         label: Text(t.subscriptionsAddCard),
                       ),
                     const SizedBox(height: 16),
@@ -2264,7 +2298,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 ),
               ),
             ),
-          );
+          ),
+    );
 
     return PaymentPopGuard(
       busy: _paying || _completionRequestInProgress,
@@ -2310,7 +2345,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.apple, size: 22),
+                Icon(appGlyph(Icons.apple), size: 22),
                 SizedBox(width: 8),
                 Text(
                   'Apple Pay',

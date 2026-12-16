@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import 'property_type_custom_registry.dart';
@@ -600,7 +601,7 @@ class PropertyTypeCatalog {
         case 'residential':
           return Icons.home_work_outlined;
         case 'project':
-          return Icons.domain_add_outlined;
+          return appGlyph(Icons.domain_add_outlined);
         default:
           return Icons.home_work_outlined;
       }
@@ -609,10 +610,10 @@ class PropertyTypeCatalog {
     if (isLandLike(code)) return Icons.landscape_outlined;
     if (isVillaLike(code)) return Icons.villa_outlined;
     if (isApartmentLike(code)) return Icons.apartment_outlined;
-    if (c == 'hotel') return Icons.hotel_class_outlined;
-    if (c == 'warehouse') return Icons.warehouse_outlined;
+    if (c == 'hotel') return appGlyph(Icons.hotel_class_outlined);
+    if (c == 'warehouse') return appGlyph(Icons.warehouse_outlined);
     if (c == 'farm') return Icons.agriculture_outlined;
-    if (c == 'project') return Icons.domain_add_outlined;
+    if (c == 'project') return appGlyph(Icons.domain_add_outlined);
     return Icons.home_work_outlined;
   }
 }

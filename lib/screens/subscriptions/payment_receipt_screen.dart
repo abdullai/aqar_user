@@ -150,10 +150,11 @@ class PaymentReceiptScreen extends StatelessWidget {
 
     return Directionality(
       textDirection: _isAr ? ui.TextDirection.rtl : ui.TextDirection.ltr,
-      child: WillPopScope(
-        onWillPop: () async {
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
           Navigator.of(context).pop(true);
-          return false;
         },
         child: Scaffold(
           appBar: AppBar(

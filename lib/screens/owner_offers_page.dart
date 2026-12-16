@@ -1,7 +1,9 @@
-﻿import 'dart:async';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:flutter/services.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
@@ -602,7 +604,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.warning_amber_rounded,
+                Icon(appGlyph(Icons.warning_amber_rounded),
                     color: cs.secondary, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1146,7 +1148,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           onPressed: _openInvoice,
         ),
         _alignedIcon(
-          icon: Icons.subject_rounded,
+          icon: appGlyph(Icons.subject_rounded),
           tooltip: _isAr ? 'تفاصيل الإجمالي' : 'Total details',
           onPressed: _openTotalNotes,
         ),
@@ -1562,6 +1564,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                 : Stack(
                     children: [
                       RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                         onRefresh: () => _reload(),
                         child: CustomScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
@@ -1777,7 +1780,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
-                    Icon(Icons.verified_rounded, color: cs.primary, size: 22),
+                    Icon(appGlyph(Icons.verified_rounded), color: cs.primary, size: 22),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

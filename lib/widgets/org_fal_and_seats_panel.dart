@@ -1,5 +1,6 @@
 // ignore_for_file: unused_field
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:flutter/services.dart';
@@ -356,7 +357,7 @@ class _OrgFalAndSeatsPanelState extends State<OrgFalAndSeatsPanel> {
                   Row(
                     children: [
                       Icon(
-                        Icons.warning_amber_rounded,
+                        appGlyph(Icons.warning_amber_rounded),
                         color: cs.onErrorContainer,
                       ),
                       const SizedBox(width: 12),

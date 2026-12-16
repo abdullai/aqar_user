@@ -9,7 +9,7 @@ import 'locale_text_input_guard.dart';
 /// معايير تظليل/مؤشر موحّدة لكل حقول الإدخال — بلا صندوق زائد خارج الحرف.
 abstract final class AqarEditableDefaults {
   static const BoxHeightStyle heightStyle = BoxHeightStyle.tight;
-  static const BoxWidthStyle widthStyle = BoxWidthStyle.tight;
+  static const BoxWidthStyle widthStyle = BoxWidthStyle.max;
 
   static TextStyle styleFor(BuildContext context, TextStyle? style) {
     final base = style ?? Theme.of(context).textTheme.bodyLarge;
@@ -26,7 +26,7 @@ abstract final class AqarEditableDefaults {
       fontSize: style.fontSize,
       height: 1.15,
       leading: 0,
-      forceStrutHeight: true,
+      forceStrutHeight: false,
       fontFamily: style.fontFamily,
       leadingDistribution: TextLeadingDistribution.proportional,
     );
@@ -61,6 +61,10 @@ abstract final class AqarEditableDefaults {
   }
 
   static Widget contextMenu(BuildContext context, EditableTextState state) {
+    if (kIsWeb) return const SizedBox.shrink();
+    if (SystemContextMenu.isSupportedByField(state)) {
+      return SystemContextMenu.editableText(editableTextState: state);
+    }
     return AdaptiveTextSelectionToolbar.editableText(
       editableTextState: state,
     );

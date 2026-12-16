@@ -5,7 +5,6 @@ import '../core/navigation/safe_overlay_pop.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/support_page.dart';
 import '../widgets/app_page_close_button.dart';
-import 'support/complaint_submit_form.dart';
 import 'support/support_intake_form.dart';
 import 'support/support_tickets_panel.dart';
 
@@ -62,11 +61,6 @@ class _SupportHubTabsState extends State<SupportHubTabs>
     super.dispose();
   }
 
-  void _goToTickets() {
-    _tabCtrl.animateTo(2);
-    _ticketsKey.currentState?.reload();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -114,13 +108,6 @@ class _SupportHubTabsState extends State<SupportHubTabs>
                           SupportIntakeForm(
                             isAr: widget.isAr,
                             signedIn: true,
-                          ),
-                          const SizedBox(height: 16),
-                          ComplaintSubmitForm(
-                            isAr: widget.isAr,
-                            userId: widget.userId,
-                            accentColor: widget.bankColor,
-                            onSubmittedInApp: _goToTickets,
                           ),
                         ],
                       ),

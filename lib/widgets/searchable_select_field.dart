@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:flutter/material.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 
 import '../core/gestures/app_keyboard_inset.dart';
@@ -154,7 +155,7 @@ class SearchableSelectField extends StatelessWidget {
                           Navigator.pop(ctx);
                           onManualEntry!();
                         },
-                        icon: const Icon(Icons.edit_note_outlined, size: 20),
+                        icon: Icon(appGlyph(Icons.edit_note_outlined), size: 20),
                         label: Text(
                           manualEntryLabel ??
                               (isAr

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -1069,7 +1070,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                       decoration: InputDecoration(
                         hintText: l10n.opsDeskPromoFilterHint,
                         suffixIcon: IconButton(
-                          icon: const Icon(Icons.search_rounded),
+                          icon: Icon(appGlyph(Icons.search_rounded)),
                           onPressed: () => unawaited(refresh(setLocal)),
                         ),
                       ),
@@ -1738,7 +1739,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 ),
               if (_canSupport || _canModerate)
                 ListTile(
-                  leading: const Icon(Icons.edit_note_outlined),
+                  leading: Icon(appGlyph(Icons.edit_note_outlined)),
                   title: Text(l10n.opsDeskPatchProfile),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -2228,7 +2229,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             decoration: InputDecoration(
               hintText: l10n.opsDeskSearchHint,
               suffixIcon: IconButton(
-                icon: const Icon(Icons.search_rounded),
+                icon: Icon(appGlyph(Icons.search_rounded)),
                 onPressed: () => unawaited(_searchUsers()),
               ),
             ),
@@ -3512,7 +3513,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.handshake_outlined,
+            appGlyph(Icons.handshake_outlined),
             size: 64,
             color: Theme.of(context).colorScheme.primary,
           ),
@@ -3547,13 +3548,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () => unawaited(_openExternal(AppBranding.websiteUrl)),
-            icon: const Icon(Icons.language_rounded),
+            icon: Icon(appGlyph(Icons.language_rounded)),
             label: Text(l10n.opsDeskOpenWeb),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => unawaited(_openExternal(AppBranding.websiteUrl)),
-            icon: const Icon(Icons.smartphone_rounded),
+            icon: Icon(appGlyph(Icons.smartphone_rounded)),
             label: Text(l10n.opsDeskOpenMobile),
           ),
           const SizedBox(height: 16),
@@ -3755,7 +3756,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         if (_canSupport)
           (
             id: 'tickets',
-            icon: Icons.support_agent_outlined,
+            icon: appGlyph(Icons.support_agent_outlined),
             label: l10n.opsTabTickets,
             page: _ticketsTab(l10n),
           ),
@@ -3818,7 +3819,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         if (_canCampaigns)
           (
             id: 'campaigns',
-            icon: Icons.cell_tower_outlined,
+            icon: appGlyph(Icons.cell_tower_outlined),
             label: l10n.opsDeskTabCampaigns,
             page: _campaignsTab(l10n),
           ),

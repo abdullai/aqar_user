@@ -1,6 +1,8 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -652,7 +654,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.groups_2_outlined, size: 20, color: cs.error),
+              Icon(appGlyph(Icons.groups_2_outlined), size: 20, color: cs.error),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -883,6 +885,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     }
     return AqarPrimaryScrollScope(
       child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _load,
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -192,7 +193,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
                       children: [
                         Icon(
                           isVideo
-                              ? Icons.play_circle_fill_rounded
+                              ? appGlyph(Icons.play_circle_fill_rounded)
                               : Icons.threed_rotation_outlined,
                           size: 54,
                           color: cs.primary,
@@ -296,7 +297,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
                 iconSize: 20,
                 color: Colors.white,
                 onPressed: () => _openLightbox(_imageIndexForSlide(_index)),
-                icon: const Icon(Icons.zoom_in_rounded),
+                icon: Icon(appGlyph(Icons.zoom_in_rounded)),
               ),
             ),
           ),
@@ -370,7 +371,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
                             color: cs.surfaceContainerHighest,
                             child: Icon(
                               isVideo
-                                  ? Icons.play_arrow_rounded
+                                  ? appGlyph(Icons.play_arrow_rounded)
                                   : Icons.threed_rotation_outlined,
                               size: 28,
                               color: cs.primary,

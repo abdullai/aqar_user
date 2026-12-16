@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 /// شريط أدوات التحديد الجماعي لصناديق الإشعارات/المحادثات.
@@ -43,7 +44,7 @@ class InboxBulkToolbar extends StatelessWidget {
             children: [
               TextButton.icon(
                 onPressed: allSelected ? onClearSelection : onSelectAll,
-                icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
+                icon: Icon(allSelected ? appGlyph(Icons.deselect) : Icons.select_all),
                 label: Text(
                   allSelected
                       ? (isAr ? 'إلغاء التحديد' : 'Clear')

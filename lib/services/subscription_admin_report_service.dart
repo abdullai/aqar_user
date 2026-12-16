@@ -34,6 +34,21 @@ class SubscriptionAdminReportService {
       'downgraded': 'تخفيض',
       'paused': 'إيقاف مؤقت',
       'resumed': 'استئناف',
+      'subscription_started': 'بدء الاشتراك',
+      'subscription_renewed': 'تجديد الاشتراك',
+      'subscription_upgraded': 'ترقية الاشتراك',
+      'subscription_cancel_requested': 'طلب إلغاء الاشتراك',
+      'subscription_cancel_finalized': 'اكتمل إلغاء الاشتراك',
+      'subscription_expired': 'انتهى الاشتراك',
+      'subscription_activated': 'تفعيل الاشتراك',
+      'retention_offer_shown': 'عُرض الاحتفاظ بالاشتراك',
+      'retention_offer_accepted': 'قُبل عرض الاحتفاظ',
+      'retention_offer_declined': 'رُفض عرض الاحتفاظ',
+      'churn_feedback': 'ملاحظة إلغاء الاشتراك',
+      'topup_applied': 'إضافة رصيد',
+      'period_switched': 'تغيير مدة الاشتراك',
+      'admin_grant': 'منح من الإدارة',
+      'admin_cancel': 'إلغاء من الإدارة',
     };
     const en = <String, String>{
       'created': 'Subscription created',
@@ -51,10 +66,25 @@ class SubscriptionAdminReportService {
       'downgraded': 'Downgraded',
       'paused': 'Paused',
       'resumed': 'Resumed',
+      'subscription_started': 'Subscription started',
+      'subscription_renewed': 'Subscription renewed',
+      'subscription_upgraded': 'Subscription upgraded',
+      'subscription_cancel_requested': 'Cancellation requested',
+      'subscription_cancel_finalized': 'Cancellation completed',
+      'subscription_expired': 'Subscription expired',
+      'subscription_activated': 'Subscription activated',
+      'retention_offer_shown': 'Retention offer shown',
+      'retention_offer_accepted': 'Retention offer accepted',
+      'retention_offer_declined': 'Retention offer declined',
+      'churn_feedback': 'Cancellation note',
+      'topup_applied': 'Top-up applied',
+      'period_switched': 'Billing period changed',
+      'admin_grant': 'Granted by admin',
+      'admin_cancel': 'Canceled by admin',
     };
     if (key.isEmpty) return isAr ? 'حدث' : 'Event';
-    if (isAr) return ar[key] ?? raw.trim();
-    return en[key] ?? raw.trim();
+    if (isAr) return ar[key] ?? 'حدث اشتراك';
+    return en[key] ?? key.replaceAll('_', ' ');
   }
 
   Future<bool> isPlatformStaff() async {

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -326,7 +327,7 @@ class _ComplaintSubmitFormState extends State<ComplaintSubmitForm> {
                 ButtonSegment(
                   value: SupportContactChannel.inApp,
                   label: Text(l10n.supportComplaintChannelInApp),
-                  icon: const Icon(Icons.support_agent_outlined, size: 18),
+                  icon: Icon(appGlyph(Icons.support_agent_outlined), size: 18),
                 ),
               ],
               selected: _channel == null ? {} : {_channel!},
@@ -362,7 +363,7 @@ class _ComplaintSubmitFormState extends State<ComplaintSubmitForm> {
                   : Icon(
                       _channel == SupportContactChannel.whatsapp
                           ? Icons.chat_rounded
-                          : Icons.send_rounded,
+                          : appGlyph(Icons.send_rounded),
                     ),
               label: Text(
                 _channel == SupportContactChannel.whatsapp

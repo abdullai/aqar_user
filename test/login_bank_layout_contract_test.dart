@@ -23,8 +23,8 @@ void main() {
     expect(opsReturn, greaterThan(ops));
     expect(column, greaterThan(opsReturn));
     final columnBody = rowsBody.substring(column);
+    expect(columnBody.indexOf('_loginActionRow(signIn, nafath)'), lessThan(columnBody.indexOf("'حساب جديد'")));
     expect(columnBody.indexOf("'حساب جديد'"), lessThan(columnBody.indexOf("'الدخول كضيف'")));
-    expect(columnBody.contains('nafath,'), isTrue);
 
     final passwordCase = login.indexOf('case LoginMethodKind.password:');
     final passwordBreak = login.indexOf('break;', passwordCase);

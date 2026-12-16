@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -1869,7 +1870,7 @@ class _MapTypeToggle extends StatelessWidget {
             child: _typeRow(
               context,
               isAr ? 'قمر صناعي' : 'Satellite',
-              Icons.satellite_alt_outlined,
+              appGlyph(Icons.satellite_alt_outlined),
               MapType.satellite,
             ),
           ),
@@ -1943,7 +1944,7 @@ class _MapTypeToggle extends StatelessWidget {
   IconData _iconFor(MapType t) {
     switch (t) {
       case MapType.satellite:
-        return Icons.satellite_alt_outlined;
+        return appGlyph(Icons.satellite_alt_outlined);
       case MapType.terrain:
         return Icons.terrain_outlined;
       case MapType.hybrid:

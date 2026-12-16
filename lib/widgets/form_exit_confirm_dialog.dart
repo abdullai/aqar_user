@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -44,7 +45,7 @@ Future<bool> showFormExitLeaveConfirmDialog({
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       return AlertDialog(
-        icon: Icon(Icons.warning_amber_rounded, color: cs.error, size: 32),
+        icon: Icon(appGlyph(Icons.warning_amber_rounded), color: cs.error, size: 32),
         title: Text(
           l10n?.formExitLeaveTitle ??
               (isAr ? 'الخروج ومسح الحقول؟' : 'Leave and clear the fields?'),
@@ -110,7 +111,7 @@ Future<FormExitChoice?> showFormExitConfirmDialog({
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       return AlertDialog(
-        icon: Icon(Icons.edit_note_outlined, color: cs.primary, size: 32),
+        icon: Icon(appGlyph(Icons.edit_note_outlined), color: cs.primary, size: 32),
         title: Text(
           title ??
               (isAr ? 'هل تريد الإغلاق؟' : 'Leave this form?'),

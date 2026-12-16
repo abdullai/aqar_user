@@ -13,6 +13,7 @@ class SixDigitPinFields extends StatefulWidget {
     this.autofocus = false,
     this.hideSystemKeyboard = false,
     this.onChanged,
+    this.onCompleted,
     this.labelTextAlign = TextAlign.start,
   }) : assert(length > 0);
 
@@ -25,6 +26,7 @@ class SixDigitPinFields extends StatefulWidget {
   /// لوحة أرقام داخل الشاشة تتولى الإدخال، بلا لوحة النظام.
   final bool hideSystemKeyboard;
   final ValueChanged<String>? onChanged;
+  final VoidCallback? onCompleted;
   final TextAlign labelTextAlign;
 
   @override
@@ -33,6 +35,7 @@ class SixDigitPinFields extends StatefulWidget {
 
 class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
   late final FocusNode _focus;
+  bool _completedLatch = false;
 
   @override
   void initState() {
@@ -148,6 +151,7 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                 enabled: widget.enabled,
                 readOnly: widget.hideSystemKeyboard,
                 showCursor: false,
+                cursorWidth: 0,
                 autofocus: widget.hideSystemKeyboard ? false : widget.autofocus,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
@@ -163,7 +167,19 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                 inputFormatters: [
                   LatinDigitsOnlyFormatter(maxLength: widget.length),
                 ],
-                onChanged: widget.onChanged,
+                onChanged: (value) {
+                  widget.onChanged?.call(value);
+                  final digits = arabicAndPersianDigitsToLatin(value)
+                      .replaceAll(RegExp(r'[^0-9]'), '');
+                  if (digits.length >= widget.length) {
+                    if (_completedLatch) return;
+                    _completedLatch = true;
+                    widget.onCompleted?.call();
+                  } else {
+                    _completedLatch = false;
+                  }
+                },
+                contextMenuBuilder: (_, __) => const SizedBox.shrink(),
                 decoration: const InputDecoration(
                   counterText: '',
                   border: InputBorder.none,

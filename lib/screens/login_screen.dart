@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element, unused_field
 
 // lib/screens/login_screen.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -1881,7 +1882,7 @@ class _LoginScreenState extends State<LoginScreen>
                   child: const Padding(
                     padding: EdgeInsets.all(6),
                     child: Icon(
-                      Icons.priority_high_rounded,
+                      appGlyph(Icons.priority_high_rounded),
                       size: 18,
                       color: _bankColor,
                     ),
@@ -2038,8 +2039,9 @@ class _LoginScreenState extends State<LoginScreen>
     }
     return Column(
       children: [
+        _loginActionRow(signIn, nafath),
+        const SizedBox(height: 8),
         _loginActionRow(
-          signIn,
           _loginActionButton(
             label: _isAr ? 'حساب جديد' : 'New account',
             filled: true,
@@ -2061,10 +2063,6 @@ class _LoginScreenState extends State<LoginScreen>
                     }
                   },
           ),
-        ),
-        const SizedBox(height: 8),
-        _loginActionRow(
-          nafath,
           _loginActionButton(
             label: _isAr ? 'الدخول كضيف' : 'Guest',
             onPressed: _busy
@@ -2228,7 +2226,7 @@ class _LoginScreenState extends State<LoginScreen>
                 padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                 child: Row(
                   children: [
-                    Icon(Icons.person_rounded, color: cs.primary),
+                    Icon(appGlyph(Icons.person_rounded), color: cs.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -2311,7 +2309,7 @@ class _LoginScreenState extends State<LoginScreen>
         width: 44,
         height: 44,
         child: Center(
-          child: Icon(Icons.verified_rounded, color: _successColor),
+          child: Icon(appGlyph(Icons.verified_rounded), color: _successColor),
         ),
       );
     } else if (_usernameCheckDone &&
@@ -2463,7 +2461,7 @@ class _LoginScreenState extends State<LoginScreen>
           Row(
             children: [
               Icon(
-                Icons.security_rounded,
+                appGlyph(Icons.security_rounded),
                 color: _isLight ? const Color(0xFF92400E) : Colors.white,
               ),
               const SizedBox(width: 8),
@@ -2761,7 +2759,7 @@ class _MawthuqLoginSideIllustration extends StatelessWidget {
             left: -24,
             bottom: -24,
             child: Icon(
-              Icons.shield_rounded,
+              appGlyph(Icons.shield_rounded),
               size: 100,
               color: Colors.white.withValues(alpha: 0.06),
             ),
@@ -2784,7 +2782,7 @@ class _MawthuqLoginSideIllustration extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.verified_rounded,
+                        Icon(appGlyph(Icons.verified_rounded),
                             size: 14, color: Colors.white),
                         const SizedBox(width: 4),
                         Text(
@@ -3050,7 +3048,7 @@ class _MawthuqLoginSideIllustration extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
-                          Icons.verified_rounded,
+                          appGlyph(Icons.verified_rounded),
                           size: 12,
                           color: Color(0xFF0F766E),
                         ),

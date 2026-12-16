@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -598,7 +599,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
                         Navigator.pop(context, manual);
                       }
                     },
-                    icon: const Icon(Icons.edit_note_outlined),
+                    icon: Icon(appGlyph(Icons.edit_note_outlined)),
                     label: Text(
                       AppLocalizations.of(context)!.regaManualEntry,
                     ),

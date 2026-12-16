@@ -102,7 +102,7 @@ String _paidPriorityBadgeLabel(MarketPropertyRequestRow r, bool isAr) {
       return (
         label: _paidPriorityBadgeLabel(r, isAr),
         color: const Color(0xFF0B4D3E),
-        icon: Icons.workspace_premium_rounded,
+        icon: appGlyph(Icons.workspace_premium_rounded),
         pulse: true,
         prominent: true,
       );
@@ -118,7 +118,7 @@ String _paidPriorityBadgeLabel(MarketPropertyRequestRow r, bool isAr) {
       return (
         label: _paidPriorityBadgeLabel(r, isAr),
         color: const Color(0xFFF59E0B),
-        icon: Icons.star_rounded,
+        icon: appGlyph(Icons.star_rounded),
         pulse: true,
         prominent: false,
       );
@@ -126,7 +126,7 @@ String _paidPriorityBadgeLabel(MarketPropertyRequestRow r, bool isAr) {
       return (
         label: isAr ? 'مرن' : 'Flexible',
         color: const Color(0xFF64748B),
-        icon: Icons.timelapse_rounded,
+        icon: appGlyph(Icons.timelapse_rounded),
         pulse: false,
         prominent: false,
       );
@@ -2083,7 +2083,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
         final mainAction = canSubmitOffer
             ? ElevatedButton.icon(
                 onPressed: onSubmitOffer ?? onOpen,
-                icon: const Icon(Icons.handshake_outlined, size: 18),
+                icon: Icon(appGlyph(Icons.handshake_outlined), size: 18),
                 label: Text(
                   isAr ? 'إتمام الصفقة' : 'Complete deal',
                   maxLines: 1,
@@ -2925,7 +2925,7 @@ class _RealEstateCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.schedule_rounded,
+            appGlyph(Icons.schedule_rounded),
             size: 14,
             color: cs.primary,
           ),
@@ -2972,7 +2972,7 @@ class _RealEstateCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                Icons.schedule_rounded,
+                appGlyph(Icons.schedule_rounded),
                 size: 13,
                 color: isDark ? cs.primary : AqarBrandColors.primary,
               ),
@@ -3275,9 +3275,9 @@ class _RealEstateCard extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   reverseCurve: Curves.easeInCubic,
                 ),
-                constraints: const BoxConstraints.tightFor(
-                  width: 36,
-                  height: 36,
+                constraints: const BoxConstraints(
+                  minWidth: 240,
+                  maxWidth: 320,
                 ),
                 iconSize: 20,
                 icon:
@@ -3756,7 +3756,7 @@ class _RealEstateCard extends StatelessWidget {
                   const Padding(
                     padding: EdgeInsetsDirectional.only(start: 4),
                     child: Icon(
-                      Icons.verified_rounded,
+                      appGlyph(Icons.verified_rounded),
                       size: 17,
                       color: Color(0xFF10B981),
                     ),
@@ -4061,7 +4061,7 @@ class _RealEstateCard extends StatelessWidget {
                 ? () async => onAddToCart?.call()
                 : onOpenDetails),
         icon: Icon(
-            canAddToCart ? Icons.handshake_outlined : Icons.gavel_outlined),
+            canAddToCart ? appGlyph(Icons.handshake_outlined) : Icons.gavel_outlined),
         label: Text(
           canAddToCart
               ? (isAr ? 'إتمام الصفقة' : 'Complete deal')

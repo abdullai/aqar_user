@@ -5,8 +5,8 @@ import 'listing_workflow_stage.dart';
 /// Owner hub — فلترة الطلبات/العقارات عبر [ownerTabMatches] بمؤشرات داخلية:
 /// 0 انتظار مسوّقين، 1 التعاقد (بعد الموافقة حتى التصريح)، 2 توقف 72س، 3 ملغى، 4 محجوز، 5 منشور، 6 مكتمل.
 /// شريط التبويب في الواجهة (0..6) يضيف «العروض المقدمة» — انظر `ownerHubDisplayTabIndex`.
-/// Marketer hub tabs (داخل «صفحتي») — indices 0..6:
-/// 0 سوق، 1 عروضي، 2 تعاقد/موافقة، 3 تصريح 72س، 4 منشور/محجوز، 5 بدون إجراء 72، 6 مفسوخ.
+/// Marketer hub tabs (داخل «صفحتي») — indices 0..4:
+/// 0 سوق، 1 عروضي، 2 تصريح 72 ساعة بعد موافقة المالك، 3 بدون إجراء 72، 4 مفسوخ.
 class ListingStageUiHelper {
   ListingStageUiHelper._();
 
@@ -100,16 +100,13 @@ class ListingStageUiHelper {
             stage == ListingWorkflowStage.waitingMarketers;
       case 2:
         return involvedInContract &&
-            _marketerContractingStages.contains(stage);
+            stage != ListingWorkflowStage.published &&
+            stage != ListingWorkflowStage.reserved &&
+            (_marketerContractingStages.contains(stage) ||
+                _marketerPermitStages.contains(stage));
       case 3:
-        return involvedInContract && _marketerPermitStages.contains(stage);
-      case 4:
-        return publishedByMe &&
-            (stage == ListingWorkflowStage.published ||
-                stage == ListingWorkflowStage.reserved);
-      case 5:
         return involvedInContract && stage == ListingWorkflowStage.inactive72h;
-      case 6:
+      case 4:
         return involvedInContract &&
             (stage == ListingWorkflowStage.cancelled ||
                 stage == ListingWorkflowStage.contractCancelled ||

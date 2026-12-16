@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -479,6 +480,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
             controller: _tabs,
             children: [
               RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                 onRefresh: _load,
                 child: ListView.builder(
                   padding: const EdgeInsets.all(12),
@@ -679,6 +681,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
                 },
               ),
               RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                 onRefresh: _load,
                 child: _chatSuspensions.isEmpty
                     ? ListView(

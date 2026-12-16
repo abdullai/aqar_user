@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 /// بطاقة هوية مرتبة بصفوف جدول — تتقلص حسب العرض دون التفاف مزعج.
@@ -128,7 +129,7 @@ class SessionIdentityPanel extends StatelessWidget {
               row(
                 label: isAr ? 'الاسم' : 'Name',
                 value: name,
-                icon: Icons.person_outline_rounded,
+                icon: appGlyph(Icons.person_outline_rounded),
                 emphasize: true,
               ),
             if (id.isNotEmpty)

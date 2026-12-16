@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element, unused_element_parameter, unused_field, unused_local_variable
 
 // lib/screens/add_property_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -32,6 +33,7 @@ import '../core/listing/listing_media_seal.dart';
 import '../core/listing/listing_media_urls.dart';
 import '../core/listing/listing_storage_paths.dart';
 import '../core/listing/marketing_add_property_flow_config.dart';
+import '../core/subscription/marketing_subscription_resume_intent.dart';
 import '../core/listing/post_publish_nav_result.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/listing/property_type_catalog.dart';
@@ -50,6 +52,9 @@ import '../core/workflow/app_role_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show suspendAutoLock;
 import '../services/fal_license_service.dart';
+import '../services/profile_compliance_service.dart';
+import '../widgets/ad_license_entry_gate.dart';
+import 'subscriptions/subscriptions_root_screen.dart';
 import '../services/listing_image_similarity_service.dart';
 import '../services/location_hierarchy_service.dart';
 import '../services/marketing_flow_service.dart';
@@ -402,6 +407,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   // لا نضع صح مسبقاً — المستخدم يختار المصدر بنفسه.
   _AdLicenseSource _adLicenseSource = _AdLicenseSource.unset;
   bool? _hasRegaAdLicense;
+  bool _devComplianceCleared = false;
   bool _consentMarketNoLicense = false;
   bool _showPhoneOnMarket = false;
   final _regaAdLicenseNo = TextEditingController();
@@ -483,6 +489,88 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     final cached = (AccountRoleCache.snapshot?.accountType ?? '').trim();
     if (cached.isNotEmpty) return cached;
     return 'user';
+  }
+
+  Future<void> _onAdLicenseAnswer(bool? v) async {
+    if (v == true) {
+      final marketing =
+          AppRoleHelper.isMarketingAccountType(_resolvedAccountType);
+      if (!marketing) {
+        var name = '';
+        try {
+          final row = await ProfileComplianceService.loadProfileRow(_sb);
+          name = (row?['full_name_ar'] ??
+                  row?['full_name'] ??
+                  row?['full_name_en'] ??
+                  '')
+              .toString();
+        } catch (_) {}
+        if (!mounted) return;
+        await showOwnerFalUpgradeDialog(
+          context: context,
+          isAr: _isAr,
+          accountType: _resolvedAccountType,
+          fullName: name,
+        );
+        if (!mounted) return;
+        setState(() {
+          _hasRegaAdLicense = null;
+          _adLicenseSource = _AdLicenseSource.unset;
+        });
+        return;
+      }
+      var gate = await runMarketerAdLicenseGate(
+        context: context,
+        isAr: _isAr,
+        accountType: _resolvedAccountType,
+        devComplianceCleared: _devComplianceCleared,
+      );
+      if (!mounted) return;
+      if (gate == MarketerLicenseGate.needsPlan) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => SubscriptionsRootScreen(
+              lang: widget.lang,
+              accountType: _resolvedAccountType,
+              resumeAfterPurchase: const MarketingSubscriptionResumeIntent(
+                kind: MarketingSubscriptionResumeKind.addPropertyListing,
+              ),
+            ),
+          ),
+        );
+        if (!mounted) return;
+        gate = await runMarketerAdLicenseGate(
+          context: context,
+          isAr: _isAr,
+          accountType: _resolvedAccountType,
+          devComplianceCleared: _devComplianceCleared,
+        );
+      }
+      if (gate != MarketerLicenseGate.proceed) {
+        setState(() {
+          _hasRegaAdLicense = null;
+          _adLicenseSource = _AdLicenseSource.unset;
+        });
+        return;
+      }
+      _devComplianceCleared = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _hasRegaAdLicense = v;
+      _licenseStepError = null;
+      _error = null;
+      if (v == true) {
+        _adLicenseSource = _AdLicenseSource.inApp;
+        _consentMarketNoLicense = false;
+      } else if (v == false) {
+        _adLicenseSource = _AdLicenseSource.none;
+        _regaVerifyOk = null;
+        _regaVerifyBanner = null;
+      } else {
+        _adLicenseSource = _AdLicenseSource.unset;
+      }
+    });
   }
 
   String get _advertiserRoleLabel => SubscriptionService.planAudienceLabel(
@@ -2478,7 +2566,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.video_file_outlined),
+                    leading: Icon(appGlyph(Icons.video_file_outlined)),
                     title: Text(_isAr ? 'فيديو من ملف' : 'Video from file'),
                     onTap: () {
                       Navigator.pop(ctx);
@@ -2587,7 +2675,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     },
                   ),
                 ListTile(
-                  leading: const Icon(Icons.video_file_outlined),
+                  leading: Icon(appGlyph(Icons.video_file_outlined)),
                   title: Text(_isAr ? 'فيديو من ملف' : 'Video from file'),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -3383,7 +3471,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     final choice = await showAdaptivePostPublishDialog(
       context: context,
       isAr: _isAr,
-      leadingIcon: Icons.handshake_outlined,
+      leadingIcon: appGlyph(Icons.handshake_outlined),
       accentColor: const Color(0xFF0F766E),
       title: t?.listingPublishMarketingSuccessTitle ??
           (_isAr ? 'تم إرسال طلب التسويق' : 'Marketing request sent'),
@@ -5988,7 +6076,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.video_file_outlined),
+                leading: Icon(appGlyph(Icons.video_file_outlined)),
                 title: Text(_isAr ? 'ملف فيديو' : 'Video file'),
                 onTap: () => Navigator.pop(ctx, 'file'),
               ),
@@ -6174,26 +6262,10 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                                 isAr: _isAr,
                                                 hasRegaAdLicense:
                                                     _hasRegaAdLicense,
-                                                onHasRegaAdLicenseChanged:
-                                                    (v) => setState(() {
-                                                  _hasRegaAdLicense = v;
-                                                  _licenseStepError = null;
-                                                  _error = null;
-                                                  if (v == true) {
-                                                    _adLicenseSource =
-                                                        _AdLicenseSource.inApp;
-                                                    _consentMarketNoLicense =
-                                                        false;
-                                                  } else if (v == false) {
-                                                    _adLicenseSource =
-                                                        _AdLicenseSource.none;
-                                                    _regaVerifyOk = null;
-                                                    _regaVerifyBanner = null;
-                                                  } else {
-                                                    _adLicenseSource =
-                                                        _AdLicenseSource.unset;
-                                                  }
-                                                }),
+                                                onHasRegaAdLicenseChanged: (v) =>
+                                                    unawaited(
+                                                  _onAdLicenseAnswer(v),
+                                                ),
                                                 licenseController:
                                                     _regaAdLicenseNo,
                                                 consentMarket:
@@ -7317,7 +7389,7 @@ class _HeaderCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
-              Icons.add_home_work_outlined,
+              appGlyph(Icons.add_home_work_outlined),
               color: Color(0xFF0F766E),
             ),
           ),
@@ -10114,7 +10186,7 @@ class _CommissionKindQuestion extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.percent, size: 18, color: cs.primary),
+              Icon(appGlyph(Icons.percent), size: 18, color: cs.primary),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

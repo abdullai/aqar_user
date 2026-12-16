@@ -133,13 +133,12 @@ void webInAppHistorySealAuth({
 
 void _onPopState(html.Event _) {
   final i = _readIndex(html.window.history.state);
-  if (i != null && _programmaticBackTarget == i) {
-    _idx = i;
+  // رجوع زر X يزامن التاريخ فقط. أي popstate بعده لا يُغلق طبقة ثانية
+  // ولا يعيد الرئيسية — حتى لو لم يطابق رقم الحالة.
+  if (_programmaticBackTarget != null) {
+    if (i != null) _idx = i;
     _clearProgrammaticBack();
     return;
-  }
-  if (_programmaticBackTarget != null) {
-    _clearProgrammaticBack();
   }
   if (_hold > 0) {
     webInAppHistoryTrapLeaving();

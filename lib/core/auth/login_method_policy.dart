@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -96,12 +97,12 @@ class LoginMethodSnapshot {
       !preferPassword && showAnyQuickUnlock && hasSession;
 
   IconData get tabIcon {
-    if (!quickUnlockActive) return Icons.password_rounded;
+    if (!quickUnlockActive) return appGlyph(Icons.password_rounded);
     if (showFace && !showFingerprint && !showPin) {
       return Icons.face_retouching_natural_rounded;
     }
     if (showFingerprint && !showFace) return Icons.fingerprint_rounded;
-    if (showPin && !showFace && !showFingerprint) return Icons.pin_rounded;
+    if (showPin && !showFace && !showFingerprint) return appGlyph(Icons.pin_rounded);
     return Icons.fingerprint_rounded;
   }
 

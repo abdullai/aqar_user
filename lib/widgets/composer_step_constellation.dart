@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -96,7 +97,7 @@ class _StarDot extends StatelessWidget {
     return Transform.rotate(
       angle: current ? pulse * 0.35 : 0,
       child: Icon(
-        lit || current ? Icons.star_rounded : Icons.star_outline_rounded,
+        lit || current ? appGlyph(Icons.star_rounded) : appGlyph(Icons.star_outline_rounded),
         size: size * t,
         color: lit || current
             ? color.withValues(alpha: current ? 1 : 0.7)

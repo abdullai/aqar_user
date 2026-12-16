@@ -39,6 +39,11 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
   int _campaignUnread = 0;
   List<InboxOverflowAction> _chatOverflow = const [];
   ValueChanged<String>? _onChatOverflow;
+  VoidCallback? _toggleChatSearch;
+
+  void _bindChatSearch(VoidCallback toggle) {
+    _toggleChatSearch = toggle;
+  }
 
   void _bindChatOverflow(
     List<InboxOverflowAction> actions,
@@ -161,18 +166,27 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
     );
   }
 
-  Widget _chatTitleOverflow() {
-    if (_tabCtrl.index != 1 || _chatOverflow.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return inboxOverflowMenuButton(
-      actions: _chatOverflow,
-      onSelected: _onChatOverflow,
-      tooltip: widget.isAr ? 'المزيد' : 'More',
+  Widget _chatTitleTools() {
+    if (_tabCtrl.index != 1) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: widget.isAr ? 'بحث' : 'Search',
+          onPressed: _toggleChatSearch,
+          icon: const Icon(Icons.search_rounded),
+        ),
+        if (_chatOverflow.isNotEmpty)
+          inboxOverflowMenuButton(
+            actions: _chatOverflow,
+            onSelected: _onChatOverflow,
+            tooltip: widget.isAr ? 'المزيد' : 'More',
+          ),
+      ],
     );
   }
 
-  Widget _tabBarMaterial(BuildContext context) {
+  Widget _tabBarMaterial(BuildContext context, {required bool hideToolsInTabBar}) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     return Material(
@@ -202,7 +216,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
         ],
             ),
           ),
-          _chatTitleOverflow(),
+          if (hideToolsInTabBar) const SizedBox.shrink() else _chatTitleTools(),
         ],
       ),
     );
@@ -243,6 +257,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
               embedInParentDashboardShell: true,
               onInboxSurfaceChanged: _refreshBadges,
               onBindOverflow: _bindChatOverflow,
+              onBindSearch: _bindChatSearch,
             ),
           );
         },
@@ -261,6 +276,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
           embedInParentDashboardShell: true,
           onInboxSurfaceChanged: _refreshBadges,
           onBindOverflow: _bindChatOverflow,
+          onBindSearch: _bindChatSearch,
         ),
         InAppNotificationsPage(
           lang: widget.lang,
@@ -285,7 +301,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _tabBarMaterial(context),
+              _tabBarMaterial(context, hideToolsInTabBar: false),
               Expanded(child: _hubBody(context)),
             ],
           ),
@@ -305,9 +321,10 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
                 )
               : null,
           title: Text(l10n.communicationHubTitle),
+          actions: [_chatTitleTools()],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
-            child: _tabBarMaterial(context),
+            child: _tabBarMaterial(context, hideToolsInTabBar: true),
           ),
         ),
         body: _hubBody(context),

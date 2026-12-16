@@ -82,4 +82,18 @@ class ViewportScrollPolicy {
 
   static bool isDesktopLike(BuildContext context) =>
       !isCompactTouchLike(context);
+
+  /// سحب قصير من أعلى الصفحة لا يبدأ تحميلاً. التحديث المقصود يتم بزر «تحديث».
+  static bool deliberatePull(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.metrics.extentBefore > 4) return false;
+    if (notification is OverscrollNotification) {
+      return notification.overscroll <= -48;
+    }
+    if (notification is ScrollUpdateNotification) {
+      return notification.metrics.pixels <= -48;
+    }
+    return notification is ScrollStartNotification ||
+        notification is ScrollEndNotification;
+  }
 }

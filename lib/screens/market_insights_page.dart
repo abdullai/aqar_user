@@ -1,8 +1,10 @@
 // lib/screens/market_insights_page.dart
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -310,6 +312,7 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
 
   Widget _tabPlaceholder(BuildContext context, ColorScheme cs) {
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       color: cs.primary,
       onRefresh: () => _load(),
       child: LayoutBuilder(
@@ -483,6 +486,7 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
   ) {
     final s = _snap!;
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       color: cs.primary,
       onRefresh: () => _load(),
       child: LayoutBuilder(
@@ -540,13 +544,13 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
                   MarketInsightsKpiTile(
                     label: l10n.marketInsightsNew30d,
                     value: _num(s.listings.newLast30d),
-                    icon: Icons.calendar_month_rounded,
+                    icon: appGlyph(Icons.calendar_month_rounded),
                     colorScheme: cs,
                   ),
                   MarketInsightsKpiTile(
                     label: l10n.marketInsightsFeatured,
                     value: _num(s.listings.featuredTotal),
-                    icon: Icons.star_outline_rounded,
+                    icon: appGlyph(Icons.star_outline_rounded),
                     colorScheme: cs,
                   ),
                 ],
@@ -569,6 +573,7 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
         (MediaQuery.sizeOf(context).shortestSide * 0.42).clamp(170.0, 240.0);
 
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       color: cs.primary,
       onRefresh: () => _load(),
       child: ListView(

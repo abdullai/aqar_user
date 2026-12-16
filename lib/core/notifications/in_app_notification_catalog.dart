@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -99,6 +100,13 @@ abstract final class InAppDataKeys {
 
 /// عرض موحّد (أيقونة + لون) لأي إشعار في التطبيق.
 abstract final class InAppNotificationCatalog {
+  /// إعلان إدارة المنصة للجميع: `data.audience` = platform أو all.
+  static bool isPlatformBroadcast(Map<String, dynamic> row) {
+    final data = parseDataColumn(row);
+    final audience = (data['audience'] ?? '').toString().trim().toLowerCase();
+    return audience == 'platform' || audience == 'all';
+  }
+
   static Map<String, dynamic> parseDataColumn(Map<String, dynamic> row) {
     final raw = row['data'];
     if (raw is Map) return Map<String, dynamic>.from(raw);
@@ -299,14 +307,14 @@ abstract final class InAppNotificationCatalog {
     final et = entityType.toLowerCase().trim();
 
     if (t.startsWith('viewing_')) return Icons.event_available_rounded;
-    if (t == 'saved_search_match') return Icons.travel_explore_rounded;
+    if (t == 'saved_search_match') return appGlyph(Icons.travel_explore_rounded);
     if (t == 'listing_under_review' || t == 'listing_image_review') {
       return Icons.fact_check_rounded;
     }
 
     switch (et) {
       case InAppEntityTypes.billingTransaction:
-        return Icons.receipt_long_rounded;
+        return appGlyph(Icons.receipt_long_rounded);
       case InAppEntityTypes.listingRequest:
         return Icons.assignment_rounded;
       case InAppEntityTypes.listingOffer:
@@ -314,7 +322,7 @@ abstract final class InAppNotificationCatalog {
       case InAppEntityTypes.listingContract:
         return Icons.description_rounded;
       case InAppEntityTypes.listingPermit:
-        return Icons.verified_rounded;
+        return appGlyph(Icons.verified_rounded);
       case InAppEntityTypes.property:
         return Icons.home_work_rounded;
     }
@@ -337,7 +345,7 @@ abstract final class InAppNotificationCatalog {
         return Icons.cancel_rounded;
       case InAppNotifTypes.listingRequestSubmitted:
       case InAppNotifTypes.propertyCreated:
-        return Icons.post_add_rounded;
+        return appGlyph(Icons.post_add_rounded);
       case InAppNotifTypes.permitPackageSubmitted:
         return Icons.fact_check_rounded;
       case InAppNotifTypes.photoShootRequested:
@@ -355,14 +363,14 @@ abstract final class InAppNotificationCatalog {
       case InAppNotifTypes.listingReported:
         return Icons.flag_outlined;
       case InAppNotifTypes.listingReportEscalated:
-        return Icons.priority_high_rounded;
+        return appGlyph(Icons.priority_high_rounded);
       case InAppNotifTypes.contractCreated:
       case 'contract_signed':
       case InAppNotifTypes.contractPendingSignature:
         return Icons.description_rounded;
       case InAppNotifTypes.permitSubmitted:
       case 'permit_issued':
-        return Icons.verified_rounded;
+        return appGlyph(Icons.verified_rounded);
       case InAppNotifTypes.reservation:
       case 'booking':
         return Icons.event_available_rounded;
@@ -372,11 +380,11 @@ abstract final class InAppNotificationCatalog {
         return Icons.chat_bubble_rounded;
       case 'otp':
       case 'verification':
-        return Icons.sms_rounded;
+        return appGlyph(Icons.sms_rounded);
       case 'payment':
-        return Icons.payments_rounded;
+        return appGlyph(Icons.payments_rounded);
       case InAppNotifTypes.billingPaymentSuccess:
-        return Icons.receipt_long_rounded;
+        return appGlyph(Icons.receipt_long_rounded);
       case InAppNotifTypes.billingAutoRenewFailed:
       case InAppNotifTypes.billingPaymentFailed:
         return Icons.credit_card_off_rounded;
@@ -387,7 +395,7 @@ abstract final class InAppNotificationCatalog {
       case InAppNotifTypes.system:
         return Icons.info_rounded;
       default:
-        return Icons.notifications_active_rounded;
+        return appGlyph(Icons.notifications_active_rounded);
     }
   }
 

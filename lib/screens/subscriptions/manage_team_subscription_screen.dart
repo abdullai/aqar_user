@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/workflow/app_role_helper.dart';
@@ -84,6 +85,7 @@ class _ManageTeamSubscriptionScreenState
     final pct = _seatLimit > 0 ? _memberCount / _seatLimit : 0.0;
     final atLimit = _memberCount >= _seatLimit;
     return RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),

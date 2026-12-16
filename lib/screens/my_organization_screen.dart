@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import '../widgets/aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -509,6 +510,7 @@ class _TeamDashboardBodyState extends State<_TeamDashboardBody> {
     return AqarScrollbarShell(
       thumbVisibility: MediaQuery.sizeOf(context).width >= 700,
       child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -756,6 +758,7 @@ class _OrganizationRolesTabState extends State<_OrganizationRolesTab> {
     return AqarScrollbarShell(
       thumbVisibility: MediaQuery.sizeOf(context).width >= 700,
       child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _load,
         child: ListView.builder(
           padding: const EdgeInsets.all(12),

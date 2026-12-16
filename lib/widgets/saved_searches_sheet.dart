@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -312,7 +313,7 @@ class _SavedSearchPopoverState extends State<_SavedSearchPopover> {
             tooltip: ar ? 'التنبيه' : 'Alerts',
             icon: Icon(
               s.notify
-                  ? Icons.notifications_active_rounded
+                  ? appGlyph(Icons.notifications_active_rounded)
                   : Icons.notifications_off_outlined,
               color: s.notify ? cs.primary : null,
             ),

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -333,7 +334,7 @@ class PlanDetailsScreen extends StatelessWidget {
               Icon(
                 isTrial
                     ? Icons.card_giftcard_outlined
-                    : Icons.workspace_premium_outlined,
+                    : appGlyph(Icons.workspace_premium_outlined),
                 color: cs.primary,
                 size: 22,
               ),

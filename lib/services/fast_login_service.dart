@@ -55,6 +55,7 @@ class FastLoginService {
 
   /// ✅ وقت آخر عرض للرسالة (اختياري)
   static const _kPromptLastShownAt = 'fast_prompt_last_shown_at';
+  static const _kPromptLaterSignIn = 'fast_prompt_later_sign_in';
 
   static const _kCtxUid = 'fast_ctx_uid';
   static const _kCtxDisplayName = 'fast_ctx_display_name';
@@ -390,6 +391,16 @@ class FastLoginService {
 
   static Future<void> markPromptLater() async {
     await setPromptState('later');
+    final p = await _prefs();
+    final at = Supabase.instance.client.auth.currentUser?.lastSignInAt ?? '';
+    await p.setString(_kPromptLaterSignIn, at);
+  }
+
+  static Future<void> reopenOfferAfterDisable() async {
+    final p = await _prefs();
+    await p.remove(_kPromptState);
+    await p.remove(_kPromptLastShownAt);
+    await p.remove(_kPromptLaterSignIn);
   }
 
   static Future<void> markPromptDone() async {
@@ -429,6 +440,13 @@ class FastLoginService {
     }
     final st = await promptState();
     if (st == 'done') return false;
+    if (st == 'later') {
+      final p = await _prefs();
+      final stored = p.getString(_kPromptLaterSignIn) ?? '';
+      final now =
+          Supabase.instance.client.auth.currentUser?.lastSignInAt ?? '';
+      return stored.isEmpty || (now.isNotEmpty && now != stored);
+    }
 
     final last = await getPromptLastShownAtMs();
     if (last == null) return true;
@@ -452,6 +470,7 @@ class FastLoginService {
       await _deletePinHash();
       await p.remove(_kPinLength);
       await clearPinFailState();
+      await reopenOfferAfterDisable();
     }
     await p.setBool(_kPinEnabled, enabled);
     if (enabled) {

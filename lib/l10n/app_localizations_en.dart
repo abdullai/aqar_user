@@ -569,7 +569,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportHubTicketsTab => 'Tickets';
 
   @override
-  String get supportHubComplaintTab => 'In-app complaint';
+  String get supportHubComplaintTab => 'New ticket';
 
   @override
   String get supportHubNeedLogin => 'Log in to access support';
@@ -1860,14 +1860,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingMarketerTabPermit72Body =>
-      'The 72-hour permit window. Finish the action before it ends.';
+      'Right after the owner approves, the request appears here. From the card: track, issue the REGA listing, and publish it within 72 hours.';
 
   @override
   String get onboardingMarketerTabInactiveTitle => 'Inactive 72h';
 
   @override
   String get onboardingMarketerTabInactiveBody =>
-      'Anything that stalled for 72 hours without action appears here.';
+      'If 72 hours pass without publishing, the request moves here. The card can grant another chance.';
 
   @override
   String get onboardingMarketerTabPublishedTitle => 'Published / reserved';

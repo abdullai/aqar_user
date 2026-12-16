@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -50,7 +51,7 @@ abstract final class MarketRequestDetailFacts {
 
     final code = (row.requestPublicCode ?? '').trim();
     final ten = code.isEmpty ? '' : DisplayIds.tenDigit(code);
-    add(Icons.tag_rounded, isAr ? 'رقم الطلب' : 'Request no.', ten, copy: ten);
+    add(appGlyph(Icons.tag_rounded), isAr ? 'رقم الطلب' : 'Request no.', ten, copy: ten);
 
     final typeLabel = PropertyTypeCatalog.label(row.propertyType, isAr);
     add(Icons.home_work_outlined, isAr ? 'نوع العقار' : 'Property type', typeLabel);
@@ -60,7 +61,7 @@ abstract final class MarketRequestDetailFacts {
         : (row.purpose == 'purchase' || row.purpose == 'sale'
             ? (isAr ? 'للبيع' : 'For sale')
             : '');
-    add(Icons.swap_horiz_rounded, isAr ? 'نوع الطلب' : 'Request type', purposeLabel);
+    add(appGlyph(Icons.swap_horiz_rounded), isAr ? 'نوع الطلب' : 'Request type', purposeLabel);
 
     add(
       Icons.flag_outlined,
@@ -140,7 +141,7 @@ abstract final class MarketRequestDetailFacts {
 
     if (row.purpose == 'rent') {
       add(
-        Icons.calendar_month_outlined,
+        appGlyph(Icons.calendar_month_outlined),
         isAr ? 'مدة الإيجار' : 'Rent term',
         _rentTermLabel(d, isAr),
       );

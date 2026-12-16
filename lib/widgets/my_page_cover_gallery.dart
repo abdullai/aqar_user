@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/listing/listing_media_urls.dart';
@@ -125,8 +126,8 @@ class _MyPageCoverGalleryState extends State<MyPageCoverGallery> {
                             onPressed: () => setState(() => _muted = !_muted),
                             icon: Icon(
                               _muted
-                                  ? Icons.volume_off_rounded
-                                  : Icons.volume_up_rounded,
+                                  ? appGlyph(Icons.volume_off_rounded)
+                                  : appGlyph(Icons.volume_up_rounded),
                               color: Colors.white,
                             ),
                           ),

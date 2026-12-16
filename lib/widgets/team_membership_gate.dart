@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -214,7 +215,7 @@ class TeamMembershipGate {
     final go = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: Icon(Icons.workspace_premium_outlined, color: Theme.of(ctx).colorScheme.primary),
+        icon: Icon(appGlyph(Icons.workspace_premium_outlined), color: Theme.of(ctx).colorScheme.primary),
         title: Text(isAr ? 'اشتراك المنصّة مطلوب' : 'Platform subscription required'),
         content: Text(
           forApproveJoin
@@ -266,7 +267,7 @@ class TeamMembershipGate {
     final go = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: Icon(Icons.group_off_outlined, color: Theme.of(ctx).colorScheme.error),
+        icon: Icon(appGlyph(Icons.group_off_outlined), color: Theme.of(ctx).colorScheme.error),
         title: Text(isAr ? 'اكتملت مقاعد الفريق' : 'Team seats full'),
         content: Text(
           isAr

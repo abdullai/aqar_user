@@ -46,9 +46,10 @@ void aqarFieldTap({
   onTap?.call();
 }
 
-/// قائمة فارغة تُطفئ اقتراح البطاقات وحفظ كلمة المرور في المتصفح.
+/// تلميح فارغ يُطفئ شريط البطاقات والموقع وكلمة المرور فوق لوحة الجهاز.
+/// الحقول التي تطلب تلميحاً صريحاً (دخول) تحتفظ به.
 Iterable<String> aqarAutofillHints(Iterable<String>? hints) {
-  if (hints == null || hints.isEmpty) return const <String>[];
+  if (hints == null || hints.isEmpty) return const <String>['off'];
   return hints;
 }
 
@@ -89,7 +90,7 @@ class AqarTextField extends StatelessWidget {
     this.autofillHints,
     this.enableSuggestions = true,
     this.autocorrect = true,
-    this.selectAllOnDoubleTap = true,
+    this.selectAllOnDoubleTap = false,
     this.cursorColor,
     this.showCursor,
     this.buildCounter,
@@ -140,6 +141,7 @@ class AqarTextField extends StatelessWidget {
       );
     }
 
+    final tapSelectsAll = selectAllOnDoubleTap && controller != null;
     final mergedDecoration = decoration != null
         ? aqarMergeInputDecoration(context, decoration)
         : decoration;
@@ -176,8 +178,7 @@ class AqarTextField extends StatelessWidget {
 
     final effectiveStyle = AqarEditableDefaults.styleFor(context, style);
     final hints = aqarAutofillHints(autofillHints);
-    final quietKeyboard =
-        hints.isEmpty || kIsWeb || compact || numeric || obscureText;
+    final quietKeyboard = numeric || obscureText;
 
     final field = TextField(
       controller: controller,
@@ -187,7 +188,7 @@ class AqarTextField extends StatelessWidget {
       textInputAction: resolvedAction,
       obscureText: obscureText,
       onSubmitted: onSubmitted,
-      onTap: handleTap,
+      onTap: (onTap == null && !tapSelectsAll) ? null : handleTap,
       onChanged: onChanged,
       autofocus: autofocus,
       enabled: enabled,
@@ -233,9 +234,7 @@ class AqarTextField extends StatelessWidget {
         obscureText: obscureText,
         numeric: numeric,
       ),
-      contextMenuBuilder: obscureText
-          ? AqarEditableDefaults.hiddenContextMenu
-          : AqarEditableDefaults.contextMenu,
+      contextMenuBuilder: AqarEditableDefaults.contextMenu,
       onEditingComplete: resolvedAction == TextInputAction.next
           ? () {
               AppHaptics.selection();
@@ -273,7 +272,7 @@ class AqarTextFormField extends FormField<String> {
     this.autofillHints,
     this.enableSuggestions = true,
     this.autocorrect = true,
-    this.selectAllOnDoubleTap = true,
+    this.selectAllOnDoubleTap = false,
     this.textCapitalization = TextCapitalization.none,
     this.localeScript,
     String? initialValue,
@@ -330,10 +329,11 @@ class AqarTextFormField extends FormField<String> {
               );
             }
 
+            final tapSelectsAll =
+                selectAllOnDoubleTap && state._effectiveController.text.isNotEmpty;
             final effectiveStyle = AqarEditableDefaults.styleFor(ctx, style);
             final hints = aqarAutofillHints(autofillHints);
-            final quietKeyboard =
-                hints.isEmpty || kIsWeb || compact || numeric || obscureText;
+            final quietKeyboard = numeric || obscureText;
 
             return TextField(
               controller: state._effectiveController,
@@ -345,7 +345,7 @@ class AqarTextFormField extends FormField<String> {
               textInputAction: resolvedAction,
               obscureText: obscureText,
               onSubmitted: onFieldSubmitted,
-              onTap: handleTap,
+              onTap: (onTap == null && !tapSelectsAll) ? null : handleTap,
               onChanged: (value) {
                 field.didChange(value);
                 onChanged?.call(value);
@@ -389,9 +389,7 @@ class AqarTextFormField extends FormField<String> {
                 obscureText: obscureText,
                 numeric: numeric,
               ),
-              contextMenuBuilder: obscureText
-                  ? AqarEditableDefaults.hiddenContextMenu
-                  : AqarEditableDefaults.contextMenu,
+              contextMenuBuilder: AqarEditableDefaults.contextMenu,
               onTapOutside: AppOutsideUnfocus.unfocusEditableFromOutsidePointer,
               onEditingComplete: resolvedAction == TextInputAction.next
                   ? () {

@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:flutter/material.dart';
@@ -370,7 +371,7 @@ class _PeerProfileBodyState extends State<_PeerProfileBody> {
         children: [
           Row(
             children: [
-              Icon(Icons.star_rate_rounded, color: Colors.amber.shade700),
+              Icon(appGlyph(Icons.star_rate_rounded), color: Colors.amber.shade700),
               const SizedBox(width: 8),
               Text(
                 ar ? 'التقييم' : 'Rating',

@@ -91,24 +91,72 @@ extension _UserDashboardStateActions on _UserDashboardState {
         res == 'home' ||
         (res is PostPublishNavResult && res.revealOnHome);
     if (res == 'another') {
-      await _reloadAll();
+      unawaited(_reloadAll());
       return;
     }
     if (published) {
-      await _reloadAll();
-      if (mounted) _ss(() => _tabIndex = 0);
+      _surfaceFreshPublish(
+        res is PostPublishNavResult
+            ? res
+            : const PostPublishNavResult(
+                kind: PostPublishKind.liveHome,
+              ),
+      );
+      unawaited(_reloadAll());
       return;
     }
     if (res is PostPublishNavResult &&
         res.kind == PostPublishKind.marketingDesk) {
-      await _reloadAll();
-      if (mounted) _ss(() => _tabIndex = 1);
+      _surfaceUnlicensedOnAdvertiserTab();
+      unawaited(_reloadAll());
       return;
     }
     final origin = _tabBeforePlusComposer;
     if (origin != null && mounted && _tabIndex != origin) {
       _ss(() => _tabIndex = origin);
     }
+  }
+
+  /// إعلان مرخّص: يظهر أعلى الرئيسية فوراً، والتحميل يكمل في الخلفية.
+  void _surfaceFreshPublish(PostPublishNavResult res) {
+    final propertyId = (res.propertyId ?? '').trim();
+    final marketId = (res.marketRequestId ?? '').trim();
+    if (propertyId.isNotEmpty) _homeRevealOwnPropertyId = propertyId;
+    if (marketId.isNotEmpty) _homeRevealOwnMarketRequestId = marketId;
+    if (propertyId.isNotEmpty || marketId.isNotEmpty) {
+      _homeRevealOwnUntil = DateTime.now().add(const Duration(minutes: 3));
+    }
+    _ss(() {
+      _dashboardTabWriteAllowed = true;
+      _tabIndex = 0;
+      _homeFeedKind = HomeFeedKind.all;
+    });
+    unawaited(_prefetchRevealedHomeItems());
+    _showNotification(
+      _isArabic ? 'ظهر في الرئيسية' : 'Live on Home',
+      _isArabic
+          ? 'الإعلان في أعلى السوق الآن، وبقية البطاقات تُحدَّث في الخلفية.'
+          : 'The listing is at the top of the market now. The rest of the cards refresh in the background.',
+      playSound: true,
+    );
+  }
+
+  /// إعلان بلا رخصة: السوق العام يتحدّث، والحساب يراه في أول تبويب «كمعلن».
+  void _surfaceUnlicensedOnAdvertiserTab() {
+    _ss(() {
+      _dashboardTabWriteAllowed = true;
+      _tabIndex = 1;
+    });
+    _setMarketerPublisherHubMode(1);
+    unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
+    unawaited(_loadMarketHomeRequests(force: true));
+    _showNotification(
+      _isArabic ? 'في تبويب كمعلن' : 'In As advertiser',
+      _isArabic
+          ? 'الإعلان بلا رخصة يظهر في السوق العام وفي أول تبويب كمعلن، لا في سوقك كمسوّق.'
+          : 'An unlicensed listing shows in the public market and the first As advertiser tab, not in your marketer market.',
+      playSound: true,
+    );
   }
 
   /// بعد إغلاق إدارتي: حدّث الشارات فقط — لا [_reloadAll] الثقيل.
@@ -266,6 +314,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
         }
       }
 
+      unawaited(_clearAdvSearchDraftPrefs());
       InAppNotificationHub.setSessionUsername(null);
       InAppNotificationHub.setSessionUserId(null);
       InAppNotificationHub.dismiss();
@@ -461,8 +510,10 @@ extension _UserDashboardStateActions on _UserDashboardState {
           : idx == 1
               ? (ar ? 'عروضي' : 'My offers')
               : idx == 2
-                  ? (ar ? 'تم الموافقة' : 'Approved')
-                  : (ar ? 'إعلاناتي' : 'My listings');
+                  ? (ar ? 'التصريح 72 ساعة' : 'Permit 72h')
+                  : idx == 3
+                      ? (ar ? 'بدون إجراء 72' : 'Inactive 72h')
+                      : (ar ? 'مفسوخ / ملغى' : 'Terminated');
       await _openMyPageListingsMap(
         contextProperties: _marketerListingsForCurrentTab(idx),
         contextTitle: ctx,
@@ -852,7 +903,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
                     const Divider(height: 16),
                     if (showListing)
                       choiceTile(
-                        icon: Icons.domain_add_rounded,
+                        icon: appGlyph(Icons.domain_add_rounded),
                         background: cs.primaryContainer,
                         foreground: cs.onPrimaryContainer,
                         title: t.navAdd,
@@ -863,7 +914,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
                       ),
                     if (showRequest)
                       choiceTile(
-                        icon: Icons.travel_explore_rounded,
+                        icon: appGlyph(Icons.travel_explore_rounded),
                         background: cs.secondaryContainer,
                         foreground: cs.onSecondaryContainer,
                         title: widget.isAr ? 'طلب عقاري' : 'Property request',
@@ -1129,64 +1180,63 @@ extension _UserDashboardStateActions on _UserDashboardState {
       fullscreenDialog: true,
       settings: const RouteSettings(name: '/listing/details'),
       builder: (_) => details.PropertyDetailsPage(
-          property: p,
-          isAr: widget.isAr,
-          currentUserId: _isGuest ? 'guest' : _uid,
-          ownerUsername: ownerForDetails,
-          marketingRequestId: marketingRequestId,
-          marketingInviteId: marketingInviteId,
-          embedAppBar: false,
-          allowMarketingOffer: allowMarketingOffer,
-          marketerHubPhase: marketerHubPhase,
-          onPublishMarketingListing: onPublishMarketingListing,
-          onReportLicenseMismatch: onReportLicenseMismatch,
-          isFavorite: !_isGuest && _isFav(p.id),
-          // اسم المعلن للمُسوّق فقط بعد اختياره (موافقة المالك) وقبل النشر.
-          showOwnerLegalNameToViewer: _isMarketerRole &&
-              !_isGuest &&
-              (p.selectedMarketerId ?? '').trim() == _uid &&
-              p.effectiveWorkflowStage != ListingWorkflowStage.published &&
-              const {
-                ListingWorkflowStage.marketerSelected,
-                ListingWorkflowStage.contractPending,
-                ListingWorkflowStage.contractSent,
-                ListingWorkflowStage.contractReturned,
-                ListingWorkflowStage.contractSigned,
-                ListingWorkflowStage.permitPending,
-                ListingWorkflowStage.permitIssued,
-              }.contains(p.effectiveWorkflowStage),
-          canManageProperty: !_isGuest && !_isMarketerRole && p.ownerId == _uid,
-          homeFeedShowsHiddenOnly: _tabIndex == 0 && _homeShowHiddenOnly,
-          onVisitorListingPreferenceChanged: _isGuest
-              ? null
-              : () {
-                  if (mounted) unawaited(_reloadHiddenFeedPreferences());
-                },
-          onMarketerRegaAlignEdit: (!_isGuest && _isMarketerRole)
-              ? _editPropertyAsMarketerRega
-              : null,
-          onToggleFavorite: () async {
-            if (_isGuest) {
-              _showLoginDialog();
-              return;
-            }
-            await _toggleFav(p.id);
-          },
-          onCompleteDeal: (property) async {
-            await _addToCart(property);
-            if (!mounted || _isGuest) return;
-            final active =
-                await ReservationsService.userHasActiveReservationForProperty(
-              userId: _uid,
-              propertyId: property.id,
-            );
-            if (active && mounted) {
-              SafeOverlayPop.pop(context);
-            }
-          },
-          onEditProperty: (prop) => _editProperty(prop),
-          onRequestDelete: (prop) => _requestDeleteProperty(prop),
-        ),
+        property: p,
+        isAr: widget.isAr,
+        currentUserId: _isGuest ? 'guest' : _uid,
+        ownerUsername: ownerForDetails,
+        marketingRequestId: marketingRequestId,
+        marketingInviteId: marketingInviteId,
+        embedAppBar: false,
+        allowMarketingOffer: allowMarketingOffer,
+        marketerHubPhase: marketerHubPhase,
+        onPublishMarketingListing: onPublishMarketingListing,
+        onReportLicenseMismatch: onReportLicenseMismatch,
+        isFavorite: !_isGuest && _isFav(p.id),
+        // اسم المعلن للمُسوّق فقط بعد اختياره (موافقة المالك) وقبل النشر.
+        showOwnerLegalNameToViewer: _isMarketerRole &&
+            !_isGuest &&
+            (p.selectedMarketerId ?? '').trim() == _uid &&
+            p.effectiveWorkflowStage != ListingWorkflowStage.published &&
+            const {
+              ListingWorkflowStage.marketerSelected,
+              ListingWorkflowStage.contractPending,
+              ListingWorkflowStage.contractSent,
+              ListingWorkflowStage.contractReturned,
+              ListingWorkflowStage.contractSigned,
+              ListingWorkflowStage.permitPending,
+              ListingWorkflowStage.permitIssued,
+            }.contains(p.effectiveWorkflowStage),
+        canManageProperty: !_isGuest && !_isMarketerRole && p.ownerId == _uid,
+        homeFeedShowsHiddenOnly: _tabIndex == 0 && _homeShowHiddenOnly,
+        onVisitorListingPreferenceChanged: _isGuest
+            ? null
+            : () {
+                if (mounted) unawaited(_reloadHiddenFeedPreferences());
+              },
+        onMarketerRegaAlignEdit:
+            (!_isGuest && _isMarketerRole) ? _editPropertyAsMarketerRega : null,
+        onToggleFavorite: () async {
+          if (_isGuest) {
+            _showLoginDialog();
+            return;
+          }
+          await _toggleFav(p.id);
+        },
+        onCompleteDeal: (property) async {
+          await _addToCart(property);
+          if (!mounted || _isGuest) return;
+          final active =
+              await ReservationsService.userHasActiveReservationForProperty(
+            userId: _uid,
+            propertyId: property.id,
+          );
+          if (active && mounted) {
+            SafeOverlayPop.pop(context);
+          }
+        },
+        onEditProperty: (prop) => _editProperty(prop),
+        onRequestDelete: (prop) => _requestDeleteProperty(prop),
+      ),
     );
     // الشورتز طبقة جذر. تفاصيل الإعلان تُفتح فوقها حتى زر X يعيد الشورتز
     // لا التبويب الذي تحته.
@@ -1777,10 +1827,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
         return;
       }
 
-      await _syncListingOfferMessageToChat(
-        property: p,
-        message: offerDraft.message,
-      );
       if (offerDraft.message.trim().isNotEmpty) {
         try {
           await _sb
@@ -1985,8 +2031,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
                 children: [
                   Text(
                     widget.isAr
-                        ? 'سيُضاف الطلب إلى «صفقاتي» ويمكنك متابعة إتمام الصفقة مع صاحب الطلب.'
-                        : 'The request will be added to My deals so you can complete the deal with the requester.',
+                        ? 'سيُضاف الطلب إلى «صفقاتي». نص الحقل يظهر داخل الصفقة، ولا يذهب إلى الجرس إلا عند المراسلة بعد اختيار المالك.'
+                        : 'The request is added to My deals. Your note stays on the deal and reaches the bell only when you message after the owner chooses you.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w700,
@@ -2076,8 +2122,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
                 children: [
                   Text(
                     widget.isAr
-                        ? 'سيُضاف الإعلان إلى «صفقاتي» لمدة 72 ساعة، وتُرسل رسالتك للمسوق العقاري المسؤول عن الإعلان.'
-                        : 'The listing will be added to My deals for 72 hours, and your message will be sent to the listing marketer.',
+                        ? 'سيُضاف الإعلان إلى «صفقاتي». نص الحقل يبقى على الصفقة ويظهر عند فتحها، ولا يُرسل إلى الجرس إلا عند المراسلة بعد اختيار الطرف.'
+                        : 'The listing is added to My deals. Your note stays on the deal and is not sent to the bell until you message after a partner is chosen.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w700,
@@ -2189,32 +2235,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
     } finally {
       msgCtrl.dispose();
       priceCtrl.dispose();
-    }
-  }
-
-  Future<void> _syncListingOfferMessageToChat({
-    required Property property,
-    required String message,
-  }) async {
-    final trimmed = message.trim();
-    if (trimmed.isEmpty) return;
-    final receiverId =
-        (property.publishedByMarketerId ?? property.selectedMarketerId ?? '')
-            .trim();
-    if (receiverId.isEmpty || receiverId == _uid) return;
-    try {
-      final cid = await ReservationsService.getOrCreatePropertyConversation(
-        propertyId: property.id,
-        title: property.title,
-      );
-      await _sb.from('messages').insert({
-        'sender_id': _uid,
-        'receiver_id': receiverId,
-        'conversation_id': cid,
-        'content': trimmed,
-      });
-    } catch (_) {
-      // Reservation/offer stays valid even if chat delivery needs retry later.
     }
   }
 
@@ -2503,7 +2523,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     if (id.isEmpty) return;
     final st = (r['status'] ?? '').toString();
     if (DealMessagingGate.reservationApprovedByOwner(st)) {
-      final blocked = AppLocalizations.of(context)?.cartWithdrawBlockedAfterAccept;
+      final blocked =
+          AppLocalizations.of(context)?.cartWithdrawBlockedAfterAccept;
       _showNotification(
         widget.isAr ? 'لا يمكن السحب' : 'Cannot withdraw',
         blocked ??
@@ -2518,17 +2539,15 @@ extension _UserDashboardStateActions on _UserDashboardState {
     final previousCart = List<Map<String, dynamic>>.from(_cart);
     final previousCount = _cartCount;
     final propertyId = (r['property_id'] ?? '').toString().trim();
-    final previousHold = propertyId.isEmpty
-        ? null
-        : _activeReservationByPropertyId[propertyId];
+    final previousHold =
+        propertyId.isEmpty ? null : _activeReservationByPropertyId[propertyId];
     _ss(() {
-      _cart = _cart
-          .where((row) => (row['id'] ?? '').toString() != id)
-          .toList();
+      _cart = _cart.where((row) => (row['id'] ?? '').toString() != id).toList();
       _cartCount = _cart.length;
       if (propertyId.isNotEmpty) {
         _activeReservationByPropertyId.remove(propertyId);
       }
+      _dashboardTabWriteAllowed = true;
       _tabIndex = 0;
     });
 
@@ -2745,6 +2764,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
           rid,
         };
       }
+      _dashboardTabWriteAllowed = true;
       _tabIndex = 0;
     });
 
@@ -3028,19 +3048,21 @@ extension _UserDashboardStateActions on _UserDashboardState {
           await SubscriptionService(_sb)
               .getCurrentSubscription(organizationId: oid);
       if (!mounted) return false;
+      var openPlans = false;
       await showMarketingSubscriptionPaywallDialog(
         context: context,
         isAr: widget.isAr,
         subscriptionRow: row,
-        onSubscribe: () => unawaited(
-          _openSubscriptionsFromGate(
-            action,
-            resume: resume,
-            organizationId: oid,
-            organizationIdResolved: true,
-          ),
-        ),
+        onSubscribe: () => openPlans = true,
       );
+      if (openPlans && mounted) {
+        await _openSubscriptionsFromGate(
+          action,
+          resume: resume,
+          organizationId: oid,
+          organizationIdResolved: true,
+        );
+      }
       await _refreshSubscriptionGate(force: true);
       return _subscriptionGate.allows(action);
     }

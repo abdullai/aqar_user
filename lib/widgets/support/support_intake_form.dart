@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/input/saudi_input_formatters.dart';
 import '../../core/support/support_ticket_policy.dart';
+import '../../core/support/support_whatsapp_launcher.dart';
 import '../../services/notification_service.dart';
 import '../../services/support_ticket_service.dart';
 import '../aqar_text_field.dart';
@@ -70,6 +71,8 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
       SupportTicketService(Supabase.instance.client);
 
   bool _follow = false;
+  String? _ticketKind;
+  String _channel = 'in_app';
   bool? _hasAccount;
   SupportAccountKind? _kind;
   SupportTopic? _topic;
@@ -349,7 +352,8 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
     final subject = topic == null
         ? ''
         : (topic == SupportTopic.other ? custom : _topicLabel(topic));
-    if (_hasAccount == null ||
+    if (_ticketKind == null ||
+        _hasAccount == null ||
         (hasAccount && (_kind == null || _identifier.text.trim().length < 8)) ||
         (!hasAccount &&
             (_name.text.trim().length < 2 ||
@@ -398,8 +402,24 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
         subject: subject,
         body: details,
         topicKey: topic.name,
+        kind: _ticketKind!,
+        channel: widget.signedIn ? _channel : '',
         attachments: _files,
       );
+      if (widget.signedIn && _channel == 'whatsapp' && mounted) {
+        final lines = <String>[
+          _isAr ? 'تذكرة دعم' : 'Support ticket',
+          '${_isAr ? 'النوع' : 'Type'}: ${_isAr ? (_ticketKind == 'suggestion' ? 'اقتراح' : 'شكوى') : (_ticketKind == 'suggestion' ? 'Suggestion' : 'Complaint')}',
+          '${_isAr ? 'الموضوع' : 'Subject'}: $subject',
+          '${_isAr ? 'التفاصيل' : 'Details'}: $details',
+          '${_isAr ? 'رقم التذكرة' : 'Ticket'}: ${result.ref}',
+        ];
+        await SupportWhatsappLauncher.openAllSupportLines(
+          context: context,
+          isAr: _isAr,
+          message: lines.join('\n'),
+        );
+      }
       if (!mounted) return;
       setState(() => _busy = false);
       await showTicketReceipt(
@@ -915,6 +935,30 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          _isAr ? 'النوع' : 'Type',
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 8),
+        _pair(
+          _choice(
+            selected: _ticketKind == 'complaint',
+            label: _isAr ? 'شكوى' : 'Complaint',
+            onTap: () => setState(() {
+              _ticketKind = 'complaint';
+              _error = null;
+            }),
+          ),
+          _choice(
+            selected: _ticketKind == 'suggestion',
+            label: _isAr ? 'اقتراح' : 'Suggestion',
+            onTap: () => setState(() {
+              _ticketKind = 'suggestion';
+              _error = null;
+            }),
+          ),
+        ),
+        const SizedBox(height: 12),
         if (!widget.signedIn) ...[
           Text(
             _isAr ? 'هل لديك حساب؟' : 'Do you have an account?',
@@ -1074,6 +1118,26 @@ class _SupportIntakeFormState extends State<SupportIntakeForm> {
               border: const OutlineInputBorder(),
             ),
           ),
+          if (widget.signedIn) ...[
+            const SizedBox(height: 12),
+            Text(
+              _isAr ? 'طريقة التواصل' : 'Contact method',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 8),
+            _pair(
+              _choice(
+                selected: _channel == 'in_app',
+                label: _isAr ? 'داخل التطبيق' : 'In the app',
+                onTap: () => setState(() => _channel = 'in_app'),
+              ),
+              _choice(
+                selected: _channel == 'whatsapp',
+                label: _isAr ? 'واتساب' : 'WhatsApp',
+                onTap: () => setState(() => _channel = 'whatsapp'),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           SupportAttachmentPicker(
             files: _files,

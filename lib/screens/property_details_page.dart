@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element, unused_element_parameter
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async' show Timer, unawaited;
 import 'dart:convert';
 
@@ -42,6 +43,7 @@ import '../core/notifications/in_app_notification_writer.dart';
 import '../core/workflow/workflow_display_texts.dart';
 import '../l10n/app_localizations.dart';
 import '../models/property.dart';
+import '../navigation/chat_inbox_launch.dart';
 import '../navigation/chat_navigation.dart';
 import '../services/guest_session_bridge.dart';
 import '../services/guest_unlock_service.dart';
@@ -552,6 +554,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       ListingWorkflowStage.permitPending,
       ListingWorkflowStage.permitIssued,
     }.contains(s);
+  }
+
+  /// إخفاء/بلاغ الرئيسية لا معنى له قبل النشر، ولا من تبويبات صفحتي للمسوّق.
+  bool get _offerPublicHomeMutations {
+    if (widget.homeFeedShowsHiddenOnly) return false;
+    if ((widget.marketerHubPhase ?? '').trim().isNotEmpty) return false;
+    return _isPublishedLikeListing;
   }
 
   /// ⋮ للزائر: ليس مالكاً ولا مسوّقاً مرتبطاً بالإعلان ولا موظف منصّة.
@@ -1634,7 +1643,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         ),
                       ),
                     ),
-                    icon: const Icon(Icons.play_circle_outline_rounded),
+                    icon: Icon(appGlyph(Icons.play_circle_outline_rounded)),
                     label:
                         Text(widget.isAr ? 'معاينة الفيديو' : 'Preview video'),
                   ),
@@ -1678,7 +1687,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                           ? null
                           : () => _reviewPhotographerDelivery(shoot,
                               approve: false),
-                      icon: const Icon(Icons.edit_note_rounded),
+                      icon: Icon(appGlyph(Icons.edit_note_rounded)),
                       label:
                           Text(widget.isAr ? 'طلب تعديل' : 'Request changes'),
                     ),
@@ -2224,7 +2233,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     height: 22,
                     child: AppLogoLoading(compact: true, size: 20),
                   )
-                : const Icon(Icons.handshake_outlined),
+                : Icon(appGlyph(Icons.handshake_outlined)),
             label: Text(widget.isAr ? 'إتمام الصفقة' : 'Complete deal'),
           ),
         ),
@@ -2395,6 +2404,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
       if (!mounted) return;
 
+      ChatInboxLaunch.arm(ChatInboxLane.listing);
       await ChatNavigation.push(
         context,
         isAr: widget.isAr,
@@ -3370,7 +3380,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                       ? null
                       : () => unawaited(
                           _showRegisterPaymentDialog(buyerOnly: true)),
-                  icon: const Icon(Icons.handshake_outlined),
+                  icon: Icon(appGlyph(Icons.handshake_outlined)),
                   label: Text(
                     widget.isAr ? 'نية عربون مشتري' : 'Buyer deposit intent',
                   ),
@@ -4275,7 +4285,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     height: 22,
                     child: AppLogoLoading(compact: true, size: 20),
                   )
-                : const Icon(Icons.edit_note_outlined),
+                : Icon(appGlyph(Icons.edit_note_outlined)),
             label: Text(widget.isAr ? 'تعديل للمطابقة' : 'Edit to align'),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF0F766E),
@@ -4725,7 +4735,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ),
                             color: Colors.black87,
                           ),
-                          child: const Icon(Icons.play_arrow_rounded,
+                          child: Icon(appGlyph(Icons.play_arrow_rounded),
                               color: Colors.white, size: 28),
                         ),
                       )
@@ -5732,10 +5742,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 useAppBarStyle: true,
                 homeFeedShowsHiddenOnly: widget.homeFeedShowsHiddenOnly,
                 onShare: _openSystemShare,
-                onHideFromHome: !widget.homeFeedShowsHiddenOnly
+                onHideFromHome: _offerPublicHomeMutations
                     ? _hideListingFromHomeFeed
                     : null,
-                onReport: !widget.homeFeedShowsHiddenOnly &&
+                onReport: _offerPublicHomeMutations &&
                         ListingPermissionsHelper.shouldOfferPublicListingReport(
                           _property,
                         )
@@ -5846,7 +5856,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               const SizedBox(height: 8),
                               if (_deedNumberDisplay.isNotEmpty)
                                 _InfoRow(
-                                  icon: Icons.numbers_outlined,
+                                  icon: appGlyph(Icons.numbers_outlined),
                                   title:
                                       widget.isAr ? 'رقم الصك' : 'Deed number',
                                   value: _deedNumberDisplay,
@@ -6091,7 +6101,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   .isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 _InfoRow(
-                                  icon: Icons.numbers_outlined,
+                                  icon: appGlyph(Icons.numbers_outlined),
                                   title: widget.isAr
                                       ? 'الرقم الموحّد للمعلن'
                                       : 'Advertiser unified number',
@@ -6342,7 +6352,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               FilledButton.tonalIcon(
                                 onPressed: () =>
                                     unawaited(_openMarketingTrackingSheet()),
-                                icon: const Icon(Icons.route_outlined),
+                                icon: Icon(appGlyph(Icons.route_outlined)),
                                 label: Text(
                                   _isListingOwner
                                       ? (widget.isAr
@@ -6414,7 +6424,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   FilledButton.icon(
                                     onPressed: () => unawaited(
                                         _openMarketingListingStatusPage()),
-                                    icon: const Icon(Icons.draw_outlined),
+                                    icon: Icon(appGlyph(Icons.draw_outlined)),
                                     label: Text(
                                       widget.isAr
                                           ? 'توقيع العقد أو إلغاؤه'
@@ -6449,7 +6459,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 if (_showMarketerSubmitOfferButton)
                                   FilledButton.icon(
                                     onPressed: _submitMarketingOfferFromDetails,
-                                    icon: const Icon(Icons.edit_note_outlined),
+                                    icon: Icon(appGlyph(Icons.edit_note_outlined)),
                                     label: Text(
                                       widget.isAr
                                           ? 'إرسال طلب تسويق'
@@ -6705,7 +6715,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   ),
                                 if (_property.negotiable)
                                   _Chip(
-                                    icon: Icons.handshake_outlined,
+                                    icon: appGlyph(Icons.handshake_outlined),
                                     label: widget.isAr
                                         ? 'قابل للتفاوض'
                                         : 'Negotiable',
@@ -7036,7 +7046,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         size: 20,
                                       ),
                                     )
-                                  : const Icon(Icons.share_rounded),
+                                  : Icon(appGlyph(Icons.share_rounded)),
                               label: Text(
                                 widget.isAr
                                     ? 'مشاركة الإعلان'

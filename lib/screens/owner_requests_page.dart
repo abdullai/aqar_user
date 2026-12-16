@@ -1,5 +1,6 @@
 // lib/screens/owner_requests_page.dart
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../routes.dart';
@@ -63,6 +64,7 @@ class _OwnerRequestsPageState extends State<OwnerRequestsPage> {
             : _err != null
                 ? Center(child: Text(_err!))
                 : RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
                     onRefresh: _load,
                     child: ListView.separated(
                       itemCount: _items.length,

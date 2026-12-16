@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import 'package:aqar_user/l10n/app_localizations.dart';
@@ -127,7 +128,7 @@ class AuthTopChrome extends StatelessWidget {
                         child: _segment(
                           tooltip:
                               t?.language ?? (_isAr ? 'اللغة' : 'Language'),
-                          icon: Icons.language_rounded,
+                          icon: appGlyph(Icons.language_rounded),
                           label: langLabel,
                           iconSize: iconSize,
                           fontSize: fontSize,
@@ -146,12 +147,12 @@ class AuthTopChrome extends StatelessWidget {
                               ? (OccasionThemeCatalog.byId(
                                         OccasionThemeCatalog.selectedId.value,
                                       )?.icon ??
-                                  Icons.palette_rounded)
+                                  appGlyph(Icons.palette_rounded))
                               : switch (themeModeNotifier.value) {
                                   ThemeMode.system =>
-                                    Icons.brightness_auto_rounded,
-                                  ThemeMode.light => Icons.light_mode_rounded,
-                                  ThemeMode.dark => Icons.dark_mode_rounded,
+                                    appGlyph(Icons.brightness_auto_rounded),
+                                  ThemeMode.light => appGlyph(Icons.light_mode_rounded),
+                                  ThemeMode.dark => appGlyph(Icons.dark_mode_rounded),
                                 },
                           label: themeLabel,
                           iconSize: iconSize,
@@ -183,7 +184,7 @@ class AuthTopChrome extends StatelessWidget {
                       Expanded(
                         child: _segment(
                           tooltip: _isAr ? 'الدعم الفني' : 'Technical support',
-                          icon: Icons.support_agent_rounded,
+                          icon: appGlyph(Icons.support_agent_rounded),
                           label: supportLabel,
                           iconSize: iconSize,
                           fontSize: fontSize,
@@ -287,7 +288,7 @@ class AuthTopChrome extends StatelessWidget {
       subtitle: _isAr ? 'اختر لغة التطبيق' : 'Choose app language',
       children: [
         _optionTile(
-          icon: Icons.translate_rounded,
+          icon: appGlyph(Icons.translate_rounded),
           title: t?.languageArabic ?? 'العربية',
           subtitle: 'العربية',
           selected: langNotifier.value != 'en',
@@ -318,7 +319,7 @@ class AuthTopChrome extends StatelessWidget {
       subtitle: _isAr ? 'اختر مظهر التطبيق' : 'Choose app appearance',
       children: [
         _optionTile(
-          icon: Icons.brightness_auto_rounded,
+          icon: appGlyph(Icons.brightness_auto_rounded),
           title: t?.themeSystem ?? (_isAr ? 'حسب النظام' : 'System'),
           subtitle: _isAr
               ? 'يتبع وضع الجهاز تلقائياً'
@@ -333,7 +334,7 @@ class AuthTopChrome extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _optionTile(
-          icon: Icons.light_mode_rounded,
+          icon: appGlyph(Icons.light_mode_rounded),
           title: t?.themeLight ?? (_isAr ? 'فاتح' : 'Light'),
           subtitle: _isAr ? 'نهاري' : 'Light',
           selected: themeModeNotifier.value == ThemeMode.light &&
@@ -346,7 +347,7 @@ class AuthTopChrome extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _optionTile(
-          icon: Icons.dark_mode_rounded,
+          icon: appGlyph(Icons.dark_mode_rounded),
           title: t?.themeDark ?? (_isAr ? 'داكن' : 'Dark'),
           subtitle: _isAr ? 'ليلي' : 'Dark',
           selected: themeModeNotifier.value == ThemeMode.dark &&
@@ -359,7 +360,7 @@ class AuthTopChrome extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _optionTile(
-          icon: Icons.palette_rounded,
+          icon: appGlyph(Icons.palette_rounded),
           title: _isAr ? 'مخصص' : 'Custom',
           subtitle: OccasionThemeCatalog.published.isEmpty
               ? (_isAr
@@ -449,7 +450,7 @@ class AuthTopChrome extends StatelessWidget {
 
     switch (kind) {
       case LoginMethodKind.password:
-        icon = Icons.password_rounded;
+        icon = appGlyph(Icons.password_rounded);
         title = _isAr ? 'اسم المستخدم وكلمة المرور' : 'Username and password';
         subtitle = snapshot!.nameOnlyPassword
             ? (_isAr
@@ -468,7 +469,7 @@ class AuthTopChrome extends StatelessWidget {
             : 'National single sign-on via Nafath';
         break;
       case LoginMethodKind.pin:
-        icon = Icons.pin_rounded;
+        icon = appGlyph(Icons.pin_rounded);
         title = _isAr ? 'رمز الدخول السريع' : 'Quick PIN';
         subtitle = _isAr
             ? 'الرمز الذي فعّلته على هذا الجهاز'
@@ -492,7 +493,7 @@ class AuthTopChrome extends StatelessWidget {
         selected = snapshot!.quickUnlockActive && snapshot!.showFingerprint;
         break;
       case LoginMethodKind.anotherUser:
-        icon = Icons.switch_account_rounded;
+        icon = appGlyph(Icons.switch_account_rounded);
         title = _isAr ? 'الدخول بمستخدم آخر' : 'Sign in as another user';
         subtitle = _isAr
             ? 'يلزم اسم المستخدم وكلمة المرور كاملة'
@@ -691,8 +692,8 @@ class AuthTopChrome extends StatelessWidget {
             const SizedBox(width: 8),
             Icon(
               selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_off_rounded,
+                  ? appGlyph(Icons.radio_button_checked_rounded)
+                  : appGlyph(Icons.radio_button_off_rounded),
               color: selected ? _bank : _iconColor,
             ),
           ],

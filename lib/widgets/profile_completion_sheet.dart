@@ -1,7 +1,9 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/profile/publisher_identity_prefs.dart';
@@ -379,7 +381,12 @@ class _ProfileCompletionSheetState extends State<ProfileCompletionSheet> {
             child: _loading
                 ? const Center(child: AppLogoLoading())
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.manual,
+                    padding: AppKeyboardInset.scrollViewPadding(
+                      context,
+                      base: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                    ),
                     children: [
                       Text(
                         _isAr
@@ -405,7 +412,7 @@ class _ProfileCompletionSheetState extends State<ProfileCompletionSheet> {
                               .map(
                                 (m) => Chip(
                                   avatar: Icon(
-                                    Icons.warning_amber_rounded,
+                                    appGlyph(Icons.warning_amber_rounded),
                                     size: 18,
                                     color: cs.error,
                                   ),
@@ -517,6 +524,7 @@ class _ProfileCompletionSheetState extends State<ProfileCompletionSheet> {
                           child: AqarTextField(
                             controller: _nationalCtrl,
                             keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
                             inputFormatters: [
                               FilteringTextInputFormatter.allow(
                                 RegExp(r'[0-9٠-٩۰-۹]'),

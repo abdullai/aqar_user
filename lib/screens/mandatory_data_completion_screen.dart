@@ -3,6 +3,7 @@ import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/gestures/app_keyboard_inset.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/utils/compound_display_name.dart';
 import '../core/utils/profile_greeting_from_row.dart';
@@ -206,7 +207,11 @@ class _MandatoryDataCompletionScreenState
         body: _row == null
             ? const Center(child: AppLogoLoading())
             : ListView(
-                padding: const EdgeInsets.all(20),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+                padding: AppKeyboardInset.scrollViewPadding(
+                  context,
+                  base: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                ),
                 children: [
                   Text(
                     _isAr
@@ -298,7 +303,8 @@ class _MandatoryDataCompletionScreenState
                         children: [
                           AqarTextField(
                             controller: _nationalCtrl,
-                            keyboardType: TextInputType.text,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
                             inputFormatters: [
                               FilteringTextInputFormatter.allow(
                                 RegExp(r'[0-9٠-٩۰-۹\u0646]'),

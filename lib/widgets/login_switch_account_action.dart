@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 
 import '../core/haptics/app_haptics.dart';
@@ -51,7 +52,7 @@ class LoginSwitchAccountAction extends StatelessWidget {
                       ),
                     ),
                     child: Icon(
-                      Icons.person_outline_rounded,
+                      appGlyph(Icons.person_outline_rounded),
                       size: 22,
                       color: enabled
                           ? accent

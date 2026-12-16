@@ -523,6 +523,8 @@ class SupportTicketService {
     required String subject,
     required String body,
     required String topicKey,
+    String kind = 'complaint',
+    String channel = '',
     List<SupportLocalAttachment> attachments = const [],
   }) async {
     final uid = _sb.auth.currentUser?.id;
@@ -538,6 +540,8 @@ class SupportTicketService {
       'p_body': body,
       'p_topic_key': topicKey,
       'p_attachments': uploaded.map((e) => e.toMap()).toList(),
+      'p_kind': kind,
+      'p_channel': channel,
     });
     final map = raw is Map ? Map<String, dynamic>.from(raw) : const {};
     final ref = '${map['public_ref'] ?? ''}'.trim();

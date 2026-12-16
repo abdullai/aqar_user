@@ -1,6 +1,8 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -207,8 +209,8 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                           onPressed: () => setLocal(() => stars = i + 1),
                           icon: Icon(
                             i < stars
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
+                                ? appGlyph(Icons.star_rounded)
+                                : appGlyph(Icons.star_outline_rounded),
                             color: Colors.amber.shade700,
                           ),
                         );
@@ -750,6 +752,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 880),
         child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
           onRefresh: _reload,
           child: ListView.separated(
             padding: const EdgeInsets.all(12),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../l10n/app_localizations.dart';
@@ -164,6 +165,7 @@ class _OrgTeamChatHubPageState extends State<OrgTeamChatHubPage> {
         ),
         Expanded(
           child: RefreshIndicator(
+      notificationPredicate: ViewportScrollPolicy.deliberatePull,
             onRefresh: _load,
             child: others.isEmpty
                 ? ListView(

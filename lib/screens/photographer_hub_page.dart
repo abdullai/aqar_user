@@ -1,3 +1,4 @@
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1241,7 +1242,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
                   ],
                 ),
               ),
-              icon: const Icon(Icons.calendar_month_outlined),
+              icon: Icon(appGlyph(Icons.calendar_month_outlined)),
               label: Text(l10n.photographerTabCalendar),
             ),
           ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/navigation/post_auth_navigation.dart';
 import '../navigation/chat_navigation.dart';
@@ -16,6 +17,9 @@ class PushNavigationService {
   PushNavigationService._();
 
   static GlobalKey<NavigatorState>? navigatorKey;
+
+  /// محادثة فُتحت من إشعار والجهاز غير مسجّل. تُستأنف بعد تسجيل الدخول.
+  static Map<String, String>? pendingAfterLogin;
 
   /// يُضبط من [MaterialApp] (مثلاً `() => langNotifier.value`) لتفادي استيراد [main.dart].
   static String Function()? langResolver;
@@ -55,6 +59,15 @@ class PushNavigationService {
     final reservationId = (d['reservation_id'] ?? '').trim();
     final conversationId = (d['conversation_id'] ?? '').trim();
     final counterpartyId = (d['counterparty_id'] ?? '').trim();
+    final marketRequestId = (d['market_request_id'] ?? '').trim();
+
+    final signedIn = Supabase.instance.client.auth.currentUser != null;
+    if (!signedIn &&
+        (conversationId.isNotEmpty || counterpartyId.isNotEmpty)) {
+      pendingAfterLogin = d;
+      nav.pushNamed<void>('/login');
+      return;
+    }
 
     if (kind == 'direct' &&
         conversationId.isEmpty &&
@@ -77,6 +90,9 @@ class PushNavigationService {
           conversationId: conversationId,
           propertyId: propertyId.isNotEmpty ? propertyId : null,
           reservationId: reservationId.isNotEmpty ? reservationId : null,
+          counterpartyId: counterpartyId.isNotEmpty ? counterpartyId : null,
+          marketRequestId:
+              marketRequestId.isNotEmpty ? marketRequestId : null,
         ),
       );
       return;
@@ -204,6 +220,16 @@ class PushNavigationService {
         ),
       );
     }
+  }
+
+  static void consumeAfterLogin() {
+    final pending = pendingAfterLogin;
+    if (pending == null) return;
+    if (Supabase.instance.client.auth.currentUser == null) return;
+    pendingAfterLogin = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      handleNotificationMap(pending);
+    });
   }
 
   static void handleLocalNotificationPayload(String? payload) {

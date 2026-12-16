@@ -400,7 +400,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (pp.isNotEmpty) reqPids.add(pp);
     }
 
-    return items.where((p) {
+    final filtered = items.where((p) {
       if (p.deletedByUser) return false;
       if (p.deleteApproved) return false;
       if (!_matchesMyPagePropertyFilters(p)) return false;
@@ -436,6 +436,12 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         stage,
       );
     }).toList();
+    _applyLocalSorting(
+      filtered,
+      queryRaw: _myPageAdvancedFilters.query,
+      sortBy: _myPageAdvancedFilters.sort,
+    );
+    return filtered;
   }
 
   bool _matchesMyPagePropertyFilters(Property property) {
@@ -569,8 +575,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     if (type != null) {
       final rowType =
           '${row['property_type'] ?? row['preview_type'] ?? row['type'] ?? ''}';
-      if (rowType.trim().isNotEmpty &&
-          !_typeCodeMatchesFilter(rowType, type)) {
+      if (rowType.trim().isNotEmpty && !_typeCodeMatchesFilter(rowType, type)) {
         return false;
       }
     }
@@ -747,6 +752,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           Map<String, dynamic>.from(r));
       if (decision.kind == ListingUiEntityKind.publishedProperty) return false;
       if (_rowShouldPurgeFromHub(r)) return false;
+      if (tabIndex == 1 && _ownerPermitWindowLapsed(r)) return false;
       if (tabIndex == 2) {
         return _ownerRequestRowShowsInInactive72hTab(r) ||
             ListingStageUiHelper.ownerTabMatches(tabIndex, decision.stage);
@@ -828,6 +834,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     if (_rowShouldMoveInactiveToCancelled(r)) return false;
     if (_rowShouldPurgeFromHub(r)) return false;
     if (decision.stage == ListingWorkflowStage.inactive72h) return true;
+    if (_ownerPermitWindowLapsed(r)) return true;
     // سوق مفتوح لجولة جديدة: التبويب المناسب انتظار المسوّقين / العروض المقدمة.
     if (decision.stage == ListingWorkflowStage.waitingMarketers) {
       return false;
@@ -841,14 +848,38 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     return false;
   }
 
+  /// بعد موافقة المالك: مهلة 72 ساعة انتهت ولم يُنشر الإعلان.
+  bool _ownerPermitWindowLapsed(Map<String, dynamic> r) {
+    final selected = (r['selected_marketer_id'] ?? r['selected_offer_id'] ?? '')
+        .toString()
+        .trim();
+    if (selected.isEmpty) return false;
+    final decision = ListingPostPublishUiHelper.decideFromRequestRow(
+      Map<String, dynamic>.from(r),
+    );
+    if (decision.kind == ListingUiEntityKind.publishedProperty) return false;
+    const window = {
+      ListingWorkflowStage.marketerSelected,
+      ListingWorkflowStage.contractPending,
+      ListingWorkflowStage.contractSent,
+      ListingWorkflowStage.contractReturned,
+      ListingWorkflowStage.contractSigned,
+      ListingWorkflowStage.permitPending,
+      ListingWorkflowStage.permitIssued,
+    };
+    if (!window.contains(decision.stage)) return false;
+    return _hubContactWindowExpired(r);
+  }
+
   bool _ownerRowShowsRelistAction(Map<String, dynamic> row) {
     final wf = ListingWorkflowUiContext.fromListingRequest(
       Map<String, dynamic>.from(row),
     );
     if (wf.showOwnerRelist) return true;
-    final selected = (row['selected_marketer_id'] ?? row['selected_offer_id'] ?? '')
-        .toString()
-        .trim();
+    final selected =
+        (row['selected_marketer_id'] ?? row['selected_offer_id'] ?? '')
+            .toString()
+            .trim();
     if (selected.isEmpty) return false;
     if (row['_owner_offers_need_relist'] == true) return true;
     if (row['_owner_offers_all_expired_by_deadline'] == true) return true;
@@ -1118,7 +1149,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           ],
           const SizedBox(height: 40),
           Icon(
-            Icons.handshake_outlined,
+            appGlyph(Icons.handshake_outlined),
             size: 72,
             color: _brandPrimary.withValues(alpha: _op(160)),
           ),
@@ -1776,6 +1807,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     if (notifyHub) {
       MarketingWorkflowHub.notifyBucketsChanged();
     }
+    // الإشعار والصوت للطرف الآخر عبر الإشعار الوارد، لا لمن نفّذ الإجراء.
     try {
       if (_isMarketerRole) {
         final asPublisher = ownerTabIndex != null;
@@ -1793,10 +1825,10 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ctrl.index != idx) {
             ctrl.index = idx;
           }
-          unawaited(Future.wait([
+          await Future.wait([
             _loadOwnerRequestsBuckets(force: true, silent: true),
             _loadMarketerBuckets(force: true, silent: true),
-          ]));
+          ]);
         } else {
           if (mounted && marketerTabIndex != null) {
             _ss(() => _setMarketerPublisherHubMode(0, resetSubTab: false));
@@ -1811,9 +1843,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ctrl.index != idx) {
             ctrl.index = idx;
           }
-          unawaited(_loadMarketerBuckets(force: true, silent: true));
+          await _loadMarketerBuckets(force: true, silent: true);
           if (_hasOwnerRequestsData) {
-            unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
+            await _loadOwnerRequestsBuckets(force: true, silent: true);
           }
         }
       } else if (!_isGuest) {
@@ -1827,8 +1859,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             ctrl.index != idx) {
           ctrl.index = idx;
         }
-        unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
-        if (mounted) unawaited(_loadMineAndOffers(force: true, silent: true));
+        await _loadOwnerRequestsBuckets(force: true, silent: true);
+        if (mounted) await _loadMineAndOffers(force: true, silent: true);
       }
     } catch (_) {
       if (mounted) _ss(() {});
@@ -2040,24 +2072,23 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         .trim();
     final collectingOffers =
         wfCtx.stage == ListingWorkflowStage.waitingMarketers;
-    final selectedMarketerPhone = !collectingOffers && _ownerPeerChatReady(merged)
-        ? (merged['selected_marketer_phone'] ??
-                merged['marketer_phone'] ??
-                '')
+    final selectedMarketerPhone = !collectingOffers &&
+            _ownerPeerChatReady(merged)
+        ? (merged['selected_marketer_phone'] ?? merged['marketer_phone'] ?? '')
             .toString()
             .trim()
         : '';
-    final selectedMarketerPresence =
-        !collectingOffers &&
-        selectedMarketerId.isNotEmpty && selectedMarketerId != _uid
-            ? UserPresenceStrip(
-                userId: selectedMarketerId,
-                isAr: widget.isAr,
-                compact: true,
-                showInfoButton: false,
-                surface: PresenceDisplaySurface.requestCards,
-              )
-            : null;
+    final selectedMarketerPresence = !collectingOffers &&
+            selectedMarketerId.isNotEmpty &&
+            selectedMarketerId != _uid
+        ? UserPresenceStrip(
+            userId: selectedMarketerId,
+            isAr: widget.isAr,
+            compact: true,
+            showInfoButton: false,
+            surface: PresenceDisplaySurface.requestCards,
+          )
+        : null;
     final urlsFromProp = linkedProperty != null
         ? PropertyListingDisplay.propertyCardImagePaths(linkedProperty)
         : const <String>[];
@@ -2286,7 +2317,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                   ),
                 ),
                 IconButton(
-                  tooltip: widget.isAr ? 'نسخ رقم الجوال' : 'Copy mobile number',
+                  tooltip:
+                      widget.isAr ? 'نسخ رقم الجوال' : 'Copy mobile number',
                   visualDensity: VisualDensity.compact,
                   constraints:
                       const BoxConstraints.tightFor(width: 32, height: 32),
@@ -2315,7 +2347,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ],
             ),
           ],
-
           _hubMarketerPriceStrip(merged, cs),
           _hubRequestCreatedDateTimeRow(merged, cs),
           if (wfCtx.isPublishedPublic && propPublished != null) ...[
@@ -2605,7 +2636,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           ),
         );
       }
-      if (wfCtx.stage == ListingWorkflowStage.permitPending) {
+      if (wfCtx.stage == ListingWorkflowStage.permitPending &&
+          !_ownerPermitWindowLapsed(row)) {
         actions.add(
           Padding(
             padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
@@ -2616,6 +2648,27 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               icon: const Icon(Icons.verified_outlined, size: 22),
               label: Text(
                 widget.isAr ? 'إصدار التصريح' : 'Issue permit',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      if (_ownerRequestRowShowsInInactive72hTab(row)) {
+        actions.add(
+          Padding(
+            padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
+            child: FilledButton.tonalIcon(
+              onPressed: id.isEmpty
+                  ? null
+                  : () => unawaited(_ownerGrantOpportunityFromInactive72h(row)),
+              icon: const Icon(Icons.replay_circle_filled_outlined, size: 22),
+              label: Text(
+                widget.isAr ? 'إتاحة فرصة' : 'Grant another chance',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
@@ -2715,8 +2768,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           ? IconButton(
               tooltip: ar ? 'نسخ' : 'Copy',
               visualDensity: VisualDensity.compact,
-              constraints:
-                  const BoxConstraints.tightFor(width: 32, height: 32),
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
               padding: EdgeInsets.zero,
               iconSize: 18,
               icon: Icon(Icons.copy_rounded, color: cs.primary),
@@ -2919,7 +2971,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     // v8: زر «إعادة للسوق» الجديد لـ owner_action_required (انقضاء 72h
     // للتصريح أو العقد). يَستخدم RPC owner_return_request_to_market مع
     // خيار السماح/المنع للمسوّق السابق.
-    if (scopeOk && wfCtx.stage == ListingWorkflowStage.permitPending) {
+    if (scopeOk &&
+        wfCtx.stage == ListingWorkflowStage.permitPending &&
+        !_ownerPermitWindowLapsed(row)) {
       actions.add(
         Padding(
           padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
@@ -3243,6 +3297,21 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     return _marketerOwnerChatUnlocked(r);
   }
 
+  String _ownerPermitChatDraft(Map<String, dynamic> r) {
+    final code = MarketerOwnerChatIntroAr.tenDigitListingCodeFromRow(r);
+    final no = code.isEmpty
+        ? (widget.isAr ? 'الموضّح في البطاقة' : 'shown on the card')
+        : code;
+    if (widget.isAr) {
+      return 'السلام عليكم، بخصوص الإعلان العقاري رقم $no. '
+          'أنا مالك الإعلان، وأرغب بتنسيق التصريح معكم من هذه المحادثة. '
+          'يمكنكم إرسال هذه الرسالة كما هي، أو تعديلها ثم إرسالها.';
+    }
+    return 'Hello — about property listing no. $no. '
+        'I am the owner and would like to coordinate the permit with you in this chat. '
+        'You can send this message as it is, or edit it and then send.';
+  }
+
   String _marketerOwnerChatDraftFromRow(Map<String, dynamic> r) {
     return MarketerOwnerChatIntroAr.build(
       isAr: widget.isAr,
@@ -3459,7 +3528,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         cell(
           widget.isAr ? 'شريكنا — المالك' : 'Our partner — Owner',
           owner,
-          Icons.person_outline_rounded,
+          appGlyph(Icons.person_outline_rounded),
         ),
       if (purpose.isNotEmpty)
         cell(
@@ -3537,22 +3606,28 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         .trim();
     final pid = (r['preview_property_id'] ?? '').toString().trim();
     if (pid.isNotEmpty) {
+      ChatInboxLaunch.arm(ChatInboxLane.listing);
       await ChatNavigation.push(
         context,
         isAr: widget.isAr,
         propertyId: pid,
         counterpartyId: mid.isNotEmpty && mid != _uid ? mid : null,
         title: widget.isAr ? 'محادثة مع المسوّق' : 'Chat with marketer',
+        initialDraftMessage: _ownerPermitChatDraft(r),
+        seedComposerOnly: true,
       );
       return;
     }
     if (mid.isNotEmpty && mid != _uid) {
-      _showNotification(
-        widget.isAr ? 'تنبيه' : 'Notice',
-        widget.isAr
-            ? 'لا يوجد إعلان معاينة بعد — تُفتح المحادثة بعد قبول العرض وإنشاء الإعلان.'
-            : 'No preview listing yet — chat opens after offer acceptance.',
-        isError: false,
+      ChatInboxLaunch.arm(ChatInboxLane.listing);
+      await ChatNavigation.push(
+        context,
+        isAr: widget.isAr,
+        kind: ConversationKind.direct,
+        counterpartyId: mid,
+        title: widget.isAr ? 'محادثة مع المسوّق' : 'Chat with marketer',
+        initialDraftMessage: _ownerPermitChatDraft(r),
+        seedComposerOnly: true,
       );
       return;
     }
@@ -4723,25 +4798,90 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     String type,
     Map<String, dynamic> r,
   ) {
-    if (!_marketerContractFlowUnlocked(r)) return false;
-    if (type == 'permit') return true;
-    if (type != 'contract' && type != 'offer') return false;
-    final st = _workflowStageFromMarketerRow(r);
-    // بدون توقيع عقود: بعد قبول العرض مباشرةً تظهر أزرار الإصدار/النشر.
-    if (!MarketingWorkflowUiConfig.contractsSigningEnabled) {
-      return const {
-        ListingWorkflowStage.marketerSelected,
-        ListingWorkflowStage.contractPending,
-        ListingWorkflowStage.contractSent,
-        ListingWorkflowStage.contractReturned,
-        ListingWorkflowStage.contractSigned,
-        ListingWorkflowStage.permitPending,
-        ListingWorkflowStage.permitIssued,
-      }.contains(st);
+    return _marketerCardIsPermit72(type, r);
+  }
+
+  /// تبويب «التصريح 72 ساعة»: بعد موافقة المالك مباشرة، ما دامت المهلة سارية.
+  bool _marketerCardIsPermit72(String type, Map<String, dynamic> r) {
+    if (type == 'inactive72h' ||
+        type == 'cancelled' ||
+        type == 'invite' ||
+        type == 'offer' ||
+        type == 'published') {
+      return false;
     }
-    // مع العقود: النشر/REGA فقط في مرحلة التصريح.
-    return st == ListingWorkflowStage.permitPending ||
-        st == ListingWorkflowStage.permitIssued;
+    if (_marketerPermitWindowLapsed(r)) return false;
+    final tab = int.tryParse('${r['_sourceHubTab'] ?? ''}');
+    if (tab == 3 || tab == 4) return false;
+    if (tab == 2 || type == 'permit' || type == 'contract') return true;
+    final st = _workflowStageFromMarketerRow(r);
+    return const {
+      ListingWorkflowStage.marketerSelected,
+      ListingWorkflowStage.contractPending,
+      ListingWorkflowStage.contractSent,
+      ListingWorkflowStage.contractReturned,
+      ListingWorkflowStage.contractSigned,
+      ListingWorkflowStage.permitPending,
+      ListingWorkflowStage.permitIssued,
+    }.contains(st);
+  }
+
+  /// موافقة المالك بدأت مهلة 72 ساعة وانتهت دون نشر.
+  bool _marketerPermitWindowLapsed(Map<String, dynamic> r) {
+    if (_marketerRowOfficiallyPublished(r)) return false;
+    final st = _workflowStageFromMarketerRow(r);
+    const window = {
+      ListingWorkflowStage.marketerSelected,
+      ListingWorkflowStage.contractPending,
+      ListingWorkflowStage.contractSent,
+      ListingWorkflowStage.contractReturned,
+      ListingWorkflowStage.contractSigned,
+      ListingWorkflowStage.permitPending,
+      ListingWorkflowStage.permitIssued,
+    };
+    if (!window.contains(st)) return false;
+    return _hubContactWindowExpired(r);
+  }
+
+  List<Widget> _marketerPermitPhaseButtons(
+    Map<String, dynamic> r,
+    String type, {
+    bool includeContractPdf = false,
+  }) {
+    final ar = widget.isAr;
+    if (_marketerCardIsPermit72(type, r)) {
+      return [
+        OutlinedButton.icon(
+          onPressed: () => _showMarketerOfferTrackDialog(r),
+          icon: const Icon(Icons.route_outlined),
+          label: Text(ar ? 'تتبع' : 'Track'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => unawaited(_openRegaBrokerPortal()),
+          icon: const Icon(Icons.apartment_outlined),
+          label: Text(ar ? 'إصدار إعلان عقاري' : 'Issue REGA listing'),
+        ),
+        FilledButton.icon(
+          onPressed: () => unawaited(_showPublishMarketingListingDialog(r)),
+          icon: const Icon(Icons.public_outlined),
+          label: Text(ar ? 'نشر الإعلان العقاري' : 'Publish real-estate ad'),
+        ),
+        if (includeContractPdf)
+          OutlinedButton.icon(
+            onPressed: () => unawaited(_openContractPdfUrl(r)),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: Text(ar ? 'فتح PDF العقد' : 'Open contract PDF'),
+          ),
+        TextButton.icon(
+          onPressed: () => unawaited(_reportRegaLicenseMismatch(r)),
+          icon: const Icon(Icons.report_gmailerrorred_outlined),
+          label: Text(
+            ar ? 'بلاغ عدم مطابقة (فال/REGA)' : 'Report license mismatch',
+          ),
+        ),
+      ];
+    }
+    return const [];
   }
 
   /// جاهزية دردشة المالك↔المسوّق على بطاقة صفحتي.
@@ -4749,8 +4889,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final selectedMid = (row['selected_marketer_id'] ?? '').toString().trim();
     if (selectedMid.isEmpty || selectedMid == _uid) return false;
     if (_hubContactWindowExpired(row)) return false;
-    final stage =
-        ListingPostPublishUiHelper.decideFromRequestRow(row).stage;
+    final stage = ListingPostPublishUiHelper.decideFromRequestRow(row).stage;
     if (!const {
       ListingWorkflowStage.marketerSelected,
       ListingWorkflowStage.contractPending,
@@ -4845,21 +4984,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           yield* _mkOffers;
           return;
         case 2:
-          yield* _mkOffers;
-          yield* _mkContracts;
-          return;
         case 3:
-          yield* _mkPermits;
-          return;
         case 4:
-          yield* _mkPublished;
-          return;
-        case 5:
-          yield* _mkOffers;
-          yield* _mkContracts;
-          yield* _mkPermits;
-          return;
-        case 6:
           yield* _mkOffers;
           yield* _mkContracts;
           yield* _mkPermits;
@@ -4877,14 +5003,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (!_matchesMyPageRequestFilters(r, applyHomeKind: false)) {
         return false;
       }
-      if (_myPageAdvancedFilters.homeKind == HomeFeedKind.listings &&
-          tabIndex != 4) {
-        return false;
-      }
-      if (_myPageAdvancedFilters.homeKind == HomeFeedKind.requests &&
-          tabIndex == 4) {
-        return false;
-      }
       if (_marketerRowPublishedByOther(r)) return false;
       if (_marketerPhotographyMarketFilter != 'all') {
         final requiredPhotography = _rowNeedsPhotography(r);
@@ -4898,18 +5016,32 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         }
       }
       if (tabIndex == 0 && _marketerRowHasContract(r)) return false;
-      if (tabIndex == 2 &&
-          (r['_hubKind'] ?? r['_ui_type'] ?? '').toString() == 'offer') {
-        if (_marketerRowHasContract(r)) return false;
-        if (_marketerRowInactive72h(r)) return false;
-        if (HubCardRows.deadOfferStatuses
-            .contains((r['status'] ?? '').toString().toLowerCase().trim())) {
-          return false;
-        }
-      }
-      if ((tabIndex == 1 || tabIndex == 3 || tabIndex == 5) &&
+      if ((tabIndex == 1 || tabIndex == 2 || tabIndex == 3) &&
           _marketerRowOfficiallyPublished(r)) {
         return false;
+      }
+      if (tabIndex == 2 && _marketerPermitWindowLapsed(r)) return false;
+      if (tabIndex == 2) {
+        final stEarly = _workflowStageFromMarketerRow(r);
+        final closed = const {
+          ListingWorkflowStage.inactive72h,
+          ListingWorkflowStage.cancelled,
+          ListingWorkflowStage.contractCancelled,
+          ListingWorkflowStage.terminated,
+          ListingWorkflowStage.published,
+          ListingWorkflowStage.reserved,
+        }.contains(stEarly);
+        final os = (r['status'] ?? '').toString().toLowerCase().trim();
+        if (!closed &&
+            const {
+              'owner_accepted',
+              'converted_to_contract',
+              'selected',
+              'approved',
+            }.contains(os) &&
+            involved(r)) {
+          return true;
+        }
       }
       if (tabIndex == 1) {
         final hk = (r['_hubKind'] ?? r['_ui_type'] ?? '').toString();
@@ -4947,14 +5079,15 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         }
         return true;
       }
-      if (tabIndex == 5 || tabIndex == 6) {
+      if (tabIndex == 3 || tabIndex == 4) {
         final st = _workflowStageFromMarketerRow(r);
         final reqId = _marketingRequestIdFromRow(r);
         final exhausted =
             reqId.isNotEmpty && _exhaustedOpportunityRequestIds.contains(reqId);
         final moveCancel = _rowShouldMoveInactiveToCancelled(r);
         final purged = _rowShouldPurgeFromHub(r);
-        if (tabIndex == 5) {
+        if (tabIndex == 3) {
+          if (_marketerPermitWindowLapsed(r) && involved(r)) return true;
           if (exhausted || moveCancel || purged) return false;
           if (_marketerRowInactive72h(r) && involved(r)) {
             return true;
@@ -4963,7 +5096,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             return false;
           }
         }
-        if (tabIndex == 6) {
+        if (tabIndex == 4) {
           if (purged) return false;
           final dismissKey = _marketerCancelledDismissKey(r);
           if (dismissKey.isNotEmpty &&
@@ -5004,7 +5137,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       return ListingStageUiHelper.marketerTabMatches(
         tabIndex,
         st,
-        publishedByMe: tabIndex == 4,
+        publishedByMe: false,
         involvedInContract: involved(r),
         hasInviteOrOffer: true,
       );
@@ -5246,24 +5379,16 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               _marketerTabBadgeCount(1),
             ),
             _marketerTabWithBadge(
-              l10n.marketerTabAwaitingOwner,
+              ar ? 'التصريح 72 ساعة' : 'Permit 72h',
               _marketerTabBadgeCount(2),
             ),
             _marketerTabWithBadge(
-              ar ? 'التصريح 72 ساعة' : 'Permit 72h',
+              ar ? 'بدون إجراء 72' : 'Inactive 72h',
               _marketerTabBadgeCount(3),
             ),
             _marketerTabWithBadge(
-              ar ? 'منشور / محجوز' : 'Published / reserved',
-              _marketerTabBadgeCount(4),
-            ),
-            _marketerTabWithBadge(
-              ar ? 'بدون إجراء 72' : 'Inactive 72h',
-              _marketerTabBadgeCount(5),
-            ),
-            _marketerTabWithBadge(
               ar ? 'مفسوخ / ملغى' : 'Terminated',
-              _marketerTabBadgeCount(6),
+              _marketerTabBadgeCount(4),
             ),
           ],
         ),
@@ -5288,26 +5413,20 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                         type: 'offer',
                         marketerMyOffersTabLayout: true,
                       ),
-                      _buildMarketerContractingTab(l10n),
                       _buildMarketerTabBody(
-                        rows: _filterMarketerRowsForTab(3),
+                        rows: _filterMarketerRowsForTab(2),
                         emptyText: l10n.marketerEmptyPermits,
                         type: 'permit',
                       ),
                       _buildMarketerTabBody(
-                        rows: _filterMarketerRowsForTab(4),
-                        emptyText: l10n.marketerEmptyPublished,
-                        type: 'published',
-                      ),
-                      _buildMarketerTabBody(
-                        rows: _filterMarketerRowsForTab(5),
+                        rows: _filterMarketerRowsForTab(3),
                         emptyText: ar
                             ? 'لا توجد طلبات بدون إجراء 72 ساعة'
                             : 'No 72h inactive items',
                         type: 'inactive72h',
                       ),
                       _buildMarketerTabBody(
-                        rows: _filterMarketerRowsForTab(6),
+                        rows: _filterMarketerRowsForTab(4),
                         emptyText:
                             ar ? 'لا توجد عقارات مفسوخة' : 'Nothing cancelled',
                         type: 'cancelled',
@@ -5352,29 +5471,21 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           marketerMyOffersTabLayout: true,
         );
       case 2:
-        return _buildMarketerContractingTab(l10n);
-      case 3:
         return _buildMarketerTabBody(
-          rows: _filterMarketerRowsForTab(3),
+          rows: _filterMarketerRowsForTab(2),
           emptyText: l10n.marketerEmptyPermits,
           type: 'permit',
         );
-      case 4:
+      case 3:
         return _buildMarketerTabBody(
-          rows: _filterMarketerRowsForTab(4),
-          emptyText: l10n.marketerEmptyPublished,
-          type: 'published',
-        );
-      case 5:
-        return _buildMarketerTabBody(
-          rows: _filterMarketerRowsForTab(5),
+          rows: _filterMarketerRowsForTab(3),
           emptyText:
               ar ? 'لا توجد طلبات بدون إجراء 72 ساعة' : 'No 72h inactive items',
           type: 'inactive72h',
         );
-      case 6:
+      case 4:
         return _buildMarketerTabBody(
-          rows: _filterMarketerRowsForTab(6),
+          rows: _filterMarketerRowsForTab(4),
           emptyText: ar ? 'لا توجد عقارات مفسوخة' : 'Nothing cancelled',
           type: 'cancelled',
         );
@@ -5420,82 +5531,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     }
     if (list.isNotEmpty) return list;
     return _propertiesOwnedOrPublishedByMe();
-  }
-
-  Widget _buildMarketerContractingTab(AppLocalizations l10n) {
-    final ar = widget.isAr;
-    final merged = <Map<String, dynamic>>[
-      ..._mkOffers.map((e) => {...e, '_hubKind': 'offer'}),
-      ..._mkContracts.map((e) => {...e, '_hubKind': 'contract'}),
-    ].where((r) {
-      final hk = (r['_hubKind'] ?? r['_ui_type'] ?? '').toString();
-      if (hk == 'offer' && _marketerRowHasContract(r)) return false;
-      return true;
-    }).toList();
-    final filtered = merged.where((r) {
-      bool involved(Map<String, dynamic> row) {
-        return (row['marketer_id'] ?? '').toString() == _uid ||
-            (row['selected_marketer_id'] ?? '').toString() == _uid;
-      }
-
-      if (!involved(r)) return false;
-      if (!_matchesHubRowSearch(r)) return false;
-      if (!_matchesHubRowRanges(r)) return false;
-
-      final st = _workflowStageFromMarketerRow(r);
-
-      return ListingStageUiHelper.marketerTabMatches(
-        2,
-        st,
-        publishedByMe: false,
-        involvedInContract: true,
-        hasInviteOrOffer: true,
-      );
-    }).toList();
-    final rows = _dedupeMarketerHubRowsByRequest(filtered);
-
-    if (_loadingMarketing && rows.isEmpty) {
-      return _buildTabLoadingState(
-        title: ar ? 'جارٍ تحميل الموافقات' : 'Loading approvals…',
-      );
-    }
-    if (_errorMarketing != null && rows.isEmpty) {
-      final anyMarketingData = _mkInvites.isNotEmpty ||
-          _mkOffers.isNotEmpty ||
-          _mkContracts.isNotEmpty ||
-          _mkPermits.isNotEmpty ||
-          _mkPublished.isNotEmpty;
-      if (!anyMarketingData) {
-        return _simpleErrorBox(
-          title: ar ? 'تعذر تحميل الموافقات' : 'Failed to load',
-          err: _errorMarketing!,
-          onRetry: () => _loadMarketerBuckets(force: true),
-        );
-      }
-    }
-    if (rows.isEmpty) {
-      return ListView(
-        physics: _myAdsHubScrollPhysics,
-        padding: const EdgeInsets.all(24),
-        children: [
-          Center(
-            child: Text(
-              ar
-                  ? 'لا توجد إعلانات بانتظار إصدار التصاريح بعد.'
-                  : 'No listings awaiting permits yet.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      );
-    }
-    return _buildSimpleRowsList(
-      rows: rows,
-      emptyText: l10n.marketerEmptyContracts,
-      type: 'contract',
-      marketerInvitesTabLayout: false,
-      marketerHubUnifiedMarketCard: true,
-    );
   }
 
   /// عرض قائم من هذا المسوّق يُخرج الطلب من السوق فوراً. العرض المنتهي أو جولة
@@ -6271,7 +6306,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     return '';
   }
 
-  /// `true` إذا كان المسوّق في تبويب «تم الموافقة» (المؤشر 2).
+  /// `true` إذا كان المسوّق في تبويب «التصريح 72 ساعة» (المؤشر 2).
   bool get _marketerInApprovedWorkflowSubTab {
     final ctrl = _marketerTabsCtrl;
     if (ctrl == null) return false;
@@ -6548,8 +6583,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                 ),
               ),
               IconButton(
-                tooltip:
-                    widget.isAr ? 'نسخ رقم الإعلان' : 'Copy listing no.',
+                tooltip: widget.isAr ? 'نسخ رقم الإعلان' : 'Copy listing no.',
                 visualDensity: VisualDensity.compact,
                 constraints:
                     const BoxConstraints.tightFor(width: 32, height: 32),
@@ -6906,9 +6940,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
   }
 
   void _showPriorMarketingOfferNotice(Map<String, dynamic> r) {
-    final reason = (r['lost_reason'] ?? r['owner_action_reason'] ?? '')
-        .toString()
-        .trim();
+    final reason =
+        (r['lost_reason'] ?? r['owner_action_reason'] ?? '').toString().trim();
     final readable = reason.isEmpty ||
             reason == 'returned_to_market' ||
             reason == 'owner_excluded'
@@ -6943,7 +6976,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           child: _miniStatChip(
             icon: Icons.error_outline,
             content: Text(
-              widget.isAr ? 'سبق إرسال عرض تسويقي' : 'A marketing offer was sent before',
+              widget.isAr
+                  ? 'سبق إرسال عرض تسويقي'
+                  : 'A marketing offer was sent before',
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 12,
@@ -7215,7 +7250,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (dr.isNotEmpty) WorkflowNotificationKeys.deepRoute: dr,
       if (myAdsSubTab != null)
         WorkflowNotificationKeys.myAdsSubTab: '$myAdsSubTab',
-      if (myAdsSubTab != null) WorkflowNotificationKeys.hubTabSchemaV: '4',
+      if (myAdsSubTab != null) WorkflowNotificationKeys.hubTabSchemaV: '5',
       if (extraData != null) ...extraData,
     };
 
@@ -7235,9 +7270,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final rowHub =
         (r['_hubKind'] ?? r['_ui_type'] ?? '').toString().trim().toLowerCase();
     final sourceTab = int.tryParse('${r['_sourceHubTab'] ?? ''}');
-    final detailsHub = sourceTab == 5
+    final detailsHub = sourceTab == 3
         ? 'inactive72h'
-        : sourceTab == 6
+        : sourceTab == 4
             ? 'cancelled'
             : rowHub;
     final inviteId = rowHub == 'invite'
@@ -7938,8 +7973,13 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             _showNotification(
               ar ? 'تم' : 'Done',
               ListingWorkflowCopy.snackPublishedListingSuccess(ar),
+              playSound: true,
             );
-            await _refreshAfterListingPublished();
+            final propertyId = (row['preview_property_id'] ??
+                    row['property_id'] ??
+                    '')
+                .toString();
+            await _refreshAfterListingPublished(propertyId: propertyId);
           } catch (e) {
             if (!mounted) return;
             final msg = e.toString().toLowerCase();
@@ -7954,8 +7994,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                                 ? 'لا يمكن النشر الآن: الطلب ليس في مرحلة التصريح. تأكّد أن العقد موقّع من الطرفين.'
                                 : 'Cannot publish: request is not in permit stage. Make sure contract is signed by both parties.')
                             : (ar
-                                ? 'لا يمكن النشر الآن: حدّث الصفحة ثم أعد المحاولة من تبويب إصدار التصريح.'
-                                : 'Cannot publish now. Refresh and retry from the permit tab.'))
+                                ? 'لا يمكن النشر الآن: حدّث الصفحة ثم أعد المحاولة من تبويب التصريح 72 ساعة.'
+                                : 'Cannot publish now. Refresh and retry from the 72-hour permit tab.'))
                         : msg.contains('contract_not_found')
                             ? (MarketingWorkflowUiConfig.contractsSigningEnabled
                                 ? (ar
@@ -8047,15 +8087,26 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     }
   }
 
-  Future<void> _refreshAfterListingPublished() async {
-    await _refreshMyPageHubAfterAction(
+  Future<void> _refreshAfterListingPublished({String? propertyId}) async {
+    final id = (propertyId ?? '').trim();
+    if (mounted && id.isNotEmpty) {
+      _homeRevealOwnPropertyId = id;
+      _homeRevealOwnUntil = DateTime.now().add(const Duration(minutes: 3));
+      _ss(() {
+        _dashboardTabWriteAllowed = true;
+        _tabIndex = 0;
+        _homeFeedKind = HomeFeedKind.all;
+      });
+      unawaited(_prefetchRevealedHomeItems());
+    }
+    unawaited(_refreshMyPageHubAfterAction(
       marketerTabIndex: 4,
       notifyHub: false,
-    );
-    await Future.wait([
-      _loadMarketHomeRequests(force: true),
-      if (!PropertiesHomeFeedService.isCircuitOpen) _loadHome(force: true),
-    ]);
+    ));
+    unawaited(_loadMarketHomeRequests(force: true));
+    if (!PropertiesHomeFeedService.isCircuitOpen) {
+      unawaited(_loadHome(force: true));
+    }
   }
 
   /// قبل النشر — تأكّد من وجود صف تصريح للمسوّق على هذا الطلب مع رقم REGA،
@@ -8368,17 +8419,12 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         (row['preview_property_id'] ?? '').toString().trim();
     final requestId = _marketingRequestIdFromRow(row);
     final inviteId = (row['id'] ?? '').toString().trim();
-    final type = (row['_hubKind'] ??
-            row['_ui_type'] ??
-            '')
-        .toString()
-        .trim();
+    final type = (row['_hubKind'] ?? row['_ui_type'] ?? '').toString().trim();
     final phase = _marketerHubPhaseForDetails(row, type);
-    final permitChrome = _marketerRowShowsPermitWorkflowChrome(
-          type.isEmpty ? (phase ?? '') : type,
-          row,
-        ) ||
-        phase == 'permit';
+    final permitChrome = _marketerCardIsPermit72(
+      type.isEmpty ? (phase ?? '') : type,
+      row,
+    );
 
     if (previewPropertyId.isEmpty) {
       await _openListingByRequestFallback(row);
@@ -8403,9 +8449,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             (type == 'invite' && inviteId.isNotEmpty) ? inviteId : null,
         allowMarketingOffer: allowOffer,
         marketerHubPhase: phase,
-        onPublishMarketingListing: permitChrome
-            ? () => _showPublishMarketingListingDialog(row)
-            : null,
+        onPublishMarketingListing:
+            permitChrome ? () => _showPublishMarketingListingDialog(row) : null,
         onReportLicenseMismatch:
             permitChrome ? () => _reportRegaLicenseMismatch(row) : null,
       );
@@ -8496,9 +8541,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       return double.tryParse('$v'.trim());
     }
 
-    final incl = flag(row['price_includes_vat'] ??
-            row['preview_price_includes_vat']) ??
-        false;
+    final incl =
+        flag(row['price_includes_vat'] ?? row['preview_price_includes_vat']) ??
+            false;
     final rate = numOf(row['vat_rate'] ?? row['preview_vat_rate']) ?? 0;
     final kind = (row['marketing_commission_kind'] ??
             row['preview_marketing_commission_kind'] ??
@@ -8511,17 +8556,14 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       enteredPrice: propertyBaseSar,
       priceIncludesVat: incl,
       vatRate: rate,
-      commissionKind: const {'none', 'percent', 'fixed'}.contains(kind)
-          ? kind
-          : 'none',
-      commissionRate:
-          numOf(row['marketing_commission_rate'] ??
-                  row['preview_marketing_commission_rate']) ??
-              0,
-      commissionAmount:
-          numOf(row['marketing_commission_amount'] ??
-                  row['preview_marketing_commission_amount']) ??
-              0,
+      commissionKind:
+          const {'none', 'percent', 'fixed'}.contains(kind) ? kind : 'none',
+      commissionRate: numOf(row['marketing_commission_rate'] ??
+              row['preview_marketing_commission_rate']) ??
+          0,
+      commissionAmount: numOf(row['marketing_commission_amount'] ??
+              row['preview_marketing_commission_amount']) ??
+          0,
       marketerOfferSar: kind == 'none' ? offered : null,
     );
     String money(double value) => AppMoney.formatWithCurrencyCode(
@@ -8794,11 +8836,10 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       final hk = (row['_hubKind'] ?? row['_ui_type'] ?? '').toString().trim();
       final phase = _marketerHubPhaseForDetails(row, hk);
       final allowOffer = _marketerCanSubmitOfferFromDetails(row, type: hk);
-      final permitChrome = _marketerRowShowsPermitWorkflowChrome(
-            hk.isEmpty ? (phase ?? '') : hk,
-            row,
-          ) ||
-          phase == 'permit';
+      final permitChrome = _marketerCardIsPermit72(
+        hk.isEmpty ? (phase ?? '') : hk,
+        row,
+      );
       await _openDetails(
         p,
         marketingRequestId: requestId,
@@ -8806,9 +8847,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             hk == 'invite' ? (row['id'] ?? '').toString().trim() : null,
         allowMarketingOffer: allowOffer,
         marketerHubPhase: phase,
-        onPublishMarketingListing: permitChrome
-            ? () => _showPublishMarketingListingDialog(row)
-            : null,
+        onPublishMarketingListing:
+            permitChrome ? () => _showPublishMarketingListingDialog(row) : null,
         onReportLicenseMismatch:
             permitChrome ? () => _reportRegaLicenseMismatch(row) : null,
       );
@@ -8973,7 +9013,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
-                            Icons.replay_rounded,
+                            appGlyph(Icons.replay_rounded),
                             size: 14,
                             color: Colors.white,
                           ),
@@ -9202,7 +9242,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             ),
           ),
         OutlinedButton.icon(
-          icon: const Icon(Icons.open_in_new_rounded, size: 20),
+          icon: Icon(appGlyph(Icons.open_in_new_rounded), size: 20),
           label: Text(
             widget.isAr
                 ? 'كل البيانات (صك/مرافق)'
@@ -9472,9 +9512,11 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final firstId = rows.isNotEmpty
         ? (rows.first['id'] ?? rows.first['request_id'] ?? '').toString()
         : '';
+    final filterSig =
+        '${_myPageAdvancedFilters.photoFilter}|$_marketerPhotographyMarketFilter|${_myPageAdvancedFilters.query}|${_myPageAdvancedFilters.sort}|${_myPageAdvancedFilters.homeKind.name}';
     final animKey = rows.isEmpty
-        ? 'mk_${type}_empty'
-        : 'mk_${type}_${useGrid ? 'grid' : 'list'}_${rows.length}_$firstId';
+        ? 'mk_${type}_empty_$filterSig'
+        : 'mk_${type}_${useGrid ? 'grid' : 'list'}_${rows.length}_${firstId}_$filterSig';
 
     late final Widget child;
     if (rows.isEmpty) {
@@ -9881,7 +9923,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         actions.add(
           FilledButton.tonalIcon(
             onPressed: () => unawaited(_openMarketerMarketOfferHub(r)),
-            icon: const Icon(Icons.refresh_rounded),
+            icon: Icon(appGlyph(Icons.refresh_rounded)),
             label: Text(
               widget.isAr ? 'إتمام صفقة أخرى' : 'Complete another deal',
               style: const TextStyle(fontWeight: FontWeight.w800),
@@ -9920,7 +9962,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                   isError: false,
                 );
               },
-              icon: const Icon(Icons.edit_note_outlined),
+              icon: Icon(appGlyph(Icons.edit_note_outlined)),
               label: Text(
                 widget.isAr ? 'إرسال طلب تسويق' : 'Send marketing request',
                 style: const TextStyle(fontWeight: FontWeight.w800),
@@ -9947,7 +9989,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                 isError: false,
               );
             },
-            icon: const Icon(Icons.edit_note_outlined),
+            icon: Icon(appGlyph(Icons.edit_note_outlined)),
             label: Text(
                 widget.isAr ? 'إرسال طلب تسويق' : 'Send marketing request'),
           ),
@@ -10035,7 +10077,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               actions.add(
                 FilledButton.icon(
                   onPressed: () => unawaited(_createMarketingContract(r)),
-                  icon: const Icon(Icons.handshake_outlined),
+                  icon: Icon(appGlyph(Icons.handshake_outlined)),
                   label: Text(
                     ListingWorkflowCopy.btnStartContract(widget.isAr),
                     style: const TextStyle(fontWeight: FontWeight.w800),
@@ -10063,51 +10105,14 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           );
         }
       }
-      if (_marketerRowShowsPermitWorkflowChrome(type, r)) {
-        actions.add(
-          FilledButton.icon(
-            onPressed: () => unawaited(_openRegaBrokerPortal()),
-            icon: const Icon(Icons.open_in_browser_outlined),
-            label: Text(
-              widget.isAr ? 'إصدار إعلان عقاري' : 'Issue REGA listing',
-            ),
-          ),
-        );
-        actions.add(
-          FilledButton.icon(
-            onPressed: () => unawaited(
-              _showPublishMarketingListingDialog(r),
-            ),
-            icon: const Icon(Icons.public_outlined),
-            label: Text(
-              widget.isAr ? 'نشر الإعلان العقاري' : 'Publish real-estate ad',
-            ),
-          ),
-        );
-        if (MarketingWorkflowUiConfig.contractsSigningEnabled &&
+      actions.addAll(_marketerPermitPhaseButtons(
+        r,
+        type,
+        includeContractPdf: MarketingWorkflowUiConfig.contractsSigningEnabled &&
             (r['contract_pdf_url'] ?? '').toString().trim().isNotEmpty &&
             _marketerRowContractFullySigned(r) &&
-            !contractNavButtonsInlined) {
-          actions.add(
-            OutlinedButton.icon(
-              onPressed: () => unawaited(_openContractPdfUrl(r)),
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: Text(widget.isAr ? 'فتح PDF العقد' : 'Open contract PDF'),
-            ),
-          );
-        }
-        actions.add(
-          TextButton.icon(
-            onPressed: () => unawaited(_reportRegaLicenseMismatch(r)),
-            icon: const Icon(Icons.report_gmailerrorred_outlined),
-            label: Text(
-              widget.isAr
-                  ? 'بلاغ عدم مطابقة (فال/REGA)'
-                  : 'Report license mismatch',
-            ),
-          ),
-        );
-      }
+            !contractNavButtonsInlined,
+      ));
       // فتح التفاصيل يتم بالضغط على البطاقة — لا زر «فتح الإعلان» مكرر.
     }
 
@@ -10123,7 +10128,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             final regaN = r['rega_mismatch_attempts'];
             final n =
                 regaN is num ? regaN.toInt() : int.tryParse('$regaN') ?? 0;
-            if (!_marketerRowShowsPermitWorkflowChrome(type, r) || n <= 0) {
+            if (!_marketerCardIsPermit72(type, r) || n <= 0) {
               return const SizedBox.shrink();
             }
             return Padding(
@@ -10957,7 +10962,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final wfCtxRow = ListingWorkflowUiContext.fromListingRequest(
       Map<String, dynamic>.from(r),
     );
-    final permitWorkflowChrome = _marketerRowShowsPermitWorkflowChrome(type, r);
     final deedNo = _hubDeedNumberFromRow(r);
     final deedDate = _hubDeedDateFromRow(r);
     final deedMissingLabel = _hubDeedAbsentLabel;
@@ -11197,7 +11201,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                           isError: false,
                         );
                       },
-                      icon: const Icon(Icons.edit_note_outlined),
+                      icon: Icon(appGlyph(Icons.edit_note_outlined)),
                       label: Text(
                         widget.isAr
                             ? 'إرسال طلب تسويق'
@@ -11225,37 +11229,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                       ),
                     ),
                   ],
-                  if (_marketerRowShowsPermitWorkflowChrome(type, r)) ...[
-                    FilledButton.icon(
-                      onPressed: () => unawaited(_openRegaBrokerPortal()),
-                      icon: const Icon(Icons.open_in_browser_outlined),
-                      label: Text(
-                        widget.isAr
-                            ? 'إصدار إعلان عقاري'
-                            : 'Issue REGA listing',
-                      ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => unawaited(
-                        _showPublishMarketingListingDialog(r),
-                      ),
-                      icon: const Icon(Icons.public_outlined),
-                      label: Text(
-                        widget.isAr
-                            ? 'نشر الإعلان العقاري'
-                            : 'Publish real-estate ad',
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => unawaited(_reportRegaLicenseMismatch(r)),
-                      icon: const Icon(Icons.report_gmailerrorred_outlined),
-                      label: Text(
-                        widget.isAr
-                            ? 'بلاغ عدم مطابقة (فال/REGA)'
-                            : 'Report license mismatch',
-                      ),
-                    ),
-                  ],
+                  ..._marketerPermitPhaseButtons(r, type),
                 ],
               ),
           ],
@@ -11266,7 +11240,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                 final regaN = r['rega_mismatch_attempts'];
                 final n =
                     regaN is num ? regaN.toInt() : int.tryParse('$regaN') ?? 0;
-                if (!permitWorkflowChrome || n <= 0) {
+                if (!_marketerCardIsPermit72(type, r) || n <= 0) {
                   return const SizedBox.shrink();
                 }
                 return Padding(
@@ -11302,7 +11276,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       ),
     );
   }
-
 }
 
 /// مُنسِّق إدخال يحوّل الأرقام العربية «٠١٢٣٤٥٦٧٨٩» والفارسية «۰۱۲۳۴۵۶۷۸۹»

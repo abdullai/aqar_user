@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -300,7 +301,7 @@ abstract final class PropertyListingDisplay {
           labelAr: 'إيجار سنوي',
           labelEn: 'Yearly rent',
           accent: Color(0xFF1D4ED8),
-          areaIcon: Icons.event_repeat_outlined,
+          areaIcon: appGlyph(Icons.event_repeat_outlined),
         );
       case 'investment':
         return const _PurposeTokens(
@@ -624,7 +625,7 @@ abstract final class PropertyListingDisplay {
       case 'monthly_rent':
         return Icons.date_range_outlined;
       case 'yearly_rent':
-        return Icons.event_repeat_outlined;
+        return appGlyph(Icons.event_repeat_outlined);
       case 'investment':
         return Icons.trending_up_outlined;
       default:
