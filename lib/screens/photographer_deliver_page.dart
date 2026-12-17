@@ -16,6 +16,7 @@ import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/aqar_text_field.dart';
 import '../widgets/in_app_tour_builder_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تسليم جلسة تصوير: صور + فيديو + جولة داخلية من شاشة المصور.
 class PhotographerDeliverPage extends StatefulWidget {
@@ -122,7 +123,7 @@ class _PhotographerDeliverPageState extends State<PhotographerDeliverPage> {
   Future<void> _buildTour() async {
     if (_photoBytes.isEmpty) {
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerDeliverNeedPhotos)),
       );
       return;
@@ -144,31 +145,31 @@ class _PhotographerDeliverPageState extends State<PhotographerDeliverPage> {
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context)!;
     if (widget.request.propertyId.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerNeedListing)),
       );
       return;
     }
     if (_wantsPhotos && _photoBytes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerDeliverNeedPhotos)),
       );
       return;
     }
     if (_wantsVideo && _videoBytes == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerDeliverNeedVideo)),
       );
       return;
     }
     if (_wantsTour && (_tour == null || _tour!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerDeliverNeedTour)),
       );
       return;
     }
     if (_photoBytes.length > widget.request.maxPhotos) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(l10n.photographerPhotoLimit(widget.request.maxPhotos)),
         ),
@@ -228,7 +229,7 @@ class _PhotographerDeliverPageState extends State<PhotographerDeliverPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     } finally {

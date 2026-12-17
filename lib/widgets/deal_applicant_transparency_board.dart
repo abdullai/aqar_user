@@ -9,6 +9,7 @@ import '../core/presence/presence_display_prefs.dart';
 import '../l10n/app_localizations.dart';
 import 'aqar_marquee_text.dart';
 import 'user_presence_strip.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// لوحة حقائق إتمام الصفقة للمالك والمتقدم — اسم ذكي بلا التفاف، تواريخ يوم/شهر/سنةم ثم الوقت.
 class DealApplicantTransparencyBoard extends StatefulWidget {
@@ -126,7 +127,7 @@ class _DealApplicantTransparencyBoardState
     }
     await Clipboard.setData(ClipboardData(text: buf.toString().trim()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.dealFactsSummaryCopied)),
     );
   }

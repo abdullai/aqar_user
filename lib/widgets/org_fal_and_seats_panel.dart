@@ -17,6 +17,7 @@ import '../main.dart' show langNotifier;
 import '../services/org_team_service.dart';
 import '../services/subscription_service.dart';
 import '../widgets/aqar_text_field.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تجديد فال المعروضة وشراء المقاعد — مكانها تبويب الاشتراكات فقط.
 class OrgFalAndSeatsPanel extends StatefulWidget {
@@ -180,7 +181,6 @@ class _OrgFalAndSeatsPanelState extends State<OrgFalAndSeatsPanel> {
 
   Future<void> _renew() async {
     final t = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     final r = await _svc.renewFalLicense();
     if (!mounted) return;
@@ -189,10 +189,10 @@ class _OrgFalAndSeatsPanelState extends State<OrgFalAndSeatsPanel> {
       final c = '${r['fal_public_code'] ?? ''}';
       await Clipboard.setData(ClipboardData(text: c));
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(t.orgSetupFalLine(c))));
+      AppNotice.offer(context, SnackBar(content: Text(t.orgSetupFalLine(c))));
       await _load();
     } else {
-      messenger.showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             '${r['error'] ?? (_isAr ? 'تعذر التجديد' : 'Renew failed')}',
@@ -207,7 +207,7 @@ class _OrgFalAndSeatsPanelState extends State<OrgFalAndSeatsPanel> {
     final info = await _sub.getSeatUnitPriceInfo();
     if (!mounted) return;
     if (info['ok'] != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -284,7 +284,7 @@ class _OrgFalAndSeatsPanelState extends State<OrgFalAndSeatsPanel> {
     final r = await _sub.purchaseExtraSeatsPriced(extraSeats: n);
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           r['ok'] == true

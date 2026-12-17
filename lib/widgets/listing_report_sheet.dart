@@ -11,6 +11,7 @@ import '../models/market_property_request_row.dart';
 import '../models/property.dart';
 import '../services/user_listing_preferences_service.dart';
 import 'app_confirm_dialog.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بلاغ مفتوح سابق لنفس المستخدم على نفس العقار (فهرس فريد في الخادم).
 class DuplicateOpenListingReportException implements Exception {}
@@ -127,7 +128,7 @@ Future<void> showPropertyListingReportSheet(
   if (!context.mounted) return;
   if (!gate.allow) {
     final msg = gate.blockMessage ?? l10n.listingReportCannotSubmitGeneric;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
     return;
   }
   if (gate.sternWarning != null) {
@@ -275,7 +276,7 @@ Future<void> showMarketRequestReportSheet(
   if (!context.mounted) return;
   if (!gate.allow) {
     final msg = gate.blockMessage ?? l10n.listingReportCannotSubmitGeneric;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
     return;
   }
   if (gate.sternWarning != null) {
@@ -358,20 +359,20 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
 
   Future<void> _send() async {
     if (_selected.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_l.listingReportPickAtLeastOneReason)),
       );
       return;
     }
     if (_selected.contains(ListingReportReasons.other) &&
         _note.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_l.listingReportOtherDetailsRequired)),
       );
       return;
     }
     if (_needsLegalNote && _legalNote.text.trim().length < 30) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_l.listingReportLegalDetailsRequired)),
       );
       return;
@@ -390,13 +391,13 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
       widget.onDone?.call();
     } on DuplicateOpenListingReportException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(_l.listingReportDuplicateOpen)),
         );
       }
     } on ListingReportRateLimitException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               e.code == 'hourly_limit'
@@ -408,7 +409,7 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(e.toString())),
         );
       }

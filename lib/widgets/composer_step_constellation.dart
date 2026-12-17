@@ -115,12 +115,16 @@ class ListingMediaStoryOrbit extends StatefulWidget {
     required this.hasVideo,
     required this.hasTour,
     this.isAr = true,
+    this.embedInBar = false,
   });
 
   final bool hasImage;
   final bool hasVideo;
   final bool hasTour;
   final bool isAr;
+
+  /// داخل شريط الغلاف السفلي بدل ركن مستقل يغطي المصغّرات.
+  final bool embedInBar;
 
   @override
   State<ListingMediaStoryOrbit> createState() => _ListingMediaStoryOrbitState();
@@ -154,6 +158,30 @@ class _ListingMediaStoryOrbitState extends State<ListingMediaStoryOrbit>
     ];
     if (bits.isEmpty) return const SizedBox.shrink();
     final label = widget.isAr ? 'قصة العقار' : 'Listing story';
+    if (widget.embedInBar) {
+      return IgnorePointer(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < bits.length; i++)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 3),
+                child: Icon(bits[i].$1, size: 13, color: bits[i].$2),
+              ),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return IgnorePointer(
       child: AnimatedBuilder(
         animation: _spin,

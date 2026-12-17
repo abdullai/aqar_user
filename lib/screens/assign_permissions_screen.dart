@@ -9,6 +9,7 @@ import '../main.dart' show langNotifier;
 import '../services/compliance_audit_service.dart';
 import '../services/org_permission_manager.dart';
 import '../services/org_team_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تعديل صلاحيات عضو (المالك).
 class AssignPermissionsScreen extends StatefulWidget {
@@ -90,13 +91,13 @@ class _AssignPermissionsScreenState extends State<AssignPermissionsScreen> {
         }),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'تم الحفظ' : 'Saved')),
       );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('$e')),
       );
     } finally {

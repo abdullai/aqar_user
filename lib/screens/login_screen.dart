@@ -22,6 +22,7 @@ import 'package:aqar_user/services/ads_service.dart';
 import 'package:aqar_user/services/auth_service.dart';
 import 'package:aqar_user/theme.dart';
 import '../core/auth/login_success_banner.dart';
+import '../widgets/signing_in_overlay.dart';
 import '../core/auth/inactivity_auth_landing.dart';
 import '../core/auth/in_app_otp_handoff.dart';
 import 'package:aqar_user/widgets/app_logo_loading.dart';
@@ -64,6 +65,7 @@ import '../core/platform/app_surface.dart';
 import '../core/auth/auth_local_sign_out.dart';
 import '../shared/core/app_flags.dart';
 import 'verify_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تمرير داخل بطاقة الدخول — بدون شريط (حتى على الويب/سطح المكتب).
 class _LoginScrollBehavior extends AqarAuthScrollBehavior {
@@ -263,7 +265,7 @@ class _LoginScreenState extends State<LoginScreen>
   void _showLoginError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           message,
@@ -1146,48 +1148,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     setState(() => isBusy = true);
-    // نافذة منبثقة فوق شاشة الدخول — بلا صفحة بيضاء وسيطة.
-    showAppDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.38),
-      builder: (ctx) {
-        return PopScope(
-          canPop: false,
-          child: Center(
-            child: Material(
-              elevation: 10,
-              borderRadius: BorderRadius.circular(18),
-              color: Theme.of(ctx).colorScheme.surface,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(strokeWidth: 2.6),
-                    ),
-                    const SizedBox(width: 14),
-                    Flexible(
-                      child: Text(
-                        _isAr ? 'جاري تسجيل الدخول…' : 'Signing in…',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    SigningInOverlay.show(context, isAr: _isAr);
 
     final lang = langNotifier.value == 'en' ? 'en' : 'ar';
 
@@ -1203,12 +1164,8 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (!mounted) return;
 
-    var loginOverlayOpen = true;
     void dismissLoginOverlay() {
-      if (!loginOverlayOpen) return;
-      loginOverlayOpen = false;
-      final nav = Navigator.of(context, rootNavigator: true);
-      if (nav.canPop()) nav.pop();
+      SigningInOverlay.dismiss();
     }
 
     if (!result.ok) {
@@ -1278,7 +1235,6 @@ class _LoginScreenState extends State<LoginScreen>
         !AuthCompletionPolicy.localFlagCanBypassOtp();
 
     if (skipOtp) {
-      dismissLoginOverlay();
       await _settleDeviceLockForAccount(uid: uid, username: u);
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -1292,15 +1248,16 @@ class _LoginScreenState extends State<LoginScreen>
 
       if (!mounted) return;
       setState(() => isBusy = false);
+      SigningInOverlay.dismiss();
 
       if (!mounted) return;
-      await LoginSuccessBanner.showOrQueue(
-        null,
-        isAr: langNotifier.value != 'en',
-      );
       await ReturnAfterAuth.navigatePostAuthOrDefault(
         Navigator.of(context),
         '/userDashboard',
+      );
+      await LoginSuccessBanner.showOrQueue(
+        null,
+        isAr: langNotifier.value != 'en',
       );
       return;
     }
@@ -1334,10 +1291,7 @@ class _LoginScreenState extends State<LoginScreen>
       await _savePreferences();
     }
 
-    final foreignOffer = await FastLoginService.foreignLockOffer(uid);
-    if (foreignOffer != null && mounted) {
-      dismissLoginOverlay();
-    }
+    await FastLoginService.foreignLockOffer(uid);
     await _settleDeviceLockForAccount(
       uid: uid,
       username: u,
@@ -1879,8 +1833,8 @@ class _LoginScreenState extends State<LoginScreen>
                     isAr: _isAr,
                     versionLine: _packageVersionLine,
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
                     child: Icon(
                       appGlyph(Icons.priority_high_rounded),
                       size: 18,
@@ -1945,67 +1899,45 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _loginActionButton({
     required String label,
+    required IconData icon,
     required VoidCallback? onPressed,
     bool filled = false,
-    bool nafath = false,
   }) {
-    final text = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
-      ),
-    );
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
-    final child = nafath
-        ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                'assets/nafath_mark.png',
-                width: 22,
-                height: 22,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.verified_user_outlined, size: 20),
-              ),
-              const SizedBox(width: 6),
-              Flexible(child: text),
-            ],
-          )
-        : text;
-    if (filled) {
-      return SizedBox(
-        height: 48,
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _bankColor,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: _bankColor,
-            disabledForegroundColor: Colors.white,
-            elevation: 2,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            shape: shape,
+    final background = filled ? _bankColor : _fieldFill;
+    final foreground = filled ? Colors.white : (_isLight ? _bankColor : Colors.white);
+    final child = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 16),
+        const SizedBox(width: 6),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+            ),
           ),
-          onPressed: onPressed,
-          child: child,
         ),
-      );
-    }
+      ],
+    );
     return SizedBox(
       height: 48,
-      child: OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _bankColor,
-          backgroundColor: _fieldFill,
-          side: BorderSide(
-            color: nafath ? _bankColor : _fieldOutline,
-            width: 1.6,
-          ),
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: background,
+          disabledForegroundColor: foreground,
+          elevation: filled ? 2 : 0,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           shape: shape,
+          side: filled
+              ? BorderSide.none
+              : BorderSide(color: _fieldOutline, width: 1.2),
         ),
         onPressed: onPressed,
         child: child,
@@ -2026,12 +1958,14 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _loginActionRows(AppLocalizations t) {
     final signIn = _loginActionButton(
       label: t.userSignIn,
+      icon: Icons.login_rounded,
       filled: true,
       onPressed: _busy ? null : _login,
     );
     final nafath = _loginActionButton(
       label: _isAr ? 'الدخول بنفاذ' : 'Nafath',
-      nafath: true,
+      icon: Icons.verified_user_outlined,
+      filled: true,
       onPressed: _busy ? null : _startNafathLogin,
     );
     if (kIsOpsDesktopSurface) {
@@ -2044,14 +1978,14 @@ class _LoginScreenState extends State<LoginScreen>
         _loginActionRow(
           _loginActionButton(
             label: _isAr ? 'حساب جديد' : 'New account',
-            filled: true,
+            icon: Icons.person_add_alt_1_rounded,
             onPressed: _busy
                 ? null
                 : () {
                     try {
                       Navigator.pushNamed(context, '/register');
                     } catch (_) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           content: Text(
                             _isAr
@@ -2065,6 +1999,7 @@ class _LoginScreenState extends State<LoginScreen>
           ),
           _loginActionButton(
             label: _isAr ? 'الدخول كضيف' : 'Guest',
+            icon: Icons.person_outline_rounded,
             onPressed: _busy
                 ? null
                 : () async {
@@ -2242,7 +2177,11 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _rememberDisplayName!,
+                            CompoundDisplayName.forToolbar(
+                              _rememberDisplayName!,
+                              compact: MediaQuery.sizeOf(context).width < 420,
+                              medium: MediaQuery.sizeOf(context).width < 840,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -3047,7 +2986,7 @@ class _MawthuqLoginSideIllustration extends StatelessWidget {
                           color: Colors.white.withValues(alpha: 0.92),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           appGlyph(Icons.verified_rounded),
                           size: 12,
                           color: Color(0xFF0F766E),

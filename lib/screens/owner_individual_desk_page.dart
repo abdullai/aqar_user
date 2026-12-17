@@ -9,7 +9,7 @@ import '../l10n/app_localizations.dart';
 import 'photographer_join_page.dart';
 import 'photographer_hub_page.dart';
 import '../services/photographer_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../main.dart' show langNotifier;
 import 'market_insights_page.dart';
@@ -277,7 +277,7 @@ class _OverviewTabState extends State<_OverviewTab>
   Widget build(BuildContext context) {
     super.build(context);
     final cs = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const DetailPageSkeleton();
     if (_err != null) {
       return Center(
         child: Padding(

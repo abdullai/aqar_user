@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'support_whatsapp_config.dart';
 import '../gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// فتح واتساب لجميع خطوط الدعم دفعة واحدة (بدون اختيار رقم).
 ///
@@ -88,7 +89,7 @@ abstract final class SupportWhatsappLauncher {
     }
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 6),

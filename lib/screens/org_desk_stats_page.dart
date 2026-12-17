@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
 import '../core/utils/date_helper.dart';
 import '../services/org_team_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 
 /// ملخص سريع للمقاعد والنشاط الأخير داخل «إدارتي».
 class OrgDeskStatsPage extends StatefulWidget {
@@ -68,7 +68,7 @@ class _OrgDeskStatsPageState extends State<OrgDeskStatsPage> {
     final cs = Theme.of(context).colorScheme;
 
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton(rows: 4);
     }
     if (_errorKey == 'no_org') {
       return Center(

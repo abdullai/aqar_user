@@ -16,8 +16,9 @@ import '../core/notifications/hub_workflow_sound.dart';
 import '../core/utils/date_helper.dart';
 import '../services/contract_pdf_service.dart';
 import '../services/marketing_flow_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 DateTime? _listingContractParseTs(dynamic v) {
   if (v == null) return null;
@@ -253,7 +254,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
         _signCompleteSnackShown = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 _isAr
@@ -349,7 +350,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
         setState(() {
           _optimisticContractMsgs.removeWhere((m) => m['id'] == optId);
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(_isAr ? 'فشل الإرسال' : 'Send failed'),
           ),
@@ -360,7 +361,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
         setState(() {
           _optimisticContractMsgs.removeWhere((m) => m['id'] == optId);
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(e.toString())),
         );
       }
@@ -405,7 +406,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -497,7 +498,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
             child: ColoredBox(
               color: ChatBubblePalette.of(context).background,
               child: _loading
-                  ? const Center(child: AppLogoLoading())
+                  ? const MessageThreadSkeleton()
                   : StreamBuilder<List<Map<String, dynamic>>>(
                       key: ValueKey<String>(widget.contractId),
                       stream: _contractMsgStream,
@@ -522,7 +523,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                             snap.connectionState == ConnectionState.waiting;
                         final hasEmitted = snap.hasData;
                         if (waiting && !hasEmitted && optFor.isEmpty) {
-                          return const Center(child: AppLogoLoading());
+                          return const MessageThreadSkeleton();
                         }
 
                         final merged = listingContractMergeOptimistic(

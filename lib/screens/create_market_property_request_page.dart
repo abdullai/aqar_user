@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
+import 'package:aqar_user/widgets/smart_budget_details_field.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -65,6 +66,7 @@ import '../core/gestures/app_keyboard_inset.dart';
 import '../widgets/composer_step_constellation.dart';
 import '../main.dart' show suspendAutoLock;
 import 'map_picker_page.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 enum _CoverPickSource { gallery, camera, files }
 
@@ -276,6 +278,7 @@ class _CreateMarketPropertyRequestPageState
     _budgetMaxCtrl.dispose();
     _areaMinCtrl.dispose();
     _publicNameCtrl.dispose();
+    _draftSaveTimer?.cancel();
     _districtsCtrl.dispose();
     _manualRegionCtrl.dispose();
     _manualGovCtrl.dispose();
@@ -294,11 +297,30 @@ class _CreateMarketPropertyRequestPageState
         _publicNameCtrl.text.trim().isNotEmpty;
   }
 
+  bool _stepNavBusy = false;
+  Timer? _draftSaveTimer;
+
   void _scrollStepToTop() {
     WizardStepNavigation.scrollToTop(_stepScrollCtrl);
   }
 
+  void _releaseStepNav() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _stepNavBusy = false;
+    });
+  }
+
+  void _scheduleDraftSave() {
+    if (_isEditing) return;
+    _draftSaveTimer?.cancel();
+    _draftSaveTimer = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_persistDraft(showSnack: false));
+    });
+  }
+
   void _goNextStep() {
+    if (_stepNavBusy) return;
     if (!_validateStepBeforeLeave(_step)) {
       if (_step == 0 && _titleCtrl.text.trim().isEmpty) {
         _titleFocus.requestFocus();
@@ -306,23 +328,29 @@ class _CreateMarketPropertyRequestPageState
       return;
     }
     if (_step >= _stepCount - 1) return;
-    setState(() {
-      _syncComposedTitle();
-      _step++;
+    _stepNavBusy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _syncComposedTitle();
+        _step++;
+      });
+      _scheduleDraftSave();
+      _scrollStepToTop();
+      _releaseStepNav();
     });
-    if (!_isEditing) {
-      unawaited(_persistDraft(showSnack: false));
-    }
-    _scrollStepToTop();
   }
 
   void _goPrevStep() {
-    if (_step <= 0) return;
-    setState(() => _step--);
-    if (!_isEditing) {
-      unawaited(_persistDraft(showSnack: false));
-    }
-    _scrollStepToTop();
+    if (_stepNavBusy || _step <= 0) return;
+    _stepNavBusy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _step--);
+      _scheduleDraftSave();
+      _scrollStepToTop();
+      _releaseStepNav();
+    });
   }
 
   @override
@@ -467,7 +495,7 @@ class _CreateMarketPropertyRequestPageState
     setState(() => _applyDraft(draft));
     _scrollStepToTop();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr
@@ -541,7 +569,7 @@ class _CreateMarketPropertyRequestPageState
   Future<void> _onComposerClosePressed() async {
     if (_saving || _publishLock) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr
@@ -611,7 +639,7 @@ class _CreateMarketPropertyRequestPageState
     if (!mounted || paid == null || !paid.ok) {
       if (mounted) {
         final err = paid?.error?.trim() ?? '';
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr
@@ -634,7 +662,7 @@ class _CreateMarketPropertyRequestPageState
       _instantBillingId = paid.billingTransactionId;
       _requestPriority = MarketPropertyRequestPriority.immediate;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           _isAr
@@ -681,7 +709,7 @@ class _CreateMarketPropertyRequestPageState
           _requestPriority = MarketPropertyRequestPriority.standard;
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             res['message_ar']?.toString() ??
@@ -690,7 +718,7 @@ class _CreateMarketPropertyRequestPageState
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             res['message_ar']?.toString() ??
@@ -1572,20 +1600,15 @@ class _CreateMarketPropertyRequestPageState
     final max = _parseMoney(_budgetMaxCtrl.text);
     if (min == null && max == null) return null;
     if (min != null && max != null) {
-      return AppMoney.sarPhrase(
-        '${min.toStringAsFixed(0)} - ${max.toStringAsFixed(0)}',
-        isAr: _isAr,
-      );
+      return '${min.toStringAsFixed(0)} - ${max.toStringAsFixed(0)}';
     }
-    if (max != null) {
-      return AppMoney.sarPhrase(max.toStringAsFixed(0), isAr: _isAr);
-    }
-    return AppMoney.sarPhrase('${min!.toStringAsFixed(0)}+', isAr: _isAr);
+    if (max != null) return max.toStringAsFixed(0);
+    return '${min!.toStringAsFixed(0)}+';
   }
 
   void _showSnack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(behavior: SnackBarBehavior.floating, content: Text(message)),
     );
   }
@@ -1811,7 +1834,7 @@ class _CreateMarketPropertyRequestPageState
 
   Future<void> _submit() async {
     if (!_termsAccepted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr
@@ -1852,7 +1875,7 @@ class _CreateMarketPropertyRequestPageState
     final storedFp = await PublishContentFingerprintStore.readIfFresh();
     if (storedFp == fp) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -2020,7 +2043,7 @@ class _CreateMarketPropertyRequestPageState
                 .eq('requester_id', widget.userId);
           } catch (_) {}
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 content: Text(
                   _isAr
@@ -2049,7 +2072,7 @@ class _CreateMarketPropertyRequestPageState
                   .eq('id', reqId)
                   .eq('requester_id', widget.userId);
             } catch (_) {}
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 content: Text(
                   _isAr
@@ -2082,7 +2105,7 @@ class _CreateMarketPropertyRequestPageState
         }
       }
       if (_isEditing) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(_isAr ? 'تم تحديث الطلب.' : 'Request updated.'),
           ),
@@ -2159,13 +2182,13 @@ class _CreateMarketPropertyRequestPageState
     } on PostgrestException catch (e) {
       if (!mounted) return;
       setState(() => _publishLock = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.message)),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() => _publishLock = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     } finally {
@@ -2813,11 +2836,10 @@ class _CreateMarketPropertyRequestPageState
           ),
         ),
         const SizedBox(height: 10),
-        AqarTextField(
+        SmartBudgetDetailsField(
           controller: _descCtrl,
+          isAr: _isAr,
           enabled: !busy,
-          minLines: 3,
-          maxLines: 8,
           decoration: InputDecoration(
             labelText: _isAr ? 'تفاصيل العقار' : 'Property details',
             border: const OutlineInputBorder(),
@@ -2829,29 +2851,11 @@ class _CreateMarketPropertyRequestPageState
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          _isAr
-              ? 'يُعرض اسمك للمهتمين بالطلب — إلزامي للشفافية.'
-              : 'Your name is shown to responders — required for transparency.',
-          style: TextStyle(
-            color: cs.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 10),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           title: Text(
-            _isAr
-                ? 'إظهار اسمي في السوق العقاري'
-                : 'Show my name on the market',
+            _isAr ? 'إظهار اسمي' : 'Show my name',
             style: const TextStyle(fontWeight: FontWeight.w800, height: 1.25),
-          ),
-          subtitle: Text(
-            _isAr
-                ? 'اختياري: الاسم الرباعي أو اسم المكتب/المؤسسة/الشركة أو المستعار. الجوال لا يظهر.'
-                : 'Optional official or alias name. Phone stays hidden.',
-            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           value: _showRequesterNameOnCards,
           onChanged: busy
@@ -2950,7 +2954,7 @@ class _CreateMarketPropertyRequestPageState
         if (didPop) return;
         if (isPublishing) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 behavior: SnackBarBehavior.floating,
                 content: Text(_isAr

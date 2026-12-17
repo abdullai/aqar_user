@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تعارض عرض تسويق (409 من RPC).
 class ListingOfferConflictException implements Exception {
@@ -61,7 +62,7 @@ abstract final class SupabaseRequestInterceptor {
     if (!context.mounted) return;
     final msg = userMessageFor(e, isAr: isAr);
     if (msg == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
   }
 
   /// إعادة المحاولة مرة واحدة بعد [refreshSession] عند خطأ يبدو كمصادقة.

@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../services/org_team_service.dart';
 import '../widgets/app_logo_loading.dart';
 import 'organization_profile_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تصفّح المنشآت وإرسال طلب انضمام (بعد تسجيل الدخول).
 class BrowseOrganizationsScreen extends StatefulWidget {
@@ -61,7 +62,7 @@ class _BrowseOrganizationsScreenState extends State<BrowseOrganizationsScreen> {
   Future<void> _submit(String orgId) async {
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'سجّل الدخول أولاً' : 'Sign in first'),
         ),
@@ -76,12 +77,12 @@ class _BrowseOrganizationsScreenState extends State<BrowseOrganizationsScreen> {
     if (!mounted) return;
     setState(() => _submitting = false);
     if (res['ok'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'تم إرسال الطلب' : 'Request sent')),
       );
     } else {
       final err = '${res['error'] ?? ''}';
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             err.contains('already_pending')

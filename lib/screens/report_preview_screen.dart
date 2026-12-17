@@ -7,6 +7,7 @@ import '../core/haptics/app_haptics.dart';
 import '../main.dart' show langNotifier;
 import '../services/report_service.dart';
 import '../widgets/app_readable_qr.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class ReportPreviewScreen extends StatelessWidget {
   const ReportPreviewScreen({
@@ -115,7 +116,7 @@ class ReportPreviewScreen extends StatelessWidget {
                       );
                       if (!context.mounted) return;
                       AppHaptics.light();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           content: Text(
                             _isAr
@@ -126,7 +127,7 @@ class ReportPreviewScreen extends StatelessWidget {
                       );
                     } catch (e) {
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(content: Text(e.toString())),
                       );
                     }
@@ -138,7 +139,7 @@ class ReportPreviewScreen extends StatelessWidget {
                     await svc.exportToExcel(config, 'report', isAr: _isAr);
                     if (!context.mounted) return;
                     AppHaptics.light();
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         content: Text(
                           _isAr ? 'تم حفظ ملف Excel' : 'Excel file saved',
@@ -153,7 +154,7 @@ class ReportPreviewScreen extends StatelessWidget {
                     await svc.exportToCsv(config, 'report', isAr: _isAr);
                     if (!context.mounted) return;
                     AppHaptics.light();
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         content: Text(
                           _isAr ? 'تم حفظ CSV' : 'CSV saved',
@@ -168,7 +169,7 @@ class ReportPreviewScreen extends StatelessWidget {
                     await svc.exportToWord(config, 'report', isAr: _isAr);
                     if (!context.mounted) return;
                     AppHaptics.light();
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         content: Text(
                           _isAr

@@ -541,7 +541,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSupport => 'Technical support';
 
   @override
-  String get communicationHubTitle => 'Notifications, chats, and ads';
+  String get communicationHubTitle => 'Notifications and chats';
 
   @override
   String get communicationHubNotificationsTab => 'Notifications';

@@ -106,7 +106,7 @@ abstract final class OccasionThemeCatalog {
   ];
 
   static const List<Color> personalPalette = <Color>[
-    Color(0xFF0F766E),
+    Color(0xFF1D4ED8),
     Color(0xFF006C35),
     Color(0xFF6B3E26),
     Color(0xFF0369A1),

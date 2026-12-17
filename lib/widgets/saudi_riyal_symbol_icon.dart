@@ -98,9 +98,9 @@ class SaudiRiyalSymbolIcon extends StatelessWidget {
           placeholderBuilder: (_) => FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              '\u{FDFC}',
+              'ر.س',
               style: TextStyle(
-                fontSize: h * 0.82,
+                fontSize: h * 0.62,
                 fontWeight: FontWeight.w800,
                 color: color,
                 height: 1.0,

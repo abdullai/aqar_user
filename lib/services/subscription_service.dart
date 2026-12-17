@@ -716,6 +716,27 @@ class SubscriptionService {
     return st == 'active' || st == 'cancelled';
   }
 
+  /// تاريخ النهاية الظاهر للمستخدم مضى (يوم التقويم المحلي). لا يشمل الباقة مدى الحياة.
+  static bool subscriptionCalendarDayEnded(Map<String, dynamic>? row) {
+    if (row == null) return false;
+    final plan = row['plan'] is Map
+        ? Map<String, dynamic>.from(row['plan'] as Map)
+        : const <String, dynamic>{};
+    final isLifetime = row['is_lifetime'] == true ||
+        '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
+    if (isLifetime) return false;
+    final raw = row['cancellation_effective_at'] ??
+        row['end_date'] ??
+        row['ends_at'];
+    final ed = _parseDateField(raw);
+    if (ed == null) return false;
+    final local = ed.toLocal();
+    final endDay = DateTime(local.year, local.month, local.day);
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    return endDay.isBefore(today);
+  }
+
   static bool subscriptionAutoRenewEnabled(Map<String, dynamic>? row) {
     if (row == null) return false;
     final v = row['auto_renew'];

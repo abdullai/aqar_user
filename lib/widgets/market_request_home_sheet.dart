@@ -45,6 +45,7 @@ import 'marketer_policy_notice_card.dart';
 import 'property_video_sheet.dart';
 import 'specified_budget_display.dart';
 import 'saudi_riyal_symbol_icon.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تفاصيل طلب السوق من الرئيسية + عروض + محادثة (بعد تطبيق SQL v20260411).
 Future<void> showMarketRequestHomeSheet({
@@ -303,7 +304,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       if (added && !widget.row.isInstantPaid) unawaited(_reloadAllowance());
       widget.onDidChange?.call();
       if (!mounted) return added;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             added
@@ -319,7 +320,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
       return false;
@@ -348,7 +349,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         final peer = (counterpartyId ?? '').trim();
         if (!_ownerMayMessageOfferer(peer)) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 AppLocalizations.of(context)?.dealWaitingOwnerAccept ??
@@ -362,7 +363,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         }
       } else if (!_canContactRequester) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               AppLocalizations.of(context)?.dealWaitingOwnerAccept ??
@@ -389,7 +390,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -448,7 +449,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
 
   void _toast(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
   }
 
   Future<void> _withdrawMyOffer() async {
@@ -518,13 +519,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
     if (!allowed || !mounted) return;
     final msgCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
-    final requested = widget.row.budgetMax ?? widget.row.budgetMin;
-    final priceLocked = requested != null && requested > 0;
-    if (priceLocked) {
-      priceCtrl.text = requested.toStringAsFixed(
-        requested.truncateToDouble() == requested ? 0 : 2,
-      );
-    }
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (dCtx) {
@@ -547,30 +541,40 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
                   maxLines: 8,
                 ),
                 const SizedBox(height: 10),
-                AqarTextField(
-                  controller: priceCtrl,
-                  readOnly: priceLocked,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    const ArabicDigitsToLatinFormatter(),
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                  ],
-                  decoration: InputDecoration(
-                    labelText: widget.isAr
-                        ? (priceLocked
+                Builder(
+                  builder: (fieldCtx) {
+                    final fieldFont =
+                        Theme.of(fieldCtx).textTheme.bodyLarge?.fontSize ?? 15;
+                    final width = MediaQuery.sizeOf(fieldCtx).width;
+                    final symbol = (fieldFont * (width < 420 ? 0.62 : 0.72))
+                        .clamp(10.0, 13.0);
+                    return AqarTextField(
+                      controller: priceCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        const ArabicDigitsToLatinFormatter(),
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: InputDecoration(
+                        labelText: widget.isAr
                             ? 'المبلغ المطلوب'
-                            : 'سعر مقترح')
-                        : (priceLocked
-                            ? 'Requested amount'
-                            : 'Suggested price'),
-                    suffixIcon: AqarCurrencyMark(
-                      isAr: widget.isAr,
-                      size: 16,
-                      color: Theme.of(dCtx).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                            : 'Requested amount',
+                        isDense: true,
+                        suffixIcon: AqarCurrencyMark(
+                          isAr: widget.isAr,
+                          size: symbol,
+                          color:
+                              Theme.of(fieldCtx).colorScheme.onSurfaceVariant,
+                        ),
+                        suffixIconConstraints: BoxConstraints(
+                          minWidth: symbol + 16,
+                          maxWidth: symbol + 22,
+                          minHeight: 28,
+                          maxHeight: 36,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -587,7 +591,11 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         );
       },
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted) {
+      msgCtrl.dispose();
+      priceCtrl.dispose();
+      return;
+    }
 
     final svc = MarketRequestOffersService(widget.sb);
     final price = double.tryParse(
@@ -660,7 +668,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       await _reloadOffers();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -712,7 +720,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
           .requestDeletion(widget.row.id);
       widget.onDidChange?.call();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr
               ? 'تم رفع طلب الحذف وبانتظار الإدارة.'
@@ -722,7 +730,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -762,14 +770,14 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       widget.onDidChange?.call();
       await _reloadOffers();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تم إتمام الصفقة.' : 'Deal completed.'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -850,7 +858,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
     if (shown.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: shown));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(widget.isAr ? 'تم نسخ رقم الجوال' : 'Phone copied'),
       ),
@@ -869,7 +877,7 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       await launchUrl(uri, mode: LaunchMode.platformDefault);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             widget.isAr ? 'تعذّر فتح واتساب.' : 'Could not open WhatsApp.',
@@ -1941,7 +1949,7 @@ class _MarketRequestFactsGrid extends StatelessWidget {
                       ClipboardData(text: fact.copyText!.trim()),
                     );
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         behavior: SnackBarBehavior.floating,
                         content: Text(isAr ? 'تم النسخ' : 'Copied'),

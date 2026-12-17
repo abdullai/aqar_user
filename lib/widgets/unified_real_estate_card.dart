@@ -8,6 +8,7 @@ import '../core/branding/aqar_brand_colors.dart';
 import '../core/l10n/locale_content.dart';
 import 'aqar_marquee_text.dart';
 import 'catalog_estate_card_body.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بطاقة عقارية موحّدة (إعلان / طلب) — صورة أعلى البيانات في الشبكي والعمودي.
 class UnifiedRealEstateCard extends StatelessWidget {
@@ -468,7 +469,7 @@ class UnifiedCardSpecRow extends StatelessWidget {
 
     await Clipboard.setData(ClipboardData(text: summary));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(isAr ? 'تم نسخ مواصفات العقار' : 'Property specs copied'),

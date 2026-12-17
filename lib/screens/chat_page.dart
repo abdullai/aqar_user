@@ -41,6 +41,7 @@ import '../services/chat_typing_service.dart';
 import '../services/org_team_service.dart';
 import '../services/reservations_service.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/chat_peer_profile_sheet.dart';
 import '../core/chat/chat_bubble_palette.dart';
@@ -49,6 +50,7 @@ import '../widgets/inbox_surface_chrome.dart';
 import '../widgets/swipe_actions_tile.dart';
 import '../widgets/user_presence_strip.dart';
 import '../core/presence/presence_display_prefs.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 enum ConversationKind { support, property, direct, agencyTeam, marketRequest }
 
@@ -577,7 +579,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(behavior: SnackBarBehavior.floating, content: Text(msg)),
     );
   }
@@ -2191,7 +2193,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Widget _buildChatMainContent() {
     return _booting
-        ? const Center(child: AppLogoLoading())
+        ? const CartRowSkeletonList(count: 7, topPadding: 12)
         : (_bootError != null)
             ? _ErrorState(
                 isAr: widget.isAr,
@@ -2865,7 +2867,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
     await _reload();
     if (!mounted) return;
     widget.onInboxChanged?.call();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(widget.isAr ? 'تمت قراءة الكل' : 'All marked as read'),
       ),
@@ -3129,7 +3131,7 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
             rows.isEmpty &&
             !snap.hasData;
         if (waiting) {
-          return const Center(child: AppLogoLoading());
+          return const CartRowSkeletonList(count: 7, topPadding: 12);
         }
         final grouped = _groupSameAdRows(rows);
         final q = _searchCtrl.text.trim().toLowerCase();
@@ -3967,7 +3969,7 @@ class _ChatThreadState extends State<_ChatThread> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(widget.isAr
                 ? 'تعذّر إخفاء الرسالة'
@@ -4067,7 +4069,7 @@ class _ChatThreadState extends State<_ChatThread> {
       return true;
     }).toList();
     if (rows.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             widget.isAr
@@ -4128,14 +4130,14 @@ class _ChatThreadState extends State<_ChatThread> {
     try {
       await widget.sb.from('messages').insert(payload);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تم التحويل' : 'Forwarded'),
         ),
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تعذّر التحويل' : 'Could not forward'),
         ),
@@ -4261,7 +4263,7 @@ class _ChatThreadState extends State<_ChatThread> {
     if (choice == 'copy') {
       await Clipboard.setData(ClipboardData(text: text));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تم النسخ' : 'Copied'),
         ),
@@ -4292,7 +4294,7 @@ class _ChatThreadState extends State<_ChatThread> {
             .adminDeleteOrgChannelPost(ocp.toString().trim());
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(widget.isAr
                   ? 'تعذّر حذف المنشور'
@@ -4352,7 +4354,7 @@ class _ChatThreadState extends State<_ChatThread> {
           );
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 content: Text(widget.isAr
                     ? 'تعذّر التعديل (ربما وجود رد لاحق)'
@@ -4397,7 +4399,7 @@ class _ChatThreadState extends State<_ChatThread> {
         );
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(widget.isAr
                   ? 'تعذّر الحذف (انتهت المهلة أو لا صلاحية)'
@@ -4554,7 +4556,7 @@ class _ChatThreadState extends State<_ChatThread> {
                         cidTrim)
                     .toList();
                 if (waiting && !hasEmitted && optFor.isEmpty) {
-                  return const Center(child: AppLogoLoading());
+                  return const MessageThreadSkeleton();
                 }
                 if (snap.hasError) {
                   return Center(

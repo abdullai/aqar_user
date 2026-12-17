@@ -10,6 +10,7 @@ import 'photographer_hub_page.dart';
 import 'photographer_join_page.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// إعدادات المنشأة: بيانات العرض العام فقط (الاشتراك/فال/المقاعد في تبويب الاشتراكات).
 class OrganizationSettingsScreen extends StatefulWidget {
@@ -119,7 +120,7 @@ class _OrganizationSettingsScreenState extends State<OrganizationSettingsScreen>
       final res = await _svc.updateOrgProfile(patch);
       if (!mounted) return;
       if (res['ok'] == false) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               '${res['error'] ?? (_isAr ? 'تعذر الحفظ' : 'Save failed')}',
@@ -127,14 +128,14 @@ class _OrganizationSettingsScreenState extends State<OrganizationSettingsScreen>
           ),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(_isAr ? 'تم الحفظ' : 'Saved')),
         );
         await _load();
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('$e')),
       );
     } finally {

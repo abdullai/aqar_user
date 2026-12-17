@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/user_session_coordination_service.dart';
+import '../../widgets/app_notice.dart';
 
 /// شريط نجاح الدخول — يُعرض فوراً أو يُؤجَّل حتى يتوفر سياق التنقّل.
 abstract final class LoginSuccessBanner {
@@ -20,14 +21,7 @@ abstract final class LoginSuccessBanner {
     }
     _pending = false;
     final msg = isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully';
-    final messenger = ScaffoldMessenger.maybeOf(ctx);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(msg, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-    );
+    AppNotice.show(msg, success: true);
   }
 
   static Future<void> consumeIfPending(BuildContext context) async {

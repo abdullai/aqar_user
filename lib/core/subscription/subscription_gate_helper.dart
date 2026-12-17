@@ -13,6 +13,7 @@ import '../../widgets/subscription_gate_alert_chip.dart';
 import 'app_subscription_gate.dart';
 import '../gestures/app_keyboard_popups.dart';
 import 'marketing_subscription_resume_intent.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بوابة اشتراك/دفع قابلة للاستدعاء من أي شاشة (Provider + [AppSubscriptionGate]).
 class SubscriptionGateHelper {
@@ -130,7 +131,7 @@ class SubscriptionGateHelper {
     final checkout = await svc.createCheckout();
     if (checkout['ok'] != true) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               isAr

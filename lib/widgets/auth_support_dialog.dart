@@ -52,7 +52,7 @@ class AuthSupportDialog {
                         color: _bank.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         appGlyph(Icons.support_agent_rounded),
                         color: _bank,
                         size: 28,

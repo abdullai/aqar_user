@@ -1,42 +1,37 @@
 /// تقسيم وعرض الأسماء العربية والإنجليزية المركّبة كوحدات منطقية.
 ///
-/// أمثلة:
-/// - `آل سعود` → وحدة واحدة (تُحفظ المسافة داخل الوحدة)
-/// - `أبو حيه` / `ابو حيه` → `أبوحيه` (بدون مسافة في العرض)
-/// - `Van Der Berg` → وحدة واحدة في الإنجليزية
+/// الكتابة في قاعدة البيانات تختلف (مسافة، لصق، همزة). العرض يوحّد الوحدة
+/// ويبقي المسافة داخلها: «ام امير» و«امامير» → «أم امير»، و«ابوحيه» و«ابو حيه»
+/// و«ال ابوحيه» و«ال ابو حيه» → «ال أبو حيه» أو «أبو حيه» كجزء واحد.
 abstract final class CompoundDisplayName {
   CompoundDisplayName._();
 
-  /// بادئات عربية تُلصق بالكلمة التالية بلا مسافة في العرض.
-  static const Set<String> _arGluePrefixes = {
-    'أبو',
-    'ابو',
-    'أبا',
-    'ابا',
-    'أبي',
-    'ابي',
-    'أب',
-    'اب',
-    'أم',
-    'ام',
-  };
+  static final RegExp _arabicLetters = RegExp(r'^[\u0600-\u06FF]+$');
 
-  /// بادئات نسب تبقى مفصولة بمسافة: «مؤيد بن عبدالله» لا «بنعبدالله».
-  static const Set<String> _arSpacePrefixes = {
-    'آل',
-    'ال',
-    'عبد',
-    'بن',
-    'ابن',
-    'إبن',
-    'بنت',
-    'ابنة',
+  /// أسماء قائمة بذاتها تبدأ بـ«ام» ولا تُفَك إلى «أم + …».
+  static const Set<String> _standaloneUmm = {
+    'امل',
+    'امال',
+    'امان',
+    'اماني',
+    'امجد',
+    'امجاد',
+    'امام',
+    'امير',
+    'اميره',
+    'امين',
+    'امنه',
+    'امنيه',
+    'امسا',
+    'امكلثوم',
+    'اميمه',
+    'امونه',
   };
 
   static const Set<String> _enGluePrefixes = {
     'mc',
     'mac',
-    'o\'',
+    "o'",
   };
 
   static const Set<String> _enSpacePrefixes = {
@@ -57,10 +52,9 @@ abstract final class CompoundDisplayName {
     'al',
   };
 
-  static String _normWs(String s) =>
-      s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  static String _normWs(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  /// يفكّ النسب الملصوق: «بنعبدالله» → «بن عبدالله».
+  /// يفكّ «بنعبدالله» إلى «بن عبدالله» قبل تقسيم الوحدات.
   static String _splitGluedNasab(String s) {
     return s.replaceAllMapped(
       RegExp(r'(^|\s)(ابنة|إبن|ابن|بنت|بن)(?=[\u0600-\u06FF])'),
@@ -68,60 +62,112 @@ abstract final class CompoundDisplayName {
     );
   }
 
-  static bool _isArGlue(String t) => _arGluePrefixes.contains(t);
-  static bool _isArSpace(String t) => _arSpacePrefixes.contains(t);
-
-  static bool _isEnGlue(String t) {
-    final l = t.toLowerCase();
-    return _enGluePrefixes.contains(l);
+  static String _fold(String t) {
+    return t
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي');
   }
+
+  static bool _isArabicWord(String t) => _arabicLetters.hasMatch(t);
+
+  static bool _isUmm(String folded) => folded == 'ام';
+
+  static bool _isAbu(String folded) =>
+      folded == 'ابو' || folded == 'ابا' || folded == 'ابي';
+
+  static bool _isArticle(String token, String folded) =>
+      token == 'آل' || folded == 'ال';
+
+  static String _articleLabel(String token) => token == 'آل' ? 'آل' : 'ال';
+
+  static bool _isNasab(String folded) =>
+      folded == 'بن' || folded == 'ابن' || folded == 'بنت' || folded == 'ابنه';
+
+  static String _prefixLabel(String folded) {
+    switch (folded) {
+      case 'ابو':
+        return 'أبو';
+      case 'ابا':
+        return 'أبا';
+      case 'ابي':
+        return 'أبي';
+      case 'ام':
+        return 'أم';
+      case 'آل':
+        return 'آل';
+      case 'ال':
+        return 'ال';
+      case 'عبد':
+        return 'عبد';
+      case 'بن':
+        return 'بن';
+      case 'ابن':
+        return 'ابن';
+      case 'بنت':
+        return 'بنت';
+      case 'ابنه':
+        return 'ابنة';
+      default:
+        return folded;
+    }
+  }
+
+  /// يفك اللصق داخل كلمة واحدة. «امامير» → «أم امير»، و«ابوحيه» → «أبو حيه».
+  static String? _unglueWord(String token) {
+    final folded = _fold(token);
+    if (!_isArabicWord(folded) || _standaloneUmm.contains(folded)) return null;
+
+    const kunya = ['ابو', 'ابا', 'ابي'];
+    for (final prefix in kunya) {
+      if (folded.startsWith(prefix) && folded.length >= prefix.length + 2) {
+        final rest = token.substring(prefix.length);
+        if (_isArabicWord(_fold(rest))) {
+          return '${_prefixLabel(prefix)} $rest';
+        }
+      }
+    }
+
+    if (folded.startsWith('عبد') && folded.length >= 6) {
+      final rest = token.substring(3);
+      if (_isArabicWord(_fold(rest))) return 'عبد $rest';
+    }
+
+    if (folded.startsWith('ام') && folded.length >= 5) {
+      final restFolded = folded.substring(2);
+      final rest = token.substring(2);
+      if (restFolded.length >= 3 && _isArabicWord(restFolded)) {
+        return 'أم $rest';
+      }
+    }
+    return null;
+  }
+
+  static bool _isEnGlue(String t) => _enGluePrefixes.contains(t.toLowerCase());
 
   static bool _isEnSpace(String t) {
-    final l = t.toLowerCase().replaceAll('.', '');
-    return _enSpacePrefixes.contains(l) ||
-        _enSpacePrefixes.contains(t.toLowerCase());
+    final lower = t.toLowerCase();
+    return _enSpacePrefixes.contains(lower) ||
+        _enSpacePrefixes.contains(lower.replaceAll('.', ''));
   }
 
-  /// وحدات الاسم بعد دمج المركّبات (كل عنصر = جزء منطقي واحد).
-  static List<String> units(String fullName) {
-    final raw = _normWs(_splitGluedNasab(fullName));
-    if (raw.isEmpty) return const [];
+  /// وحدة واحدة من رأس القائمة، وعدد الكلمات التي استُهلكت.
+  static ({String unit, int consumed}) _readUnit(List<String> tokens) {
+    if (tokens.isEmpty) return (unit: '', consumed: 0);
+    final token = tokens.first;
+    final folded = _fold(token);
 
-    final tokens = raw.split(' ').where((e) => e.isNotEmpty).toList();
-    if (tokens.isEmpty) return const [];
-
-    final out = <String>[];
-    var i = 0;
-    while (i < tokens.length) {
-      final t = tokens[i];
-
-      if (i + 1 < tokens.length && _isArGlue(t)) {
-        // أبو حيه → أبوحيه
-        out.add('$t${tokens[i + 1]}');
-        i += 2;
-        continue;
+    if (!_isArabicWord(folded) && !_hasArabic(token)) {
+      if (tokens.length > 1 && _isEnGlue(token)) {
+        return (unit: '$token${tokens[1]}', consumed: 2);
       }
-      if (i + 1 < tokens.length && _isArSpace(t)) {
-        // آل سعود / عبد الله
-        final buf = StringBuffer(t);
-        i++;
-        // عبد الله محمد → عبد الله كوحدة أولى فقط مع الكلمة التالية
-        buf.write(' ');
-        buf.write(tokens[i]);
-        i++;
-        // عبد الرحمن → تم؛ لا تبتلع بقية الاسم
-        out.add(buf.toString());
-        continue;
-      }
-      if (i + 1 < tokens.length && _isEnGlue(t)) {
-        out.add('$t${tokens[i + 1]}');
-        i += 2;
-        continue;
-      }
-      if (i + 1 < tokens.length && _isEnSpace(t)) {
-        // Van Der Berg → Van Der + Berg كوحدات متتابعة من البادئات ثم الاسم
-        final buf = StringBuffer(t);
-        i++;
+      if (tokens.length > 1 && _isEnSpace(token)) {
+        final buf = StringBuffer(token);
+        var i = 1;
         while (i < tokens.length && _isEnSpace(tokens[i])) {
           buf.write(' ');
           buf.write(tokens[i]);
@@ -132,23 +178,86 @@ abstract final class CompoundDisplayName {
           buf.write(tokens[i]);
           i++;
         }
-        out.add(buf.toString());
+        return (unit: buf.toString(), consumed: i);
+      }
+      return (unit: token, consumed: 1);
+    }
+
+    if (_isArticle(token, folded) && tokens.length > 1) {
+      final article = _articleLabel(token);
+      final nextFolded = _fold(tokens[1]);
+      if ((_isAbu(nextFolded) || _isUmm(nextFolded)) && tokens.length > 2) {
+        final name = _unglueWord(tokens[2]) ?? tokens[2];
+        return (
+          unit: '$article ${_prefixLabel(nextFolded)} $name',
+          consumed: 3,
+        );
+      }
+      final unglued = _unglueWord(tokens[1]);
+      if (unglued != null) {
+        return (unit: '$article $unglued', consumed: 2);
+      }
+      if (_isAbu(nextFolded) || _isUmm(nextFolded)) {
+        return (
+          unit: '$article ${_prefixLabel(nextFolded)}',
+          consumed: 2,
+        );
+      }
+      return (unit: '$article ${tokens[1]}', consumed: 2);
+    }
+
+    if ((_isAbu(folded) || _isUmm(folded)) && tokens.length > 1) {
+      final next = _unglueWord(tokens[1]) ?? tokens[1];
+      return (unit: '${_prefixLabel(folded)} $next', consumed: 2);
+    }
+
+    if (folded == 'عبد' && tokens.length > 1) {
+      return (unit: 'عبد ${tokens[1]}', consumed: 2);
+    }
+
+    if (_isNasab(folded) && tokens.length > 1) {
+      final rest = _readUnit(tokens.sublist(1));
+      if (rest.consumed > 0 && rest.unit.isNotEmpty) {
+        return (
+          unit: '${_prefixLabel(folded)} ${rest.unit}',
+          consumed: 1 + rest.consumed,
+        );
+      }
+    }
+
+    final unglued = _unglueWord(token);
+    if (unglued != null) return (unit: unglued, consumed: 1);
+    return (unit: token, consumed: 1);
+  }
+
+  static bool _hasArabic(String t) => RegExp(r'[\u0600-\u06FF]').hasMatch(t);
+
+  /// وحدات الاسم بعد دمج المركّبات (كل عنصر = جزء منطقي واحد، والمسافة تبقى داخله).
+  static List<String> units(String fullName) {
+    final raw = _normWs(_splitGluedNasab(fullName));
+    if (raw.isEmpty) return const [];
+    final tokens = raw.split(' ').where((e) => e.isNotEmpty).toList();
+    if (tokens.isEmpty) return const [];
+
+    final out = <String>[];
+    var i = 0;
+    while (i < tokens.length) {
+      final read = _readUnit(tokens.sublist(i));
+      if (read.consumed <= 0 || read.unit.trim().isEmpty) {
+        out.add(tokens[i]);
+        i++;
         continue;
       }
-
-      out.add(t);
-      i++;
+      out.add(read.unit.trim());
+      i += read.consumed;
     }
     return out;
   }
 
-  /// الاسم كاملاً بعد تطبيع المركّبات (أبوحيه، و«بن عبدالله» بمسافة).
-  static String normalize(String fullName) {
-    final u = units(fullName);
-    return u.join(' ');
-  }
+  /// الاسم كاملاً بعد تطبيع المركّبات مع الإبقاء على المسافة داخل الوحدة.
+  static String normalize(String fullName) => units(fullName).join(' ');
 
-  /// للشريط العلوي: ضيق = أول+آخر وحدة | متوسط = أول+ثاني+آخر | كامل = الكل.
+  /// للشريط العلوي: ضيق = أول+آخر وحدة | متوسط = أول+ثاني+آخر | واسع = الكل.
   static String forToolbar(
     String fullName, {
     required bool compact,
@@ -157,15 +266,8 @@ abstract final class CompoundDisplayName {
     final u = units(fullName);
     if (u.isEmpty) return '';
     if (u.length == 1) return u.first;
-    if (compact) {
-      return u.length >= 2 ? '${u.first} ${u.last}' : u.first;
-    }
-    if (medium && u.length >= 4) {
-      return '${u.first} ${u[1]} ${u.last}';
-    }
-    if (medium && u.length >= 3) {
-      return '${u.first} ${u[1]} ${u.last}';
-    }
+    if (compact && u.length >= 2) return '${u.first} ${u.last}';
+    if (medium && u.length >= 3) return '${u.first} ${u[1]} ${u.last}';
     return u.join(' ');
   }
 
@@ -173,7 +275,6 @@ abstract final class CompoundDisplayName {
   static bool looksLikeNumericUsername(String? raw) {
     final s = (raw ?? '').replaceAll(RegExp(r'\s+'), '').trim();
     if (s.length < 8) return false;
-    // كل المحارف أرقام عربية/لاتينية/فارسية فقط
     return RegExp(r'^[0-9٠-٩۰-۹]+$').hasMatch(s);
   }
 }

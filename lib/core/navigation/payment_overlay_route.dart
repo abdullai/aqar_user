@@ -4,6 +4,13 @@ import 'safe_overlay_pop.dart';
 
 /// شاشة دفع فوق الصفحة التي فتحتها. الإغلاق يعيد تلك الصفحة نفسها.
 abstract final class PaymentOverlay {
+  /// الدفع قيد التأكيد. تبويب اللوحة لا يُغلق شاشة الدفع ولا يترك النافذة فوق الرئيسية.
+  static bool isBusy = false;
+
+  static void markBusy() => isBusy = true;
+
+  static void clearBusy() => isBusy = false;
+
   static Future<T?> push<T>(
     BuildContext context, {
     required Widget page,

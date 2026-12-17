@@ -38,6 +38,7 @@ import '../core/workflow/listing_edit_permissions.dart';
 import '../core/workflow/listing_permissions_helper.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_stage.dart';
+import '../core/workflow/listing_workflow_ui_context.dart';
 import '../core/notifications/in_app_notification_catalog.dart';
 import '../core/notifications/in_app_notification_writer.dart';
 import '../core/workflow/workflow_display_texts.dart';
@@ -82,6 +83,7 @@ import 'owner_offers_page.dart';
 import 'photo_shoot_book_page.dart';
 import 'property_map_discovery_page.dart';
 import 'subscriptions/subscriptions_root_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PropertyDetailsPage extends StatefulWidget {
   final Property property;
@@ -182,6 +184,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   bool _loadingWorkflowSidecars = false;
   String? _resolvedListingRequestId;
   String? _resolvedListingRequestWorkflow;
+  Map<String, dynamic>? _ownerRequestBrief;
   String? _resolvedListingContractId;
   DateTime? _resolvedContractStartedAt;
   int _ownerOffersCount = 0;
@@ -425,11 +428,35 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     return _hubOpenedFromOffersTab;
   }
 
-  bool get _ownerShowsOffersEntry =>
-      _ownerMarketingDeskEligible &&
-      (_ownerOffersCount > 0 ||
-          _property.effectiveWorkflowStage ==
-              ListingWorkflowStage.waitingMarketers);
+  /// زر العروض للمالك المعلن فقط، لا لمسار المسوّق.
+  bool get _offersButtonForOwnerAdvertiser {
+    if (!_ownerMarketingDeskEligible) return false;
+    final phase = (widget.marketerHubPhase ?? '').trim();
+    if (phase.isNotEmpty) return false;
+    return _isListingOwner;
+  }
+
+  bool get _ownerOffersChoiceLocked {
+    if (!_offersButtonForOwnerAdvertiser || _ownerRequestBrief == null) {
+      return false;
+    }
+    final brief = _ownerRequestBrief!;
+    final ctx = ListingWorkflowUiContext.fromListingRequest(brief);
+    if (ctx.isPublishedPublic) return false;
+    final selected =
+        (brief['selected_offer_id'] ?? brief['selected_marketer_id'] ?? '')
+            .toString()
+            .trim();
+    return selected.isNotEmpty && !ctx.showOwnerOffersEntry;
+  }
+
+  bool get _ownerShowsOffersEntry {
+    if (!_offersButtonForOwnerAdvertiser) return false;
+    final brief = _ownerRequestBrief;
+    if (brief == null || brief.isEmpty) return false;
+    return ListingWorkflowUiContext.fromListingRequest(brief)
+        .showOwnerOffersEntry;
+  }
 
   bool get _ownerShowsContractDeskEntry =>
       MarketingWorkflowUiConfig.contractsSigningEnabled &&
@@ -799,6 +826,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       unawaited(_loadPlatformStaff());
     }
     unawaited(_loadPaymentEvents());
+    unawaited(_hydrateSpecDetails());
     if (!_isGuest) {
       unawaited(_loadBuyerDealAccess());
     }
@@ -867,6 +895,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       if (row == null) {
         setState(() {
           _resolvedListingRequestId = null;
+          _ownerRequestBrief = null;
           _resolvedListingContractId = null;
           _resolvedContractStartedAt = null;
           _ownerOffersCount = 0;
@@ -883,12 +912,23 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
       var count = 0;
       if (_isListingOwner && rid.isNotEmpty) {
-        count = await MarketingFlowService(_sb).ownerOffersCountForRequest(rid);
+        final brief = Map<String, dynamic>.from(row);
+        final ctx = ListingWorkflowUiContext.fromListingRequest(brief);
+        final selected =
+            (brief['selected_offer_id'] ?? brief['selected_marketer_id'] ?? '')
+                .toString()
+                .trim();
+        count = await MarketingFlowService(_sb).ownerActionableOffersCount(
+          rid,
+          includeHeld: selected.isNotEmpty && ctx.showOwnerOffersEntry,
+        );
       }
       if (!mounted) return;
+      final brief = Map<String, dynamic>.from(row);
       setState(() {
         _resolvedListingRequestId = rid.isNotEmpty ? rid : null;
         _resolvedListingRequestWorkflow = reqWf.isNotEmpty ? reqWf : null;
+        _ownerRequestBrief = brief;
         _resolvedListingContractId = cid.isNotEmpty ? cid : null;
         _resolvedContractStartedAt = cStart;
         _ownerOffersCount = count;
@@ -1108,14 +1148,18 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   void _openOwnerOffersFromDetails() {
     final rid = _effectiveOwnerListingRequestId.trim();
     if (rid.isEmpty) return;
-    Navigator.of(context).push<void>(
+    Navigator.of(context)
+        .push<void>(
       MaterialPageRoute<void>(
         builder: (_) => OwnerOffersPage(
           requestId: rid,
           lang: _marketingLang,
         ),
       ),
-    );
+    )
+        .then((_) {
+      if (mounted) unawaited(_loadWorkflowSidecars());
+    });
   }
 
   Future<void> _openMarketerListingContractDetails() async {
@@ -1347,7 +1391,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       if (approve) await _reloadPropertyMedia();
       await _loadPhotoShootReviews();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             approve
@@ -1362,7 +1406,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -1467,7 +1511,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
       await _loadPhotoShootReviews();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             widget.isAr
@@ -1478,7 +1522,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -2129,7 +2173,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   void _snack(String msg, {bool isError = false}) {
     if (!mounted) return;
     final cs = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: isError ? cs.error : null,
@@ -3926,7 +3970,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
       if (mine.isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr
@@ -3995,14 +4039,14 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         comment: comment.text.trim(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تم حفظ التقييم' : 'Rating saved'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -5043,17 +5087,331 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
+  Future<void> _hydrateSpecDetails() async {
+    final id = _property.id.trim();
+    if (id.isEmpty) return;
+    try {
+      final row = await _sb
+          .from('properties')
+          .select('extra_details, listing_guidance')
+          .eq('id', id)
+          .maybeSingle();
+      if (!mounted || row == null) return;
+      final g = Map<String, dynamic>.from(_property.listingGuidance ?? {});
+      final fresh = row['listing_guidance'];
+      if (fresh is Map) {
+        g.addAll(Map<String, dynamic>.from(fresh));
+      }
+      final extra = row['extra_details'];
+      if (extra is Map && extra.isNotEmpty) {
+        g['extra_details'] = Map<String, dynamic>.from(extra);
+      }
+      setState(() => _property = _property.copyWith(listingGuidance: g));
+    } catch (_) {}
+  }
+
+  List<Widget> _enteredListingFacts() {
+    final isAr = widget.isAr;
+    final p = _property;
+    final g = p.listingGuidance ?? const <String, dynamic>{};
+    final rows = <Widget>[];
+
+    void row(IconData icon, String title, String? raw) {
+      final value = (raw ?? '').trim();
+      if (value.isEmpty || value == '—' || value == '-') return;
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
+      rows.add(_InfoRow(icon: icon, title: title, value: value));
+    }
+
+    String pick(dynamic v) => (v ?? '').toString().trim();
+
+    row(
+      Icons.schedule_outlined,
+      isAr ? 'تاريخ إنشاء الإعلان' : 'Listing created',
+      _fmtDateTime(p.createdAt),
+    );
+    row(Icons.map_outlined, isAr ? 'المنطقة' : 'Region', p.region);
+    row(
+      Icons.account_balance_outlined,
+      isAr ? 'المحافظة' : 'Governorate',
+      p.province,
+    );
+    row(
+      Icons.location_city_outlined,
+      isAr ? 'المدينة' : 'City',
+      PropertyListingDisplay.mainCityLabel(p),
+    );
+    row(Icons.place_outlined, isAr ? 'الحي' : 'District', p.location);
+
+    if (p.area > 0) {
+      row(
+        Icons.square_foot_outlined,
+        isAr ? 'المساحة' : 'Area',
+        isAr
+            ? '${p.area.toStringAsFixed(0)} م²'
+            : '${p.area.toStringAsFixed(0)} m²',
+      );
+    }
+    if (p.bedrooms != null && p.bedrooms! > 0) {
+      row(Icons.bed_outlined, isAr ? 'عدد الغرف' : 'Bedrooms', '${p.bedrooms}');
+    }
+    if (p.bathrooms != null && p.bathrooms! > 0) {
+      row(
+        Icons.bathtub_outlined,
+        isAr ? 'دورات المياه' : 'Bathrooms',
+        '${p.bathrooms}',
+      );
+    }
+    if (p.parkingSpots != null && p.parkingSpots! > 0) {
+      row(
+        Icons.local_parking_outlined,
+        isAr ? 'عدد المواقف' : 'Parking spaces',
+        '${p.parkingSpots}',
+      );
+    }
+    if (p.floor != null) {
+      row(Icons.layers_outlined, isAr ? 'الدور' : 'Floor', '${p.floor}');
+    }
+    if (p.totalFloors != null && p.totalFloors! > 0) {
+      row(
+        Icons.domain_outlined,
+        isAr ? 'عدد الأدوار' : 'Floors',
+        '${p.totalFloors}',
+      );
+    }
+    final built = p.yearBuilt;
+    if (built != null && built >= 1900 && built <= DateTime.now().year + 1) {
+      row(Icons.event_outlined, isAr ? 'سنة البناء' : 'Year built', '$built');
+      final ageYears = DateTime.now().year - built;
+      row(
+        Icons.hourglass_bottom_outlined,
+        isAr ? 'عمر المبنى' : 'Building age',
+        ageYears <= 0
+            ? (isAr ? 'هذا العام' : 'This year')
+            : (isAr ? '$ageYears سنة' : '$ageYears years'),
+      );
+    }
+
+    if (p.furnished != null) {
+      row(
+        Icons.chair_outlined,
+        isAr ? 'الأثاث' : 'Furnishing',
+        p.furnished!
+            ? (isAr ? 'مفروش' : 'Furnished')
+            : (isAr ? 'غير مفروش' : 'Unfurnished'),
+      );
+    }
+    final deal = g['deal_style'];
+    final age = pick(
+      g['property_age_bucket'] ??
+          (deal is Map ? deal['property_age_bucket'] : null),
+    );
+    final ageLabel = switch (age) {
+      'new' => isAr ? 'جديد' : 'New',
+      'used' => isAr ? 'غير جديد' : 'Not new',
+      'under_construction' => isAr ? 'تحت الإنشاء' : 'Under construction',
+      '1_5' => isAr ? 'من سنة إلى 5 سنوات' : '1 to 5 years',
+      '6_10' => isAr ? 'من 6 إلى 10 سنوات' : '6 to 10 years',
+      '11_20' => isAr ? 'من 11 إلى 20 سنة' : '11 to 20 years',
+      '20_plus' => isAr ? 'أكثر من 20 سنة' : 'More than 20 years',
+      _ => age,
+    };
+    row(Icons.auto_awesome_outlined, isAr ? 'عمر العقار' : 'Property age', ageLabel);
+
+    final bounds = g['parcel_boundaries'];
+    if (bounds is Map) {
+      final parts = <String>[];
+      void side(String key, String ar, String en) {
+        final v = pick(bounds[key]);
+        if (v.isNotEmpty) parts.add(isAr ? '$ar: $v' : '$en: $v');
+      }
+      side('north', 'شمال', 'North');
+      side('south', 'جنوب', 'South');
+      side('east', 'شرق', 'East');
+      side('west', 'غرب', 'West');
+      if (parts.isNotEmpty) {
+        row(
+          Icons.crop_square_outlined,
+          isAr ? 'حدود القطعة' : 'Plot boundaries',
+          parts.join(isAr ? ' · ' : ' · '),
+        );
+      }
+    }
+
+    final address = g['national_address'];
+    if (address is Map) {
+      final bits = <String>[
+        pick(address['short_address']),
+        pick(address['building_number']).isEmpty
+            ? ''
+            : (isAr
+                ? 'مبنى ${pick(address['building_number'])}'
+                : 'Bldg ${pick(address['building_number'])}'),
+        pick(address['postal_code']).isEmpty
+            ? ''
+            : (isAr
+                ? 'بريد ${pick(address['postal_code'])}'
+                : 'Postal ${pick(address['postal_code'])}'),
+        pick(address['additional_number']).isEmpty
+            ? ''
+            : (isAr
+                ? 'إضافي ${pick(address['additional_number'])}'
+                : 'Extra ${pick(address['additional_number'])}'),
+      ].where((s) => s.isNotEmpty).toList();
+      row(
+        Icons.pin_drop_outlined,
+        isAr ? 'العنوان الوطني' : 'National address',
+        bits.join(isAr ? ' · ' : ' · '),
+      );
+    }
+
+    final notes = pick(g['extended_usage_notes']);
+    row(Icons.notes_outlined, isAr ? 'ملاحظات الاستخدام' : 'Use notes', notes);
+
+    final extra = g['extra_details'];
+    if (extra is Map) {
+      _appendExtraDetails(row, Map<String, dynamic>.from(extra), isAr);
+    }
+    _appendDealFacts(row, g, isAr);
+    return rows;
+  }
+
+  void _appendExtraDetails(
+    void Function(IconData icon, String title, String? raw) row,
+    Map<String, dynamic> extra,
+    bool isAr,
+  ) {
+    String text(dynamic v) {
+      if (v == null || v == false) return '';
+      if (v == true) return isAr ? 'نعم' : 'Yes';
+      if (v is List) {
+        return v
+            .map((e) => '$e'.trim())
+            .where((e) => e.isNotEmpty && e != '0')
+            .map((e) => isAr ? '$e م' : '$e m')
+            .join(isAr ? ' · ' : ' · ');
+      }
+      final s = '$v'.trim();
+      if (s.isEmpty || s == '0' || s == 'null' || s == 'false') return '';
+      return s;
+    }
+
+    void one(String key, IconData icon, String ar, String en) {
+      row(icon, isAr ? ar : en, text(extra[key]));
+    }
+
+    one('living_rooms', Icons.weekend_outlined, 'غرف المعيشة', 'Living rooms');
+    one('kitchens', Icons.kitchen_outlined, 'المطابخ', 'Kitchens');
+    one('majlis_count', Icons.chair_alt_outlined, 'المجالس', 'Majlis');
+    one('annex_count', Icons.home_outlined, 'الملحقات', 'Annexes');
+    one('units_count', Icons.apartment_outlined, 'عدد الوحدات', 'Units');
+    one('floors_count', Icons.domain_outlined, 'عدد الأدوار', 'Floors');
+    one('street_count', Icons.signpost_outlined, 'عدد الشوارع', 'Streets');
+    one('street_widths', Icons.straighten_outlined, 'عرض الشوارع', 'Street widths');
+    one('facade', Icons.explore_outlined, 'الواجهة', 'Facade');
+    one('land_use', Icons.landscape_outlined, 'استخدام الأرض', 'Land use');
+    one('plan_number', Icons.tag_outlined, 'رقم المخطط', 'Plan number');
+    one('parcel_number', Icons.pin_outlined, 'رقم القطعة', 'Parcel number');
+    one('plot_area', Icons.square_foot_outlined, 'مساحة الأرض', 'Plot area');
+    one('project_type', Icons.domain_add_outlined, 'نوع المشروع', 'Project type');
+    one('is_corner', Icons.turn_right_outlined, 'قطعة زاوية', 'Corner plot');
+    one('has_pool', Icons.pool_outlined, 'مسبح', 'Pool');
+    one('has_garden', Icons.yard_outlined, 'حديقة', 'Garden');
+    one('has_courtyard', Icons.deck_outlined, 'فناء', 'Courtyard');
+    one('has_elevator', Icons.elevator_outlined, 'مصعد', 'Elevator');
+    one('independent_entrance', Icons.door_front_door_outlined, 'مدخل مستقل', 'Private entrance');
+    one('has_central_ac', Icons.ac_unit_outlined, 'تكييف مركزي', 'Central A/C');
+    one('has_split_ac', Icons.air_outlined, 'تكييف سبليت', 'Split A/C');
+    one('car_entrance', Icons.garage_outlined, 'مدخل سيارة', 'Car entrance');
+    one('internal_stair', Icons.stairs_outlined, 'درج داخلي', 'Internal stair');
+    one('separate_apartment', Icons.meeting_room_outlined, 'شقة مستقلة', 'Separate apartment');
+    one('has_driver_room', Icons.person_outline, 'غرفة سائق', 'Driver room');
+    one('has_maid_room', Icons.person_outline, 'غرفة خادمة', 'Maid room');
+    one('has_storage_room', Icons.inventory_2_outlined, 'مستودع داخلي', 'Storage room');
+    one('has_loading_dock', Icons.local_shipping_outlined, 'رصيف تحميل', 'Loading dock');
+    one('has_crane', Icons.precision_manufacturing_outlined, 'رافعة', 'Crane');
+  }
+
+  void _appendDealFacts(
+    void Function(IconData icon, String title, String? raw) row,
+    Map<String, dynamic> g,
+    bool isAr,
+  ) {
+    String pick(dynamic v) => (v ?? '').toString().trim();
+    final deal = g['deal_style'];
+    if (deal is Map && deal['location_is_approximate'] == true) {
+      row(
+        Icons.my_location_outlined,
+        isAr ? 'دقة الموقع' : 'Location precision',
+        isAr ? 'موقع تقريبي' : 'Approximate location',
+      );
+    }
+    if (deal is Map && deal['no_legal_obstacles'] == true) {
+      row(
+        Icons.gavel_outlined,
+        isAr ? 'الوضع النظامي' : 'Legal status',
+        isAr ? 'لا توجد عوائق قانونية' : 'No legal obstacles',
+      );
+    }
+    final obligations = g['property_obligations'];
+    if (obligations is Map && obligations['has_obligations'] == true) {
+      final detail = pick(obligations['detail']);
+      row(
+        Icons.report_outlined,
+        isAr ? 'الالتزامات' : 'Obligations',
+        detail.isEmpty ? (isAr ? 'يوجد التزام' : 'Has an obligation') : detail,
+      );
+    }
+    final rent = pick(g['rent_term']);
+    if (rent.isNotEmpty) {
+      final count = switch (rent) {
+        'daily' => pick(g['rent_days']),
+        'weekly' => pick(g['rent_weeks']),
+        'monthly' => pick(g['rent_months']),
+        'yearly' => pick(g['rent_years']),
+        _ => '',
+      };
+      final label = switch (rent) {
+        'daily' => isAr ? 'إيجار يومي' : 'Daily rent',
+        'weekly' => isAr ? 'إيجار أسبوعي' : 'Weekly rent',
+        'monthly' => isAr ? 'إيجار شهري' : 'Monthly rent',
+        'yearly' => isAr ? 'إيجار سنوي' : 'Yearly rent',
+        _ => rent,
+      };
+      row(
+        Icons.calendar_month_outlined,
+        isAr ? 'مدة الإيجار' : 'Rent term',
+        count.isEmpty ? label : '$label · $count',
+      );
+    }
+    final ejar = g['ejar'];
+    if (ejar is Map) {
+      final bits = <String>[
+        pick(ejar['contract_no']).isEmpty
+            ? ''
+            : (isAr
+                ? 'عقد ${pick(ejar['contract_no'])}'
+                : 'Contract ${pick(ejar['contract_no'])}'),
+        pick(ejar['unit_number']).isEmpty
+            ? ''
+            : (isAr
+                ? 'وحدة ${pick(ejar['unit_number'])}'
+                : 'Unit ${pick(ejar['unit_number'])}'),
+        pick(ejar['floor_number']).isEmpty
+            ? ''
+            : (isAr
+                ? 'دور ${pick(ejar['floor_number'])}'
+                : 'Floor ${pick(ejar['floor_number'])}'),
+      ].where((s) => s.isNotEmpty).join(' · ');
+      row(Icons.article_outlined, isAr ? 'عقد إيجار' : 'Ejar contract', bits);
+    }
+  }
+
   Widget _buildAmenities() {
-    final cs = Theme.of(context).colorScheme;
     final a = _property.amenities ?? const <String, bool>{};
 
     final keys = a.keys.where((k) => a[k] == true).toList();
-    if (keys.isEmpty) {
-      return Text(
-        widget.isAr ? 'لا توجد مرافق محددة' : 'No amenities selected',
-        style: TextStyle(color: cs.onSurfaceVariant),
-      );
-    }
+    if (keys.isEmpty) return const SizedBox.shrink();
 
     String label(String k) {
       switch (k) {
@@ -5075,6 +5433,20 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           return widget.isAr ? 'مواقف' : 'Parking';
         case 'wifi':
           return widget.isAr ? 'واي فاي' : 'Wi-Fi';
+        case 'maid_room':
+          return widget.isAr ? 'غرفة خادمة' : 'Maid room';
+        case 'driver_room':
+          return widget.isAr ? 'غرفة سائق' : 'Driver room';
+        case 'storage':
+          return widget.isAr ? 'مستودع' : 'Storage';
+        case 'roof':
+          return widget.isAr ? 'سطح' : 'Roof';
+        case 'kitchen':
+          return widget.isAr ? 'مطبخ' : 'Kitchen';
+        case 'majlis':
+          return widget.isAr ? 'مجلس' : 'Majlis';
+        case 'yard':
+          return widget.isAr ? 'حوش' : 'Yard';
         default:
           return k;
       }
@@ -5923,25 +6295,27 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            _InfoRow(
-                              icon: Icons.location_on_outlined,
-                              title: widget.isAr ? 'العنوان' : 'Address',
-                              value: PropertyListingDisplay.addressLine(
-                                _property,
-                                isAr: widget.isAr,
-                              ),
-                              copyValue: () {
-                                final v = PropertyListingDisplay.addressLine(
+                            if (PropertyListingDisplay.addressLine(
+                              _property,
+                              isAr: widget.isAr,
+                            ).trim().isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              _InfoRow(
+                                icon: Icons.location_on_outlined,
+                                title: widget.isAr ? 'العنوان' : 'Address',
+                                value: PropertyListingDisplay.addressLine(
                                   _property,
                                   isAr: widget.isAr,
-                                ).trim();
-                                return v.isEmpty ? null : v;
-                              }(),
-                              copiedMessage: widget.isAr
-                                  ? 'تم نسخ العنوان'
-                                  : 'Address copied',
-                            ),
+                                ),
+                                copyValue: PropertyListingDisplay.addressLine(
+                                  _property,
+                                  isAr: widget.isAr,
+                                ).trim(),
+                                copiedMessage: widget.isAr
+                                    ? 'تم نسخ العنوان'
+                                    : 'Address copied',
+                              ),
+                            ],
                             if ((_property.buildingNumber ?? '')
                                 .trim()
                                 .isNotEmpty) ...[
@@ -6295,6 +6669,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         ),
                       ],
                       const SizedBox(height: 12),
+                      if (_cleanDescription.isNotEmpty)
                       _Card(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6307,11 +6682,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              _cleanDescription.isEmpty
-                                  ? (widget.isAr
-                                      ? 'لا يوجد وصف'
-                                      : 'No description')
-                                  : _cleanDescription,
+                              _cleanDescription,
                               style: TextStyle(
                                 fontSize: 15,
                                 color: cs.onSurface,
@@ -6385,6 +6756,17 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               if (_loadingWorkflowSidecars)
                                 const AppLogoLoading(compact: true, size: 24)
                               else ...[
+                                if (_ownerOffersChoiceLocked)
+                                  Text(
+                                    widget.isAr
+                                        ? 'الإعلان في مرحلة متقدمة'
+                                        : 'The listing is in a later stage',
+                                    style: TextStyle(
+                                      color: cs.onSurfaceVariant,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.35,
+                                    ),
+                                  ),
                                 if (_ownerShowsOffersEntry)
                                   FilledButton.icon(
                                     onPressed: _openOwnerOffersFromDetails,
@@ -6392,8 +6774,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         const Icon(Icons.local_offer_outlined),
                                     label: Text(
                                       widget.isAr
-                                          ? 'العروض المقدّمة'
-                                          : 'Submitted offers',
+                                          ? (_ownerOffersCount > 0
+                                              ? 'عروض المسوقين ($_ownerOffersCount)'
+                                              : 'عروض المسوقين')
+                                          : (_ownerOffersCount > 0
+                                              ? 'Marketer offers ($_ownerOffersCount)'
+                                              : 'Marketer offers'),
                                     ),
                                   ),
                                 if (_ownerShowsOffersEntry &&
@@ -6647,12 +7033,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         ? 'تجاري ✓'
                                         : 'Commercial ✓',
                                   ),
-                                _Chip(
-                                  icon: Icons.square_foot_outlined,
-                                  label: widget.isAr
-                                      ? '${_property.area.toStringAsFixed(0)} م²'
-                                      : '${_property.area.toStringAsFixed(0)} m²',
-                                ),
                                 if ((_partyDistanceLine ?? '').trim().isNotEmpty)
                                   _Chip(
                                     icon: Icons.social_distance_outlined,
@@ -6676,43 +7056,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         : widget.currentUserId.trim(),
                                   ),
                                 ),
-                                if (_property.bedrooms != null)
-                                  _Chip(
-                                    icon: Icons.bed_outlined,
-                                    label: '${_property.bedrooms}',
-                                  ),
-                                if (_property.bathrooms != null)
-                                  _Chip(
-                                    icon: Icons.bathtub_outlined,
-                                    label: '${_property.bathrooms}',
-                                  ),
-                                if (_property.parkingSpots != null)
-                                  _Chip(
-                                    icon: Icons.local_parking_outlined,
-                                    label: '${_property.parkingSpots}',
-                                  ),
-                                if (_property.furnished == true)
-                                  _Chip(
-                                    icon: Icons.weekend_outlined,
-                                    label: widget.isAr ? 'مفروش' : 'Furnished',
-                                  ),
-                                if (_property.yearBuilt != null)
-                                  _Chip(
-                                    icon: Icons.event_outlined,
-                                    label: '${_property.yearBuilt}',
-                                  ),
-                                if (_property.floor != null)
-                                  _Chip(
-                                    icon: Icons.layers_outlined,
-                                    label:
-                                        '${widget.isAr ? 'الدور' : 'Floor'}: ${_property.floor}',
-                                  ),
-                                if (_property.totalFloors != null)
-                                  _Chip(
-                                    icon: Icons.domain_outlined,
-                                    label:
-                                        '${widget.isAr ? 'الأدوار' : 'Floors'}: ${_property.totalFloors}',
-                                  ),
                                 if (_property.negotiable)
                                   _Chip(
                                     icon: appGlyph(Icons.handshake_outlined),
@@ -6753,50 +7096,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 value: _localizedListingStatusLine(),
                               ),
                             ],
-                            ...[
-                              const SizedBox(height: 10),
-                              _InfoRow(
-                                icon: Icons.schedule_outlined,
-                                title: widget.isAr
-                                    ? 'تاريخ الإنشاء'
-                                    : 'Created at',
-                                value: _fmtDateTime(_property.createdAt),
-                              ),
-                            ],
-                            if (PropertyListingDisplay.mainCityLabel(_property)
-                                .isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              _InfoRow(
-                                icon: Icons.location_city_outlined,
-                                title: widget.isAr ? 'المدينة' : 'City',
-                                value: PropertyListingDisplay.mainCityLabel(
-                                  _property,
-                                ),
-                              ),
-                            ],
-                            if (PropertyListingDisplay.locationLineForDetails(
-                              _property,
-                              isAr: widget.isAr,
-                            ).isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              _InfoRow(
-                                icon: Icons.place_outlined,
-                                title: widget.isAr ? 'الموقع' : 'Location',
-                                value: PropertyListingDisplay
-                                    .locationLineForDetails(
-                                  _property,
-                                  isAr: widget.isAr,
-                                ),
-                                copyValue: PropertyListingDisplay
-                                    .locationLineForDetails(
-                                  _property,
-                                  isAr: widget.isAr,
-                                ),
-                                copiedMessage: widget.isAr
-                                    ? 'تم نسخ الموقع'
-                                    : 'Location copied',
-                              ),
-                            ],
+                            ..._enteredListingFacts(),
                             if (_property.availabilityDate != null) ...[
                               const SizedBox(height: 10),
                               _InfoRow(
@@ -6965,8 +7265,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         mode: LaunchMode.externalApplication,
                                       );
                                       if (!ok && mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        AppNotice.offer(context, 
                                           SnackBar(
                                             content: Text(
                                               widget.isAr
@@ -7304,7 +7603,7 @@ class _InfoRow extends StatelessWidget {
                   final v = copyValue!.trim();
                   await Clipboard.setData(ClipboardData(text: v));
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppNotice.offer(context, 
                     SnackBar(
                       behavior: SnackBarBehavior.floating,
                       content:

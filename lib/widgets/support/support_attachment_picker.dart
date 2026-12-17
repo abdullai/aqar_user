@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/support_ticket_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مرفقات الشكوى: ملفات على ويندوز/ويب سطح المكتب، وكاميرا+معرض+ملفات على الجوال.
 class SupportAttachmentPicker extends StatelessWidget {
@@ -72,7 +73,7 @@ class SupportAttachmentPicker extends StatelessWidget {
       onChanged(next);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.supportAttachFailed)),
       );
     }
@@ -100,7 +101,7 @@ class SupportAttachmentPicker extends StatelessWidget {
       onChanged(next);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.supportAttachFailed)),
       );
     }
@@ -122,7 +123,7 @@ class SupportAttachmentPicker extends StatelessWidget {
       );
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.supportAttachFailed)),
       );
     }
@@ -147,7 +148,7 @@ class SupportAttachmentPicker extends StatelessWidget {
       );
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.supportAttachFailed)),
       );
     }

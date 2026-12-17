@@ -4,6 +4,7 @@ import '../main.dart' show langNotifier;
 import '../core/gestures/app_keyboard_popups.dart';
 import 'become_independent_screen.dart';
 import 'join_new_organization_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مركز «تغيير حسابي» من قائمة الخيارات.
 class SwitchAccountScreen extends StatelessWidget {
@@ -77,7 +78,7 @@ class SwitchAccountScreen extends StatelessWidget {
             leading: const Icon(Icons.swap_horiz),
             title: Text(_isAr ? 'تغيير نوع الحساب' : 'Change account type'),
             onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppNotice.offer(context, 
                 SnackBar(
                   content: Text(
                     _isAr

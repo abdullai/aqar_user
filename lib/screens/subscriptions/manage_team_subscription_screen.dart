@@ -6,7 +6,8 @@ import '../../core/workflow/app_role_helper.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/org_team_service.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مقاعد الفريق مقابل حد الباقة (وهمي/من الخادم عند الربط الكامل).
 class ManageTeamSubscriptionScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _ManageTeamSubscriptionScreenState
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton();
     }
     final maxM = _plan == null
         ? null
@@ -126,7 +127,7 @@ class _ManageTeamSubscriptionScreenState
           if (!atLimit)
             FilledButton.tonal(
               onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       _isAr

@@ -4,9 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/org_team_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../navigation/chat_navigation.dart';
 import 'chat_page.dart' show ConversationKind;
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// قائمة أعضاء الفريق لبدء محادثة 1:1 (نفس أسلوب الدردشة الحالي).
 class OrgTeamChatHubPage extends StatefulWidget {
@@ -87,7 +88,7 @@ class _OrgTeamChatHubPageState extends State<OrgTeamChatHubPage> {
     final cs = Theme.of(context).colorScheme;
 
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 6, topPadding: 12);
     }
     if (_errorKey == 'no_org') {
       return Center(
@@ -143,7 +144,7 @@ class _OrgTeamChatHubPageState extends State<OrgTeamChatHubPage> {
                 final cid = await _svc.ensureOrgTeamChannelConversation(org);
                 if (!mounted) return;
                 if (cid == null || cid.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppNotice.offer(context, 
                     SnackBar(
                       content: Text(
                         _isAr

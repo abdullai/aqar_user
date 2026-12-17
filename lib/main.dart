@@ -35,6 +35,7 @@ import 'core/session/app_session.dart';
 import 'core/session/session_connectivity_lock.dart';
 import 'core/navigation/web_in_app_nav.dart';
 import 'core/auth/auth_challenge_service.dart';
+import 'core/auth/password_change_hold.dart';
 import 'core/auth/auth_signed_out_navigation_guard.dart';
 import 'core/auth/inactivity_auth_landing.dart';
 import 'core/auth/auth_local_sign_out.dart';
@@ -46,6 +47,7 @@ import 'core/navigation/web_bootstrap_diag.dart';
 import 'core/navigation/web_dashboard_hash.dart';
 import 'core/payment/platform_fee_catalog.dart';
 import 'core/subscription/app_subscription_gate.dart';
+import 'widgets/app_notice.dart';
 import 'widgets/web_browser_lifecycle_host.dart';
 
 // ✅ L10n
@@ -724,6 +726,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
       // ADMIN_HOOK: Fetch live session logs — اربط لوحة الإدارة بـ user_login_audit / Edge Function.
       // ADMIN_HOOK: Remote force-logout trigger — استخدم Admin API أو bump_user_session_epoch من الخادم.
       if (event == AuthChangeEvent.signedIn && data.session != null) {
+        if (PasswordChangeHold.active) return;
         InactivityAuthLanding.release();
         // دخول جديد: صفّر مهلة الخمول القديمة كي لا تُخرجه فور الانتقال لشاشة الرمز.
         unawaited(InactivityService.prepareDashboardEntry());
@@ -750,6 +753,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
 
       // ✅ SignedOut
       if (event == AuthChangeEvent.signedOut) {
+        if (PasswordChangeHold.active) return;
         if (SessionManager.duringPublicSessionReset) {
           return;
         }
@@ -1197,6 +1201,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                         Widget wrapped = child ?? const SizedBox.shrink();
 
                         wrapped = AppKeyboardHost(child: wrapped);
+                        wrapped = AppNoticeHost(child: wrapped);
 
                         final mq0 = MediaQuery.of(context);
                         final scaler = buildAppCombinedTextScaler(
@@ -1352,7 +1357,7 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                                       userInitiated: true,
                                                     ),
                                                   ),
-                                                  icon: const Icon(
+                                                  icon: Icon(
                                                     appGlyph(Icons.refresh_rounded),
                                                   ),
                                                   label: Text(
@@ -1677,6 +1682,7 @@ class _StartRouterState extends State<StartRouter> {
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (!mounted) return;
       if (data.event == AuthChangeEvent.signedIn) {
+        if (PasswordChangeHold.active) return;
         PushNavigationService.consumeAfterLogin();
         // إلغاء الحل الجاري بلا إعادة تشغيله كان يترك شاشة التحميل عالقة بعد OTP.
         if (_loading || _resolvesInFlight > 0) {
@@ -1687,19 +1693,26 @@ class _StartRouterState extends State<StartRouter> {
         return;
       }
       if (data.event == AuthChangeEvent.signedOut) {
-        _resolveGeneration++;
+        if (PasswordChangeHold.active) return;
+        // مسح جلسة الضيف يطلق signedOut أثناء الحل. زيادة الجيل هنا تلغي
+        // الوصول للوحة ويبقى الشعار. لا نُلغي الحل الجاري في هذه الحالة.
         if (SessionManager.duringPublicSessionReset) return;
-        // ضيف: مسح JWT بعد setGuest يطلق signedOut — لا نُعيد شاشة التحميل (كان يعلّق).
         unawaited(() async {
+          var guest = false;
           try {
             final prefs = await SharedPreferences.getInstance();
-            final guest = prefs.getBool(kPrefGuestMode) ?? false;
             final entry =
                 (prefs.getString(kPrefEntryMode) ?? '').trim().toLowerCase();
-            if (!kIsOpsDesktopSurface && (guest || entry == 'guest')) return;
+            guest = (prefs.getBool(kPrefGuestMode) ?? false) || entry == 'guest';
           } catch (_) {}
           if (!mounted) return;
-          // الويب: اللوحة مُضمّنة — لا تُعد التحميل عند signedOut عرضي.
+          if (!kIsOpsDesktopSurface && guest) {
+            if (_loading && _resolvesInFlight == 0) {
+              unawaited(_resolve());
+            }
+            return;
+          }
+          _resolveGeneration++;
           if (kIsWeb && _target != null) return;
           setState(() {
             _loading = true;
@@ -1767,6 +1780,10 @@ class _StartRouterState extends State<StartRouter> {
   }
 
   Future<void> _resolveImpl() async {
+    if (PasswordChangeHold.active && _target != null) {
+      if (_loading && mounted) setState(() => _loading = false);
+      return;
+    }
     final generation = ++_resolveGeneration;
     final okNet = await _hasInternet();
     if (!_isCurrentResolve(generation)) return;
@@ -1877,6 +1894,8 @@ class _StartRouterState extends State<StartRouter> {
       if (!_isCurrentResolve(generation)) return;
 
       if (fully) {
+        await FastLoginService.hydrateRuntimeUnlock();
+        if (!_isCurrentResolve(generation)) return;
         unawaited(FastLoginService.syncBootstrapRoutePrefs());
 
         // عند كل فتح جديد للعملية: إن وُجد قفل سريع (PIN/بصمة) يُطلب قبل اللوحة.

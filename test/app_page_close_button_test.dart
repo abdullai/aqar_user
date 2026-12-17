@@ -108,6 +108,54 @@ void main() {
     expect(find.byType(AppPageCloseButton), findsNothing);
   });
 
+  testWidgets('close on a payment summary leaves the plans page under it',
+      (tester) async {
+    final navKey = GlobalKey<NavigatorState>();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Navigator(
+            key: navKey,
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              settings: const RouteSettings(name: '/dashboard/root'),
+              builder: (_) => const Scaffold(body: Text('Home tab')),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    navKey.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/dashboard/subscriptions'),
+        builder: (_) => const Scaffold(body: Text('Plans')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    navKey.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/subscriptions/checkout'),
+        builder: (context) => Scaffold(
+          appBar: AppBar(
+            leading: const AppPageCloseButton(),
+          ),
+          body: const Text('Payment summary'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Payment summary'), findsOneWidget);
+
+    await tester.tap(find.byType(AppPageCloseButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Plans'), findsOneWidget);
+    expect(find.text('Payment summary'), findsNothing);
+    expect(find.text('Home tab'), findsNothing);
+  });
+
   testWidgets('leadingOf is hidden on the shell and shown on an overlay',
       (tester) async {
     await tester.pumpWidget(

@@ -10,6 +10,7 @@ import '../services/photographer_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/certified_photographer_name.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PhotoShootBookPage extends StatefulWidget {
   const PhotoShootBookPage({
@@ -219,7 +220,7 @@ class _PhotoShootBookPageState extends State<PhotoShootBookPage> {
     if (pid.isEmpty && widget.onQueued != null) {
       widget.onQueued!(draft);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerQueuedUntilPublish)),
       );
       Navigator.pop(context, draft);
@@ -244,13 +245,13 @@ class _PhotoShootBookPageState extends State<PhotoShootBookPage> {
         ownerReplaceMediaConsent: allowReplaceExisting,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerRequestSent)),
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }
@@ -259,7 +260,7 @@ class _PhotoShootBookPageState extends State<PhotoShootBookPage> {
   Future<void> _requestMarketOffers() async {
     final l10n = AppLocalizations.of(context)!;
     if (!_allowMedia) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerPolicyRequired)),
       );
       return;
@@ -287,7 +288,7 @@ class _PhotoShootBookPageState extends State<PhotoShootBookPage> {
     if (propertyId.isEmpty && widget.onQueued != null) {
       widget.onQueued!(draft);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerQueuedUntilPublish)),
       );
       Navigator.pop(context, draft);
@@ -311,13 +312,13 @@ class _PhotoShootBookPageState extends State<PhotoShootBookPage> {
         ownerReplaceMediaConsent: _allowReplaceExisting,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerRequestSent)),
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }

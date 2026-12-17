@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// صفحة WebView تفتح **تفاصيل رخصة الوساطة** على بوابة الهيئة (aqari) مباشرة.
 class FalLicenseWebVerifyPage extends StatefulWidget {
@@ -397,7 +398,7 @@ class _FalLicenseWebVerifyPageState extends State<FalLicenseWebVerifyPage> {
         return;
       }
       if (!mounted || _returned) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         const SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(

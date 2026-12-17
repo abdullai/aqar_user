@@ -802,14 +802,19 @@ class _UserDashboardState extends State<UserDashboard>
 
   @override
   void setState(VoidCallback fn) {
+    final tabBefore = _tabIndex;
     super.setState(() {
       fn();
       _holdDashboardTabAgainstStrayHome();
-      if (_arriveClean) {
+      final tabChanged = _tabIndex != tabBefore;
+      // إغلاق صفحة لا يُعد وصولاً لتبويب جديد: لا مسح فلاتر ولا قفز لأول تبويب فرعي.
+      if (_arriveClean && tabChanged) {
         _arriveClean = false;
         _resetFindForArrivingTab(_tabIndex);
       }
-      _dashboardBodyEpoch++;
+      // إعادة بناء جسم اللوحة فقط عند تبديل التبويب. كل setState كان
+      // يعيد رسم البطاقات فيتجمد الشريط حتى ينتهي التحديث.
+      if (tabChanged) _dashboardBodyEpoch++;
     });
   }
 
@@ -837,17 +842,17 @@ class _UserDashboardState extends State<UserDashboard>
         _sortBy = 'latest';
         _homeShowHiddenOnly = false;
         _markDashboardFeedDirty();
+        break;
       case 1:
         _myPageAdvancedFilters.resetAll();
         _myPageSearchCtrl.clear();
         _marketerPhotographyMarketFilter = 'all';
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _tabIndex == 1) _focusMyPageFirstSubTab();
-        });
+        break;
       case 2:
         _submissionsSearchCtrl.clear();
         _submissionsSearchQuery = '';
         _submissionsAdvanced.resetAll();
+        break;
       case 3:
         _dealsSortFilter = 'newest';
         _dealsTypeFilter = 'all';
@@ -855,6 +860,7 @@ class _UserDashboardState extends State<UserDashboard>
         _dealsOngoingStatusFilter = 'all';
         _dealsExclusionRoleFilter = 'all';
         _cartPaneIndex = 0;
+        break;
     }
   }
 
@@ -968,39 +974,26 @@ class _UserDashboardState extends State<UserDashboard>
     );
   }
 
-  /// إغلاق أي صفحة (تفاصيل عقار، فاتورة، نافذة إدارتي) يعيد مكان الفتح
-  /// دون إعادة تحميل بطاقات الرئيسية.
+  /// إغلاق أي صفحة يُبقي التبويب الرئيسي إن انحرف، ولا يمس تبويبات صفحتي
+  /// ولا يعيد تحميل البطاقات. التبويب الفرعي والتمرير يبقيان كما تركهما المستخدم.
   void _applyReturnedDashboardPlace(DashboardReturnPlace place) {
     if (!mounted || _userChoseDashboardTab) return;
     if (place.tab == 0 && _tabIndex != 0) return;
-    if (_tabIndex != place.tab || _bottomNavTransientIndex != null) {
-      _ss(() {
-        _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
-        _bottomNavTransientIndex = null;
-        _webVisitedTabs.add(_tabIndex);
-      });
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _userChoseDashboardTab) return;
-      _jumpTabController(_myPageRoleTabsCtrl, place.role);
-      _jumpTabController(_ownerTabsCtrl, place.owner);
-      _jumpTabController(_marketerTabsCtrl, place.marketer);
+    if (_tabIndex == place.tab && _bottomNavTransientIndex == null) return;
+    _ss(() {
+      _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
+      _bottomNavTransientIndex = null;
+      _webVisitedTabs.add(_tabIndex);
     });
   }
 
   void _restoreDashboardPlace(_DashboardPlace place) {
-    if (_tabIndex != place.tab || _bottomNavTransientIndex != null) {
-      _ss(() {
-        _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
-        _bottomNavTransientIndex = null;
-        _webVisitedTabs.add(_tabIndex);
-      });
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _overlayNavDepth > 0) return;
-      _jumpTabController(_myPageRoleTabsCtrl, place.role);
-      _jumpTabController(_ownerTabsCtrl, place.owner);
-      _jumpTabController(_marketerTabsCtrl, place.marketer);
+    if (_userChoseDashboardTab) return;
+    if (_tabIndex == place.tab && _bottomNavTransientIndex == null) return;
+    _ss(() {
+      _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
+      _bottomNavTransientIndex = null;
+      _webVisitedTabs.add(_tabIndex);
     });
   }
 
@@ -1024,9 +1017,6 @@ class _UserDashboardState extends State<UserDashboard>
           _webVisitedTabs.add(_tabIndex);
         });
       }
-      _jumpTabController(_myPageRoleTabsCtrl, place.role);
-      _jumpTabController(_ownerTabsCtrl, place.owner);
-      _jumpTabController(_marketerTabsCtrl, place.marketer);
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => apply());
@@ -1171,23 +1161,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _toast(String msg, {bool isError = false}) {
     if (!mounted) return;
-
-    final cs = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? cs.error : cs.primary,
-          content: Text(
-            msg,
-            style: TextStyle(
-              color: isError ? cs.onError : cs.onPrimary,
-            ),
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    AppNotice.show(msg, error: isError, success: !isError);
   }
 
   // =========================
@@ -1521,36 +1495,12 @@ class _UserDashboardState extends State<UserDashboard>
       playInAppNotificationChime();
     }
     if (!mounted) return;
-
-    final cs = Theme.of(context).colorScheme;
-    final onBg = isError ? cs.onError : cs.onPrimary;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? cs.error : cs.primary,
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: onBg,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                message,
-                style: TextStyle(color: onBg),
-              ),
-            ],
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    AppNotice.show(
+      message,
+      title: title,
+      error: isError,
+      success: !isError,
+    );
   }
 
   void _openNotificationsPage() {
@@ -2689,7 +2639,7 @@ class _UserDashboardState extends State<UserDashboard>
                                               .withValues(alpha: 0.35),
                                         ),
                                       ),
-                                      child: const Icon(
+                                      child: Icon(
                                         appGlyph(Icons.tune_rounded),
                                         color: AqarBrandColors.primary,
                                       ),
@@ -3360,7 +3310,7 @@ class _UserDashboardState extends State<UserDashboard>
                                         await _exitAdvancedSearchModeFull();
                                       }
                                     },
-                                    icon: const Icon(
+                                    icon: Icon(
                                         appGlyph(Icons.filter_alt_off_outlined)),
                                     label: Text(
                                       _isArabic
@@ -4238,7 +4188,10 @@ class _UserDashboardState extends State<UserDashboard>
         if (!_isGuest) _loadMyMarketRequestOfferTracking(),
         if (!_isGuest) _loadCart(force: true, silent: true),
         if (!_isGuest && _tabIndex == 2) _ensureMyAdsHubDataLoaded(force: true),
-      ]));
+      ]).whenComplete(() {
+        if (!mounted || !_shortsRouteOpen) return;
+        HomeShortsFeedPage.externalFeedTick.value++;
+      }));
     });
   }
 
@@ -5844,15 +5797,15 @@ class _UserDashboardState extends State<UserDashboard>
           _nestedRouteNameStack.isNotEmpty;
       _nestedTitleStack.clear();
       _nestedRouteNameStack.clear();
-      if (hadChrome) {
+      if (hadChrome && _nestedShellTitle != null) {
         setState(() => _nestedShellTitle = null);
       }
       return;
     }
-    setState(() {
-      _nestedShellTitle =
-          _nestedTitleStack.isEmpty ? null : _nestedTitleStack.last;
-    });
+    final nextTitle =
+        _nestedTitleStack.isEmpty ? null : _nestedTitleStack.last;
+    if (nextTitle == _nestedShellTitle) return;
+    setState(() => _nestedShellTitle = nextTitle);
   }
 
   int _bucketPaintKey(List<Map<String, dynamic>> rows) {
@@ -6007,11 +5960,19 @@ class _UserDashboardState extends State<UserDashboard>
       }
     }
 
-    return [
+    final merged = <HomeShortsItem>[
       for (final p in listings)
         if (!dealLocked.contains(p.id)) HomeShortsItem.property(p),
       for (final r in requests) HomeShortsItem.request(r),
     ];
+    merged.sort((a, b) => _shortsItemWhen(b).compareTo(_shortsItemWhen(a)));
+    return merged;
+  }
+
+  DateTime _shortsItemWhen(HomeShortsItem item) {
+    final property = item.property;
+    if (property != null) return property.displayDate;
+    return item.request?.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   Set<String> _collectShortsMineIds() {
@@ -6080,6 +6041,7 @@ class _UserDashboardState extends State<UserDashboard>
             viewerUserId: _uid,
             favoriteIds: Set<String>.from(_favoriteIds),
             mineIds: mineIds,
+            onPeekCatalog: _collectShortsItems,
             onReloadCatalog: () async {
               await _loadHome(force: true, silent: true);
               await _loadMarketHomeRequests(force: true, silent: true);
@@ -6118,7 +6080,6 @@ class _UserDashboardState extends State<UserDashboard>
               if (r != null) {
                 await _openMarketRequestDetail(
                   r,
-                  autoOpenSubmitOffer: true,
                   useRootNavigator: true,
                 );
               }
@@ -6201,7 +6162,7 @@ class _UserDashboardState extends State<UserDashboard>
     final width = MediaQuery.sizeOf(context).width;
     if (_edgeOnlySwipeBack && start.dx > 32 && start.dx < width - 32) return;
     if (details.primaryVelocity == null ||
-        details.primaryVelocity!.abs() < 450) {
+        details.primaryVelocity!.abs() < 220) {
       return;
     }
     AppHaptics.selection();
@@ -6604,7 +6565,7 @@ class _UserDashboardState extends State<UserDashboard>
                   );
               if (!can) {
                 AppHaptics.heavy();
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       _isArabic
@@ -7192,6 +7153,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
             Expanded(
               key: const ValueKey('dashboard-body-nav'),
+              child: AppKeyboardOcclusion(
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onDashboardScrollForBottomNav,
                 child: _DashboardTabScope(
@@ -7208,6 +7170,7 @@ class _UserDashboardState extends State<UserDashboard>
                     ],
                   ),
                 ),
+              ),
               ),
             ),
           ],
@@ -7352,12 +7315,16 @@ class _UserDashboardState extends State<UserDashboard>
     );
 
     if (kIsWeb) {
-      return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, result) {
-          unawaited(_onDashboardPopInvoked(didPop));
-        },
-        child: dashboardWithOnboarding,
+      return Focus(
+        autofocus: true,
+        onKeyEvent: _handleDashboardKeyEvent,
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            unawaited(_onDashboardPopInvoked(didPop));
+          },
+          child: dashboardWithOnboarding,
+        ),
       );
     }
 
@@ -8110,8 +8077,7 @@ class _UserDashboardState extends State<UserDashboard>
     return CompoundDisplayName.forToolbar(
       fullName,
       compact: compact,
-      medium: medium ||
-          (!compact && fullName.trim().split(RegExp(r'\s+')).length >= 4),
+      medium: medium,
     );
   }
 
@@ -8945,7 +8911,6 @@ class _UserDashboardState extends State<UserDashboard>
                         ? _showLoginDialog()
                         : _openMarketRequestDetail(
                             r,
-                            autoOpenSubmitOffer: true,
                           ),
                     dealSubscriptionBlocked: dealBlocked,
                     onSubscribeForDeal: _isGuest || !dealBlocked
@@ -8953,6 +8918,11 @@ class _UserDashboardState extends State<UserDashboard>
                         : () => unawaited(
                               _openSubscriptionsFromGate(
                                 SubscriptionGateAction.completeMarketDeal,
+                                resume: MarketingSubscriptionResumeIntent(
+                                  kind: MarketingSubscriptionResumeKind
+                                      .submitOffer,
+                                  requestId: r.id,
+                                ),
                               ),
                             ),
                     homeFeedShowsHiddenOnly: _homeShowHiddenOnly,
@@ -9094,9 +9064,15 @@ class _UserDashboardState extends State<UserDashboard>
     final dealSubBlocked = context.select<AppSubscriptionGate, bool>(
       (g) => g.shouldShowSubscribeInsteadOfDeal,
     );
-    void openDealSubscribe() {
+    void openDealSubscribe(String requestId) {
       unawaited(
-        _openSubscriptionsFromGate(SubscriptionGateAction.completeMarketDeal),
+        _openSubscriptionsFromGate(
+          SubscriptionGateAction.completeMarketDeal,
+          resume: MarketingSubscriptionResumeIntent(
+            kind: MarketingSubscriptionResumeKind.submitOffer,
+            requestId: requestId,
+          ),
+        ),
       );
     }
 
@@ -9520,7 +9496,7 @@ class _UserDashboardState extends State<UserDashboard>
               onSubmitMarketRequestOffer: _isGuest
                   ? (r) => _showLoginDialog()
                   : (r) =>
-                      _openMarketRequestDetail(r, autoOpenSubmitOffer: true),
+                      _openMarketRequestDetail(r),
               marketRequestPriorityLabel: (r) =>
                   _marketRequestPriorityL10nLabel(l10n, r.requestPriority),
               previouslyOfferedRequest: (id) =>
@@ -9979,12 +9955,11 @@ class _UserDashboardState extends State<UserDashboard>
                           ? _showLoginDialog()
                           : _openMarketRequestDetail(
                               r,
-                              autoOpenSubmitOffer: true,
                             ),
                       dealSubscriptionBlocked: dealSubBlocked,
                       onSubscribeForDeal: _isGuest || !dealSubBlocked
                           ? null
-                          : openDealSubscribe,
+                          : () => openDealSubscribe(r.id),
                       homeFeedShowsHiddenOnly: _homeShowHiddenOnly,
                       onRestoreMarketRequest:
                           _isGuest ? null : _onRestoreMarketRequest,
@@ -10846,7 +10821,7 @@ class _UserDashboardState extends State<UserDashboard>
             onEditMarketRequest: _editMarketRequest,
             onSubmitOffer: () => _isGuest
                 ? _showLoginDialog()
-                : _openMarketRequestDetail(r, autoOpenSubmitOffer: true),
+                : _openMarketRequestDetail(r),
             onCopyMarketRequestWebLink: _copyMarketRequestPublicLink,
             onShareMarketRequestFromCard: _shareMarketRequestFromCard,
           );
@@ -11158,7 +11133,7 @@ class _UserDashboardState extends State<UserDashboard>
     if (!_accountRoleLoaded) {
       unawaited(_loadAccountRole());
       unawaited(_prefetchMyDeskWarm());
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton();
     }
 
     const deskShellBack = true;

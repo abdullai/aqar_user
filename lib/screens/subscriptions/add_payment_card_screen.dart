@@ -20,6 +20,7 @@ import '../../services/payment_service.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/app_page_close_button.dart';
 import 'moyasar_subscription_payment_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class AddPaymentCardScreen extends StatefulWidget {
   const AddPaymentCardScreen({super.key, required this.lang});
@@ -248,13 +249,13 @@ class _AddPaymentCardScreenState extends State<AddPaymentCardScreen> {
       if (mounted) Navigator.pop(context, true);
     } on StateError catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.message)),
       );
     } catch (e, st) {
       debugPrint('[AddPaymentCard] Moyasar test verification failed: $e\n$st');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             PaymentService.userFacingError(e, isAr: _isAr),
@@ -272,13 +273,13 @@ class _AddPaymentCardScreenState extends State<AddPaymentCardScreen> {
         normalizeWesternDigits(_num.text).replaceAll(RegExp(r'\D'), '');
     final exp = _parseExpiry();
     if (exp == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.subscriptionsFieldRequired)),
       );
       return;
     }
     if (_holder.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.subscriptionsFieldRequired)),
       );
       return;
@@ -299,7 +300,7 @@ class _AddPaymentCardScreenState extends State<AddPaymentCardScreen> {
       Navigator.pop(context, true);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(_errorLabel(res['error'], t))),
     );
   }

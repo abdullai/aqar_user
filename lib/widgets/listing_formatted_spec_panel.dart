@@ -9,6 +9,7 @@ import '../core/utils/app_money.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/display_ids.dart';
 import '../models/property.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// لوحة عرض منسّقة لبيانات الإعلان (عنوان | قيمة) مع نسخ حيث يناسب.
 /// تُستخدم داخل الصفحة أو داخل ورقة منبثقة.
@@ -511,7 +512,7 @@ class ListingFormattedSpecPanel extends StatelessWidget {
                       ClipboardData(text: (copyText ?? value).trim()),
                     );
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         behavior: SnackBarBehavior.floating,
                         content: Text(isAr ? 'تم النسخ' : 'Copied'),
@@ -530,7 +531,7 @@ class ListingFormattedSpecPanel extends StatelessWidget {
                         ClipboardData(text: (copyText ?? value).trim()),
                       );
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(isAr ? 'تم النسخ' : 'Copied'),

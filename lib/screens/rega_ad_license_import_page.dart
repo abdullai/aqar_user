@@ -13,6 +13,7 @@ import '../core/utils/date_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// استيراد بيانات **ترخيص الإعلان العقاري** من صفحة تفاصيل الإعلان في بوابة الهيئة
 /// (`/public/OfficesBroker/ElanDetails/{uuid}`) عبر WebView + تحليل النص / `__NEXT_DATA__`.
@@ -360,7 +361,7 @@ class _RegaElanWebImportDialogState extends State<_RegaElanWebImportDialog> {
                   ) ??
                   RegaAdLicenseImportPage.parseElanDetailsUri(_pasteCtrl.text);
               if (uri == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       isAr
@@ -427,7 +428,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
     final u = RegaAdLicenseImportPage.parseElanDetailsUri(_urlCtrl.text);
     if (u == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_t('رابط غير صالح', 'Invalid URL'))),
       );
       return;
@@ -437,7 +438,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
     Future<void>.delayed(const Duration(seconds: 14), () {
       if (!mounted || !_initialLoading) return;
       setState(() => _initialLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _t(
@@ -459,7 +460,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
           RegaAdLicenseImportPage.parseElanDetailsUri(_urlCtrl.text);
       if (pageUri == null || !pageUri.host.contains('rega.gov.sa')) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _t(
@@ -494,7 +495,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
 
       if (text.trim().isEmpty && (next == null || next.trim().isEmpty)) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _t('تعذر قراءة الصفحة.', 'Could not read page content.'),
@@ -521,7 +522,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
         if (manual != null) {
           Navigator.pop(context, {...payload, ...manual});
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 _t(
@@ -538,7 +539,7 @@ class _RegaAdLicenseImportPageState extends State<RegaAdLicenseImportPage> {
       Navigator.pop(context, payload);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('${_t('خطأ', 'Error')}: $e')),
       );
     } finally {

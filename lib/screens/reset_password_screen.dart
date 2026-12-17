@@ -582,7 +582,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(18),
-            child: const BrandingLogoImage(
+            child: BrandingLogoImage(
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,
               errorIcon: appGlyph(Icons.lock_reset_rounded),

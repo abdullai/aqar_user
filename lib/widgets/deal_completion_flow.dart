@@ -5,6 +5,7 @@ import '../core/deals/open_accepted_deal.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../l10n/app_localizations.dart';
 import 'aqar_text_field.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 enum DealEnterPromptChoice { yesDone, stillOpen }
 
@@ -82,7 +83,7 @@ Future<String?> showDealCompletionNoteSheet({
             onPressed: () {
               final note = ctrl.text.trim();
               if (note.isEmpty) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
+                AppNotice.offer(ctx, 
                   SnackBar(content: Text(t.dealCompleteNoteRequired)),
                 );
                 return;

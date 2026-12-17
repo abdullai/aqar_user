@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/gestures/app_keyboard_inset.dart';
 import '../l10n/app_localizations.dart';
 import '../services/marketing_flow_service.dart';
 import '../widgets/app_page_close_button.dart';
@@ -298,12 +299,14 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
       return Directionality(
         textDirection: td,
         child: Scaffold(
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _tabBarMaterial(context, hideToolsInTabBar: false),
-              Expanded(child: _hubBody(context)),
-            ],
+          body: AppKeyboardOcclusion(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _tabBarMaterial(context, hideToolsInTabBar: false),
+                Expanded(child: _hubBody(context)),
+              ],
+            ),
           ),
         ),
       );
@@ -320,14 +323,48 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
                   isArabic: widget.isAr,
                 )
               : null,
-          title: Text(l10n.communicationHubTitle),
+          title: _HubFittingTitle(text: l10n.communicationHubTitle),
+          titleSpacing: 0,
           actions: [_chatTitleTools()],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
             child: _tabBarMaterial(context, hideToolsInTabBar: true),
           ),
         ),
-        body: _hubBody(context),
+        body: AppKeyboardOcclusion(child: _hubBody(context)),
+      ),
+    );
+  }
+}
+
+/// العنوان يملأ المساحة بجانب العدسة والنقاط: يتقلّص على الضيّق ويبقى كاملاً.
+class _HubFittingTitle extends StatelessWidget {
+  const _HubFittingTitle({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).appBarTheme.titleTextStyle ??
+        Theme.of(context).textTheme.titleLarge;
+    final width = MediaQuery.sizeOf(context).width;
+    final maxSize = width < 360
+        ? 15.0
+        : width < 520
+            ? 17.0
+            : 20.0;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        style: style?.copyWith(
+          fontSize: maxSize,
+          fontWeight: FontWeight.w800,
+          height: 1.1,
+        ),
       ),
     );
   }

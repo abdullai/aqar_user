@@ -69,11 +69,14 @@ abstract final class MarketRequestDetailFacts {
       _priority(l10n, row.requestPriority, isAr),
     );
 
-    add(
-      Icons.location_city_outlined,
-      isAr ? 'المدينة' : 'City',
-      LocaleContent.forUi(row.city.trim(), isAr: isAr),
-    );
+    if (row.createdAt != null) {
+      add(
+        Icons.event_note_outlined,
+        isAr ? 'تاريخ إنشاء الطلب' : 'Request created',
+        ListingDateDisplay.formatCardDateTime(row.createdAt, isAr: isAr),
+      );
+    }
+
     add(
       Icons.map_outlined,
       isAr ? 'المنطقة' : 'Region',
@@ -83,6 +86,11 @@ abstract final class MarketRequestDetailFacts {
       Icons.account_balance_outlined,
       isAr ? 'المحافظة' : 'Governorate',
       LocaleContent.forUi(row.governorateLabel, isAr: isAr),
+    );
+    add(
+      Icons.location_city_outlined,
+      isAr ? 'المدينة' : 'City',
+      LocaleContent.forUi(row.city.trim(), isAr: isAr),
     );
     final districts = row.districts
         .map((e) => LocaleContent.forUi(e.trim(), isAr: isAr))
@@ -112,8 +120,36 @@ abstract final class MarketRequestDetailFacts {
     if (baths != null && baths > 0) {
       add(
         Icons.bathtub_outlined,
-        isAr ? 'دورات المياه' : 'Baths',
-        isAr ? '$baths' : '$baths',
+        isAr ? 'دورات المياه' : 'Bathrooms',
+        '$baths',
+      );
+    }
+    final parking = _int(d['parking_spots'] ?? d['parking']);
+    if (parking != null && parking > 0) {
+      add(
+        Icons.local_parking_outlined,
+        isAr ? 'عدد المواقف' : 'Parking spaces',
+        '$parking',
+      );
+    }
+    final floors = _int(d['floors_count'] ?? d['total_floors']);
+    if (floors != null && floors > 0) {
+      add(
+        Icons.domain_outlined,
+        isAr ? 'عدد الأدوار' : 'Floors',
+        '$floors',
+      );
+    }
+    final built = _int(d['year_built']);
+    if (built != null && built >= 1900 && built <= DateTime.now().year + 1) {
+      add(Icons.event_outlined, isAr ? 'سنة البناء' : 'Year built', '$built');
+      final ageYears = DateTime.now().year - built;
+      add(
+        Icons.hourglass_bottom_outlined,
+        isAr ? 'عمر المبنى' : 'Building age',
+        ageYears <= 0
+            ? (isAr ? 'هذا العام' : 'This year')
+            : (isAr ? '$ageYears سنة' : '$ageYears years'),
       );
     }
 
@@ -192,13 +228,7 @@ abstract final class MarketRequestDetailFacts {
       );
     }
 
-    if (row.createdAt != null) {
-      add(
-        Icons.event_note_outlined,
-        isAr ? 'تاريخ الطلب' : 'Requested',
-        ListingDateDisplay.formatCardDateTime(row.createdAt, isAr: isAr),
-      );
-    }
+    _addGuidanceFacts(d, add, isAr);
 
     return out;
   }
@@ -252,6 +282,45 @@ abstract final class MarketRequestDetailFacts {
     }
   }
 
+  static void _addGuidanceFacts(
+    Map<String, dynamic> d,
+    void Function(IconData icon, String label, String? value, {String? copy}) add,
+    bool isAr,
+  ) {
+    final bounds = d['parcel_boundaries'];
+    if (bounds is Map) {
+      final parts = <String>[];
+      void side(String key, String ar, String en) {
+        final v = '${bounds[key] ?? ''}'.trim();
+        if (v.isNotEmpty) parts.add(isAr ? '$ar: $v' : '$en: $v');
+      }
+
+      side('north', 'شمال', 'North');
+      side('south', 'جنوب', 'South');
+      side('east', 'شرق', 'East');
+      side('west', 'غرب', 'West');
+      add(
+        Icons.crop_square_outlined,
+        isAr ? 'حدود القطعة' : 'Plot boundaries',
+        parts.join(' · '),
+      );
+    }
+    final address = d['national_address'];
+    if (address is Map) {
+      final bits = <String>[
+        '${address['short_address'] ?? ''}'.trim(),
+        '${address['building_number'] ?? ''}'.trim(),
+        '${address['postal_code'] ?? ''}'.trim(),
+        '${address['additional_number'] ?? ''}'.trim(),
+      ].where((s) => s.isNotEmpty);
+      add(
+        Icons.pin_drop_outlined,
+        isAr ? 'العنوان الوطني' : 'National address',
+        bits.join(' · '),
+      );
+    }
+  }
+
   static String _amenityLabels(dynamic raw, bool isAr) {
     final keys = <String>[];
     if (raw is Map) {
@@ -296,8 +365,20 @@ abstract final class MarketRequestDetailFacts {
         return isAr ? 'غرفة خادمة' : 'Maid room';
       case 'driver_room':
         return isAr ? 'غرفة سائق' : 'Driver room';
+      case 'wifi':
+        return isAr ? 'واي فاي' : 'Wi-Fi';
+      case 'storage':
+        return isAr ? 'مستودع' : 'Storage';
+      case 'roof':
+        return isAr ? 'سطح' : 'Roof';
+      case 'kitchen':
+        return isAr ? 'مطبخ' : 'Kitchen';
+      case 'majlis':
+        return isAr ? 'مجلس' : 'Majlis';
+      case 'yard':
+        return isAr ? 'حوش' : 'Yard';
       default:
-        return key.trim();
+        return '';
     }
   }
 }

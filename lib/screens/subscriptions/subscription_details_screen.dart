@@ -8,9 +8,10 @@ import '../../l10n/app_localizations.dart';
 import '../../services/individual_market_offer_service.dart';
 import '../../services/subscription_lifecycle_service.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/subscription/subscription_ui_helpers.dart';
 import '../../widgets/subscription_cancellation_dialog.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تفاصيل الاشتراك الحالي (شخصي أو منشأة) — مع:
 ///   • تشغيل/إيقاف الدفع التلقائي (يَمنح خصم 5٪ على الفواتير القادمة).
@@ -105,7 +106,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     if (!res.ok) {
       final err = res.error ?? '';
       if (err.contains('penalty_required') || err == 'penalty_required') {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr
@@ -117,7 +118,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
         );
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -128,7 +129,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           desired
@@ -160,7 +161,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     if (!mounted || res == null) return;
     final msg = _isAr ? res.messageAr : res.messageEn;
     if (msg.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      AppNotice.offer(context, SnackBar(content: Text(msg)));
     }
     await _load();
   }
@@ -221,7 +222,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton();
     }
     if (_row == null) {
       return Center(

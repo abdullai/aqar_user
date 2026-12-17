@@ -21,6 +21,7 @@ import '../services/rega_open_indicators_service.dart';
 import '../core/utils/app_money.dart';
 import '../widgets/app_page_close_button.dart';
 import 'market_insights_widgets.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تحديث خلفي: إذا مرّت مدة [_staleAfter] منذ آخر نجاح، يُعاد الجلب تلقائياً.
 class MarketInsightsPage extends StatefulWidget {
@@ -305,7 +306,7 @@ class _MarketInsightsPageState extends State<MarketInsightsPage>
     if (s == null) return;
     await Clipboard.setData(ClipboardData(text: _shareBody(l10n, s)));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.marketInsightsCopied)),
     );
   }

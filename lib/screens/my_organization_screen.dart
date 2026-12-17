@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../services/org_team_service.dart';
 import '../services/permission_service.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import 'assign_permissions_screen.dart';
 import 'manage_members_screen.dart';
@@ -491,7 +492,7 @@ class _TeamDashboardBodyState extends State<_TeamDashboardBody> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const DetailPageSkeleton();
 
     final barGroups = _weekBar.entries.toList();
     final maxY = barGroups.fold<int>(1, (m, e) => m > e.value ? m : e.value);
@@ -749,7 +750,7 @@ class _OrganizationRolesTabState extends State<_OrganizationRolesTab> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const CartRowSkeletonList(count: 5, topPadding: 12);
     final rows =
         _members.where((m) => '${m['member_role']}' != 'owner').toList();
     if (rows.isEmpty) {

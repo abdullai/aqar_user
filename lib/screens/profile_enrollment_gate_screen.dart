@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/account_completion_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/profile_completion_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بوابة موحّدة لاستكمال بيانات الملف (جوال / اسم الظهور / هوية / رخصة فال).
 /// لا تُعرض للمستخدم إلا عند وجود نواقص حقيقية؛ عند الاكتمال تُغلق فوراً.
@@ -117,7 +118,7 @@ class _ProfileEnrollmentGateScreenState
     await _load(announceComplete: true);
     if (!mounted) return;
     if ((_missing ?? const []).isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr

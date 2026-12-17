@@ -13,6 +13,7 @@ import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/field_group_frame.dart';
 import '../widgets/government_in_app_web_page.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// رفع بيانات ترخيص الإعلان (REGA) + QR إلزامي — يُخزَّن في payload للـ RPC submit_permits.
 class SubmitPermitsPage extends StatefulWidget {
@@ -151,13 +152,13 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
     if (uid.isEmpty) return;
 
     if (_licenseNo.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_t('أدخل رقم ترخيص الإعلان', 'Enter ad license number'))),
       );
       return;
     }
     if (_qrBytes == null || _qrBytes!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_t('أضف صورة رمز الاستجابة السريعة', 'Add QR code image'))),
       );
       return;
@@ -212,7 +213,7 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_t('تم الإرسال', 'Submitted'))),
       );
       try {
@@ -233,7 +234,7 @@ class _SubmitPermitsPageState extends State<SubmitPermitsPage> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('${_t('خطأ', 'Error')}: $e')),
       );
     } finally {

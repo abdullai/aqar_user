@@ -18,13 +18,14 @@ import '../../core/utils/date_helper.dart';
 import '../../core/workflow/app_role_helper.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/fal_support_whatsapp_row.dart';
 import '../../widgets/subscription/subscription_ui_helpers.dart';
 import '../../widgets/subscription_cancel_flow.dart';
 import 'payment_checkout_screen.dart';
 import 'plan_details_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class SubscriptionPlansScreen extends StatefulWidget {
   const SubscriptionPlansScreen({
@@ -458,7 +459,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     SubscriptionService.invalidateSubscriptionCache();
     setState(() => _activatingTrial = false);
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isPhotographerPlan
               ? (_isAr
@@ -502,7 +503,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
             ? 'تعذّر التفعيل: ${err ?? 'unknown'}'
             : 'Failed: ${err ?? 'unknown'}';
       }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      AppNotice.offer(context, SnackBar(content: Text(msg)));
     }
   }
 
@@ -839,6 +840,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     if (!SubscriptionUiHelpers.isRecurringSubscription(row)) return false;
     final status = '${row['status'] ?? ''}'.trim().toLowerCase();
     if (status == 'pending') return false;
+    if (SubscriptionService.subscriptionCalendarDayEnded(row)) return true;
 
     final now = DateTime.now().toUtc();
     final end = SubscriptionService.subscriptionExclusiveEndUtc(row);
@@ -881,7 +883,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton(rows: 8);
     }
     return AqarPrimaryScrollScope(
       child: RefreshIndicator(
@@ -1151,10 +1153,15 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
               final addonNeedsMainPlan = isAddon &&
                   !isStandaloneOneTimeCredit &&
                   !_inPaidPeriod(_current);
+              final sameCurrentPlan = curId.isNotEmpty && curId == id;
               final blockedLowerMain = _inPaidPeriod(_current) &&
                   !isCurrent &&
+                  !sameCurrentPlan &&
                   !canUpgrade &&
                   !isAddon;
+              final renewLapsedSamePlan = sameCurrentPlan &&
+                  !_inPaidPeriod(_current) &&
+                  '${_current?['id'] ?? ''}'.trim().isNotEmpty;
               final upgradeCharge = canUpgrade && curPlanMap.isNotEmpty
                   ? SubscriptionService.computePlanChangeCharge(
                       subscriptionRow: _current!,
@@ -1350,6 +1357,10 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                                         canUpgrade
                                                             ? '${_current?['id']}'
                                                             : null,
+                                                    renewSubscriptionId:
+                                                        renewLapsedSamePlan
+                                                            ? '${_current?['id']}'
+                                                            : null,
                                                     chargeAmountOverride:
                                                         canUpgrade
                                                             ? upgradeCharge
@@ -1491,7 +1502,14 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                             );
                                             await _afterCheckoutPop(ok);
                                           },
-                                    child: Text(t.subscriptionsRenew),
+                                    child: Text(
+                                      SubscriptionService
+                                              .subscriptionCalendarDayEnded(
+                                        _current,
+                                      )
+                                          ? t.subscriptionsSubscribeNow
+                                          : t.subscriptionsRenew,
+                                    ),
                                   ),
                                 if (canCancel) ...[
                                   if (canRenew) const SizedBox(height: 8),
@@ -1517,7 +1535,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                         organizationId: widget.organizationId,
                                       );
                                       if (!mounted) return;
-                                      messenger.showSnackBar(
+                                      AppNotice.offer(context, 
                                         SnackBar(
                                           content: Text(
                                             ok

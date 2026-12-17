@@ -171,6 +171,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   /// إغلاق مسارات اللوحة مع اعتراض النماذج غير المحفوظة.
   Future<bool> _popBodyRoutesWithFormGuard() async {
+    if (PaymentOverlay.isBusy) return false;
     final nav = _dashboardBodyNavKey.currentState;
     if (nav == null || !nav.canPop()) return true;
     final ok = await ActiveFormGuard.instance.confirmLeaveIfNeeded(
@@ -1559,7 +1560,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
                     : () {
                         final reason = controller.text.trim();
                         if (reason.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppNotice.offer(context, 
                             SnackBar(
                               behavior: SnackBarBehavior.floating,
                               content: Text(
@@ -1572,7 +1573,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
                           return;
                         }
                         if (reason.length < 5) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppNotice.offer(context, 
                             SnackBar(
                               behavior: SnackBarBehavior.floating,
                               content: Text(
@@ -1693,7 +1694,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(e.toString()),
           behavior: SnackBarBehavior.floating,
@@ -1709,7 +1710,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
     await Clipboard.setData(ClipboardData(text: uri.toString()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           widget.isAr ? 'تم نسخ رابط الإعلان' : 'Listing link copied',
@@ -1726,7 +1727,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
     await Clipboard.setData(ClipboardData(text: uri.toString()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           widget.isAr ? 'تم نسخ رابط الطلب' : 'Request link copied',
@@ -1768,7 +1769,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(e.toString()),
           behavior: SnackBarBehavior.floating,

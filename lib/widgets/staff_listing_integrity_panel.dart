@@ -2,6 +2,7 @@ import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// لوحة الموظفين: مراجعة تشابه صور الإعلانات والإعلانات المُصعَّدة بالبلاغات.
 /// الإخفاء لا يتم إلا بقرار بشري صريح.
@@ -105,7 +106,7 @@ class _StaffListingIntegrityPanelState
     }
     if (!mounted) return;
     setState(() => _busy.remove(key));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
     await _load();
   }
 

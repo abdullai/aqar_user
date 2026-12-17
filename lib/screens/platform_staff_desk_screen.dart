@@ -33,13 +33,14 @@ import '../services/ads_service.dart';
 import '../services/report_service.dart';
 import '../services/support_ticket_service.dart';
 import '../services/photographer_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/aqar_text_field.dart';
 import '../widgets/subscription_staff_reports_panel.dart';
 import '../widgets/pdf_print_preview_overlay.dart';
 import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
 import '../widgets/support/support_labeled_table.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// لوحة تشغيل المنصة — قرارات مالية/حظر عبر RPC + تدقيق فقط.
 /// على ويندوز/`IS_ADMIN_APP` تُعرض حصراً عبر [PostLoginHome] مع [opsLocked].
@@ -627,7 +628,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Future<void> _snack(Map<String, dynamic> res, {String? okText}) async {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -1011,7 +1012,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final l10n = AppLocalizations.of(context)!;
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.opsDeskPromoCopied)),
     );
     try {
@@ -1341,7 +1342,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       ].where((e) => e.trim().isNotEmpty).join(' · ');
     });
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.opsDeskSendNoticeTo)),
     );
   }
@@ -1800,7 +1801,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                       ClipboardData(text: _opsNationalId(u)),
                     );
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(content: Text(l10n.opsDeskCopiedNationalId)),
                     );
                   },
@@ -3748,7 +3749,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
 
     Widget body;
     if (_loading) {
-      body = const Center(child: AppLogoLoading());
+      body = const CartRowSkeletonList(count: 6, topPadding: 12);
     } else if (!_isStaff) {
       body = _denied(l10n);
     } else {
@@ -3945,7 +3946,7 @@ class _StaffPhotographerReviewPanelState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const CartRowSkeletonList(count: 5, topPadding: 12);
     if (_rows.isEmpty) {
       return Center(child: Text(l10n.photographerEmptyTab));
     }

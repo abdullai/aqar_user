@@ -10,6 +10,7 @@ import '../core/utils/profile_greeting_from_row.dart';
 import '../services/account_completion_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/field_group_frame.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// استكمال الحقول الناقصة — الرقم الوطني الموحّد، واسم الظهور إن كان المعرّف رقمياً، والجوال إن نقص.
 class MandatoryDataCompletionScreen extends StatefulWidget {
@@ -151,7 +152,7 @@ class _MandatoryDataCompletionScreenState
         }
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(_err!)),
         );
       }

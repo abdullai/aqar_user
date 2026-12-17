@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../l10n/app_localizations.dart';
+import '../widgets/app_notice.dart';
 import '../shared/core/supabase_config.dart';
 import '../core/network/web_online.dart';
 
@@ -74,9 +75,7 @@ class ConnectivityGuard {
     if (connected || !context.mounted) return;
     final loc = AppLocalizations.of(context);
     final msg = loc?.noInternetConnectionTitle ?? 'No internet connection';
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(msg)),
-    );
+    AppNotice.show(msg);
   }
 
   /// Stream لمتابعة تغيّر حالة الاتصال (اختياري لاحقاً)

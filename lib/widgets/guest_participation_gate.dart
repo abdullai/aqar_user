@@ -3,6 +3,7 @@ import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/core/payment/platform_fee_catalog.dart';
 
 import 'guest_one_time_pay_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 Widget _withFeeCatalog(
     {required Widget Function(PlatformFeeCatalog? cat) builder}) {
@@ -355,7 +356,7 @@ Future<bool> runGuestOneTimePaymentFlow({
   final amount = cat?.amountOf(PlatformFeeCatalog.guestOneTimeDeal) ?? 0;
   if (amount <= 0) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr

@@ -12,6 +12,8 @@ import '../services/org_team_service.dart';
 import '../widgets/team_membership_gate.dart';
 import '../widgets/team_invite_member_dialog.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// إدارة فريق المؤسسة (صاحب مكتب/مؤسسة/شركة فقط).
 class OrgTeamManagementPage extends StatefulWidget {
@@ -104,7 +106,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
   ) async {
     final m = OrgTeamService.parsePermissionsJson(jsonRaw);
     if (m == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'JSON غير صالح' : 'Invalid JSON'),
         ),
@@ -118,7 +120,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
         permissions: m,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             langNotifier.value == 'ar' ? 'تم حفظ الصلاحيات' : 'Permissions saved',
@@ -127,7 +129,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(t.orgInviteFailed)),
         );
       }
@@ -157,7 +159,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
       fingerprint: fp,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(ok ? t.orgDeviceRevoked : t.orgInviteFailed)),
     );
     _devicesCache.remove(memberUserId);
@@ -173,7 +175,7 @@ class _OrgTeamManagementPageState extends State<OrgTeamManagementPage> {
       valueListenable: themeModeNotifier,
       builder: (context, _, __) {
         final body = _loading
-                ? const Center(child: AppLogoLoading())
+                ? const CartRowSkeletonList(count: 5, topPadding: 12)
                 : _errorKey != null
                     ? Center(
                         child: Padding(

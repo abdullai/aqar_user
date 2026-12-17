@@ -4,6 +4,7 @@ import 'package:aqar_user/widgets/aqar_text_field.dart';
 import '../core/input/saudi_input_formatters.dart';
 import '../main.dart' show langNotifier;
 import '../services/org_team_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// حوار إضافة عضو: هوية/إقامة + جوال (10 أرقام تبدأ بـ 05).
 Future<bool?> showTeamInviteMemberDialog(
@@ -43,7 +44,7 @@ class _TeamInviteMemberDialogState extends State<_TeamInviteMemberDialog> {
     final nid = _nationalId.text.replaceAll(RegExp(r'\D'), '');
     final mob = _mobile.text.replaceAll(RegExp(r'\D'), '');
     if (nid.length != 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -55,7 +56,7 @@ class _TeamInviteMemberDialogState extends State<_TeamInviteMemberDialog> {
       return;
     }
     if (!RegExp(r'^05\d{8}$').hasMatch(mob)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -75,7 +76,7 @@ class _TeamInviteMemberDialogState extends State<_TeamInviteMemberDialog> {
     setState(() => _busy = false);
     if (res['ok'] == true) {
       Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -88,7 +89,7 @@ class _TeamInviteMemberDialogState extends State<_TeamInviteMemberDialog> {
     }
     final err = '${res['error'] ?? ''}';
     final msg = _mapError(err);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
   }
 
   String _mapError(String code) {

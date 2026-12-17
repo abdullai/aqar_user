@@ -93,6 +93,7 @@ abstract final class SafeSignOutService {
   }) async {
     if (_inFlight) return;
     _inFlight = true;
+    FastLoginService.clearRuntimeUnlock();
     AuthSignedOutNavigationGuard.enter();
     WebInAppNav.beginAuthSeal();
 

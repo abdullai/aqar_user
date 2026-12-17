@@ -9,7 +9,8 @@ import 'locale_text_input_guard.dart';
 /// معايير تظليل/مؤشر موحّدة لكل حقول الإدخال — بلا صندوق زائد خارج الحرف.
 abstract final class AqarEditableDefaults {
   static const BoxHeightStyle heightStyle = BoxHeightStyle.tight;
-  static const BoxWidthStyle widthStyle = BoxWidthStyle.max;
+  /// يلازم الحرف نفسه. `max` كان يرسم شريطاً عمودياً بعرض السطر فيبدو التحديد عشوائياً.
+  static const BoxWidthStyle widthStyle = BoxWidthStyle.tight;
 
   static TextStyle styleFor(BuildContext context, TextStyle? style) {
     final base = style ?? Theme.of(context).textTheme.bodyLarge;
@@ -33,12 +34,12 @@ abstract final class AqarEditableDefaults {
   }
 
   static double cursorHeightFor(TextStyle style) {
-    return style.fontSize ?? 16;
+    final size = style.fontSize ?? 16;
+    return size * 0.92;
   }
 
   static double cursorWidth(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).shortestSide < 700;
-    return compact ? 2.0 : 1.8;
+    return 1.15;
   }
 
   /// كلمات مرور/إنجليزي/أرقام: LTR حتى لا يظهر صندوق تظليل وهمي بجانب الحرف الأول في RTL.
@@ -61,7 +62,6 @@ abstract final class AqarEditableDefaults {
   }
 
   static Widget contextMenu(BuildContext context, EditableTextState state) {
-    if (kIsWeb) return const SizedBox.shrink();
     if (SystemContextMenu.isSupportedByField(state)) {
       return SystemContextMenu.editableText(editableTextState: state);
     }

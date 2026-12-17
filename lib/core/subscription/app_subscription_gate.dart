@@ -192,7 +192,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   void _scheduleWebRefresh({required bool force}) {
     if (!kIsWeb) return;
     _webRefreshDebounce?.cancel();
-    _webRefreshDebounce = Timer(const Duration(seconds: 2), () {
+    _webRefreshDebounce = Timer(const Duration(milliseconds: 250), () {
       unawaited(refresh(force: force));
     });
   }

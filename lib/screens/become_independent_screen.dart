@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/account_switch_service.dart';
 import '../services/org_team_service.dart';
 import '../widgets/account_upgrade_card.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 enum AccountChangeMode { independence, changeType }
 
@@ -106,7 +107,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
     if (kIsWeb) {
       await Clipboard.setData(ClipboardData(text: ref));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'نُسخ رقم الطلب: $ref' : 'Request number copied: $ref',
@@ -121,7 +122,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
   Future<void> _submit() async {
     final target = _target;
     if (target == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'اختر النوع المطلوب من القائمة.' : 'Choose the requested type.',
@@ -131,7 +132,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
       return;
     }
     if (target == 'delete_account') {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -143,7 +144,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
       return;
     }
     if (_reason.text.trim().length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'اكتب سبب الطلب باختصار.' : 'Write a short reason.',
@@ -166,7 +167,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
       if (res['ok'] == true) {
         final ref = '${res['public_ref'] ?? ''}'.trim();
         setState(() => _publicRef = ref.isEmpty ? null : ref);
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               ref.isEmpty
@@ -178,7 +179,7 @@ class _BecomeIndependentScreenState extends State<BecomeIndependentScreen> {
           ),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr

@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/auth/password_change_hold.dart';
+import '../core/auth/safe_sign_out_service.dart';
+import '../services/fast_login_service.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/input/password_arabic_script_guard.dart';
@@ -11,6 +14,7 @@ import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/field_group_frame.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تغيير كلمة المرور للمستخدم المسجّل دخوله (بدون رابط استعادة).
 class ChangePasswordScreen extends StatefulWidget {
@@ -92,7 +96,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     final t = AppLocalizations.of(context)!;
     final email = Supabase.instance.client.auth.currentUser?.email?.trim();
     if (email == null || email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.changePasswordFailed)),
       );
       return;
@@ -103,19 +107,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     final n2 = _confirm.text.trim();
 
     if (cur.isEmpty || n1.isEmpty || n2.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.allFieldsRequired)),
       );
       return;
     }
     if (n1.length < 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.passwordTooShort)),
       );
       return;
     }
     if (n1 != n2) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr
               ? 'كلمتا المرور الجديدتان غير متطابقتين'
@@ -125,29 +129,32 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       return;
     }
     if (n1 == cur) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_samePasswordMessage)),
       );
       return;
     }
 
     setState(() => _busy = true);
+    PasswordChangeHold.begin();
     try {
       await Supabase.instance.client.auth.signInWithPassword(
         email: email,
         password: cur,
       );
     } on AuthException catch (_) {
+      PasswordChangeHold.end();
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.wrongCurrentPassword)),
       );
       return;
     } catch (_) {
+      PasswordChangeHold.end();
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.wrongCurrentPassword)),
       );
       return;
@@ -163,25 +170,75 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               .rpc('clear_must_change_password_after_auth');
         } catch (_) {}
       }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t.passwordChangedSuccess)),
-      );
-      if (widget.mandatoryTeamReset) {
-        widget.onMandatorySuccess?.call();
-      } else {
-        Navigator.of(context).pop();
+      if (!mounted) {
+        PasswordChangeHold.end();
+        return;
       }
+      if (mounted) setState(() => _busy = false);
+      if (widget.mandatoryTeamReset) {
+        PasswordChangeHold.end();
+        widget.onMandatorySuccess?.call();
+        return;
+      }
+      final leave = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) {
+          return AlertDialog(
+            title: Text(
+              _isAr ? 'تم تغيير كلمة المرور' : 'Password changed',
+            ),
+            content: Text(
+              _isAr
+                  ? 'يمكنك الاستمرار في هذه الجلسة، أو تسجيل الخروج لتجربة كلمة المرور الجديدة.'
+                  : 'You can stay in this session, or sign out to try the new password.',
+            ),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(_isAr ? 'الاستمرار' : 'Continue'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(_isAr ? 'خروج' : 'Sign out'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      );
+      PasswordChangeHold.end();
+      if (!mounted) return;
+      if (leave == true) {
+        if (await FastLoginService.hasAnyLockEnabled()) {
+          if (!mounted) return;
+          SafeSignOutService.lockAndNavigateToFastLogin(context);
+        } else {
+          await SafeSignOutService.signOutAndNavigateToLogin(context);
+        }
+        return;
+      }
+      Navigator.of(context).pop();
     } on AuthException catch (e) {
+      PasswordChangeHold.end();
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_passwordFailureMessage(e.message))),
       );
     } catch (e) {
+      PasswordChangeHold.end();
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.changePasswordFailed)),
       );
     }

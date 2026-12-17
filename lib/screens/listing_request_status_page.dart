@@ -32,18 +32,19 @@ import '../core/notifications/hub_workflow_sound.dart';
 import '../core/haptics/app_haptics.dart';
 import 'listing_contract_chat_page.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../widgets/listing/listing_data_fingerprint_strip.dart';
 import '../widgets/listing/request_summary_table.dart';
 import '../widgets/listing_pricing_breakdown.dart';
-import '../core/marketing/marketing_workflow_ui_config.dart';
 import '../widgets/listing_workflow_progress_strip.dart';
 import '../widgets/my_page_cover_gallery.dart';
 import '../shared/core/supabase_schema_selects.dart';
 import '../core/utils/app_money.dart';
 import '../core/utils/owner_display_lookup.dart';
 import 'property_details_page.dart' as details;
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class ListingRequestStatusPage extends StatefulWidget {
   final String requestId;
@@ -298,23 +299,18 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
 
       var liveOffers = 0;
       try {
-        final offerRows = await _sb
-            .from('listing_offers')
-            .select('id,status')
-            .eq('request_id', widget.requestId);
-        for (final raw in (offerRows as List)) {
-          if (raw is! Map) continue;
-          final st = (raw['status'] ?? '').toString().toLowerCase().trim();
-          if (const {
-            'submitted',
-            'pending',
-            'owner_accepted',
-            'accepted',
-            'selected',
-          }.contains(st)) {
-            liveOffers++;
-          }
-        }
+        final offerCtx =
+            ListingWorkflowUiContext.fromListingRequest(rowMap);
+        final selectedNow =
+            (rowMap['selected_offer_id'] ?? rowMap['selected_marketer_id'] ?? '')
+                .toString()
+                .trim();
+        final includeHeld =
+            selectedNow.isNotEmpty && offerCtx.showOwnerOffersEntry;
+        liveOffers = await MarketingFlowService(_sb).ownerActionableOffersCount(
+          widget.requestId,
+          includeHeld: includeHeld,
+        );
       } catch (_) {}
 
       if (!mounted) return;
@@ -362,7 +358,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: _loading
-                ? const Center(child: AppLogoLoading())
+                ? const DetailPageSkeleton()
                 : _err != null
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,13 +451,13 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         allowPreviousMarketersRetry: opts['allow'] == true,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.snackRelistSuccess(_isAr))),
       );
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
             content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e))),
       );
@@ -491,7 +487,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         requestId: widget.requestId,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'تم تسجيل الإقرار' : 'Acknowledgment saved'),
         ),
@@ -499,7 +495,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e)),
         ),
@@ -646,7 +642,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -828,7 +824,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         contractId: contractId,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(ListingWorkflowCopy.snackPublishedFromContract(_isAr)),
         ),
@@ -836,7 +832,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -870,7 +866,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         preferPermitPath: true,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
             content:
                 Text(ListingWorkflowCopy.snackPublishedFromContract(_isAr))),
@@ -880,19 +876,19 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       if (!mounted) return;
       final msg = e.toString().toLowerCase();
       if (msg.contains('permit_not_approved')) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
               content: Text(
                   ListingWorkflowCopy.errCannotPublishBeforePermit(_isAr))),
         );
       } else if (msg.contains('permit_rega_package_incomplete')) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
               content:
                   Text(ListingWorkflowCopy.errRegaPackageIncomplete(_isAr))),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
         );
       }
@@ -930,14 +926,14 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     final uri = Uri.tryParse(url);
     if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'رابط PDF غير صالح' : 'Invalid PDF link')),
       );
       return;
     }
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -963,7 +959,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           _isAr
@@ -1010,7 +1006,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -1020,7 +1016,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     await _runContractAction(
         () => _flow.sendListingContractToOwner(contractId));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           _isAr ? 'تم إرسال العقد للمالك' : 'Contract sent to owner',
@@ -1156,7 +1152,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         reason: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -1168,7 +1164,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -1176,6 +1172,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     }
   }
 
+  // ignore: unused_element
   Widget _buildOwnerContractSection(
       Map<String, dynamic> row, Map<String, dynamic> c) {
     final isOwner = _isOwner(row);
@@ -2059,11 +2056,6 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             const SizedBox(height: 12),
             _buildComplianceReviewBanner(row, cs),
           ],
-          if (MarketingWorkflowUiConfig.contractsSigningEnabled &&
-              _contract != null) ...[
-            const SizedBox(height: 14),
-            _buildOwnerContractSection(row, _contract!),
-          ],
           if (!isPublished) ...[
             const SizedBox(height: 14),
             Builder(builder: (_) {
@@ -2129,38 +2121,12 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                             ? null
                             : () => unawaited(_ownerMessageMarketer(row)),
                         icon: const Icon(Icons.forum_outlined),
-                        label: Text(_isAr ? 'مراسلة' : 'Message'),
+                        label: Text(
+                          _isAr ? 'مراسلة مع المسوق' : 'Message the marketer',
+                        ),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _permitActionBusy
-                                  ? null
-                                  : () => unawaited(_ownerPromptGrace(row)),
-                              child: Text(
-                                _isAr ? 'إمهال' : 'Grace',
-                                style: const TextStyle(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _permitActionBusy
-                                  ? null
-                                  : () => unawaited(_ownerPromptCancel(row)),
-                              child: Text(
-                                _isAr ? 'إلغاء' : 'Cancel',
-                                style: const TextStyle(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ],
@@ -2209,7 +2175,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                             onPressed: _permitBusy
                                 ? null
                                 : () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    AppNotice.offer(context, 
                                       SnackBar(
                                         content: Text(
                                           ListingWorkflowCopy
@@ -2233,7 +2199,27 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             }),
           ],
           const SizedBox(height: 14),
-          if (wfCtx.showOwnerOffersEntry && _liveOfferCount > 0)
+          if (_isOwner(row) &&
+              !wfCtx.showOwnerOffersEntry &&
+              !wfCtx.isPublishedPublic &&
+              ((row['selected_offer_id'] ?? '').toString().trim().isNotEmpty &&
+                  (row['selected_marketer_id'] ?? '')
+                      .toString()
+                      .trim()
+                      .isNotEmpty))
+            Text(
+              _isAr
+                  ? 'الإعلان في مرحلة متقدمة'
+                  : 'The listing is in a later stage',
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
+                fontWeight: FontWeight.w800,
+                height: 1.35,
+              ),
+            ),
+          if (_isOwner(row) &&
+              wfCtx.showOwnerOffersEntry &&
+              _liveOfferCount > 0)
             FilledButton.icon(
               onPressed: () {
                 Navigator.of(context)
@@ -2251,7 +2237,15 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
                 });
               },
               icon: const Icon(Icons.local_offer_outlined),
-              label: Text(_isAr ? 'عروض المسوقين' : 'Marketer offers'),
+              label: Text(
+                _isAr
+                    ? (_liveOfferCount > 0
+                        ? 'عروض المسوقين ($_liveOfferCount)'
+                        : 'عروض المسوقين')
+                    : (_liveOfferCount > 0
+                        ? 'Marketer offers ($_liveOfferCount)'
+                        : 'Marketer offers'),
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF0F766E),
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -2332,7 +2326,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'تعذر فتح المحادثة.' : 'Could not open the chat.',
@@ -2342,6 +2336,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     }
   }
 
+  // ignore: unused_element
   Future<void> _ownerPromptGrace(Map<String, dynamic> row) async {
     final mode = await showAppDialog<String>(
       context: context,
@@ -2440,7 +2435,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         );
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -2452,7 +2447,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -2460,6 +2455,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
     }
   }
 
+  // ignore: unused_element
   Future<void> _ownerPromptCancel(Map<String, dynamic> row) async {
     final choice = await showAppDialog<String>(
       context: context,
@@ -2564,7 +2560,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             'Marketing for listing no. $code was cancelled. It cannot be opened or offered on.',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -2576,7 +2572,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -2640,7 +2636,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
             : 'Listing no. $code is back in your offers at a new stage.',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             toMarket
@@ -2656,7 +2652,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e))),
       );
     } finally {
@@ -2675,7 +2671,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
 
       if (data == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(_isAr
                 ? 'تعذر فتح الإعلان المنشور'
@@ -2731,7 +2727,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(ListingWorkflowCopy.rpcFailed(_isAr, e)),
         ),

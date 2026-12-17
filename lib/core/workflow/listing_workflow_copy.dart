@@ -211,8 +211,8 @@ abstract final class ListingWorkflowCopy {
       case 'submitted':
         return t(
           isAr,
-          'تم إرسال العرض — يمكنك قبوله أو رفضه.',
-          'The offer was submitted — you can accept or decline.',
+          'تم إرسال العرض',
+          'The offer was sent',
         );
       case 'pending':
         return t(

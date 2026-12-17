@@ -14,6 +14,7 @@ import '../services/compliance_audit_service.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/support/support_contact_actions.dart';
 import '../widgets/support/support_labeled_table.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// شكوى داخل التطبيق → جدول [regc_user_complaints] + سجل تدقيق (ترحيل 20260515183000).
 Future<void> showInAppComplaintDialog(
@@ -74,7 +75,7 @@ Future<void> showInAppComplaintDialog(
                 final s = subject.text.trim();
                 final b = body.text.trim();
                 if (s.isEmpty || b.isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
+                  AppNotice.offer(ctx, 
                     SnackBar(
                       content: Text(
                         isAr ? 'يرجى تعبئة الموضوع والتفاصيل' : 'Please fill subject and details',
@@ -103,7 +104,7 @@ Future<void> showInAppComplaintDialog(
                     }),
                   );
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(
                         content: Text(
                           isAr ? 'سُجِّلت الشكوى في النظام' : 'Complaint recorded',
@@ -113,7 +114,7 @@ Future<void> showInAppComplaintDialog(
                   }
                 } catch (e) {
                   if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
+                    AppNotice.offer(ctx, 
                       SnackBar(content: Text('$e')),
                     );
                   }

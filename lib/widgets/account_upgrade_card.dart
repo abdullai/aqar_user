@@ -166,6 +166,17 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
     };
   }
 
+  String _choiceLabel(String target) {
+    final from = _rank(_current);
+    final to = _rank(target);
+    final dir = to > from
+        ? (_isAr ? 'ترقية' : 'Upgrade')
+        : to < from
+            ? (_isAr ? 'تنزيل' : 'Downgrade')
+            : (_isAr ? 'تحويل' : 'Switch');
+    return '${_label(target)} · $dir';
+  }
+
   void _resetVerification() {
     _falResult = null;
     _commercial = null;
@@ -553,8 +564,16 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final fal = _falResult;
-    final choices =
-        _order.where((type) => type != _current).toList(growable: false);
+    final lockedAdvertiser = _current == 'marketer' ||
+        _current == 'office' ||
+        _current == 'institution' ||
+        _current == 'company';
+    final choices = _order.where((type) {
+      if (type == _current) return false;
+      if (lockedAdvertiser && type == 'individual_seller') return false;
+      return true;
+    }).toList(growable: false);
+    if (choices.isEmpty) return const SizedBox.shrink();
     final directionLabel = switch (_direction) {
       'upgrade' => _isAr ? 'ترقية' : 'Upgrade',
       'downgrade' => _isAr ? 'تنزيل' : 'Downgrade',
@@ -586,7 +605,10 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
               ),
               items: [
                 for (final target in choices)
-                  DropdownMenuItem(value: target, child: Text(_label(target))),
+                  DropdownMenuItem(
+                    value: target,
+                    child: Text(_choiceLabel(target)),
+                  ),
               ],
               onChanged: _busy
                   ? null
@@ -594,6 +616,11 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
                       setState(() {
                         _target = value;
                         _resetVerification();
+                        if (value != 'office' &&
+                            value != 'institution' &&
+                            value != 'company') {
+                          _unified.clear();
+                        }
                       });
                       unawaited(_loadTargetPlan(value));
                     },
@@ -613,6 +640,17 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
             ],
             if (_needsFal) ...[
               const SizedBox(height: 12),
+              Text(
+                _target == 'marketer'
+                    ? (_isAr
+                        ? 'للمسوق تُطلب رخصة فال فقط. نتحقق من سريانها وتاريخ انتهائها. السجل التجاري لا يظهر ولا يُراجع.'
+                        : 'A marketer needs the FAL license only. We check that it is active and its end date. The commercial register is hidden and not reviewed.')
+                    : (_isAr
+                        ? 'بعد التحقق من رخصة فال وتاريخ انتهائها يظهر الرقم الموحّد للمنشأة.'
+                        : 'After the FAL license and its end date are checked, the establishment unified number appears.'),
+                style: TextStyle(color: cs.onSurfaceVariant, height: 1.35),
+              ),
+              const SizedBox(height: 8),
               AqarTextField(
                 controller: _fal,
                 keyboardType: TextInputType.number,
@@ -652,11 +690,29 @@ class _AccountUpgradeCardState extends State<AccountUpgradeCard> {
                     fal.brokerName!.trim(),
                   if ((fal.licenseStatusText ?? fal.status).trim().isNotEmpty)
                     fal.licenseStatusText ?? fal.status,
-                  if ((fal.endDateIso ?? '').trim().isNotEmpty)
-                    fal.endDateIso!.trim(),
-                ].join(' · '),
+                ].where((s) => s.trim().isNotEmpty).join(' · '),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
+              if ((fal.endDateIso ?? '').trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _isAr
+                        ? 'تاريخ انتهاء الرخصة: ${fal.endDateIso!.trim()}'
+                        : 'License ends: ${fal.endDateIso!.trim()}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _isAr
+                        ? 'الرخصة سارية. لم يُرجع تاريخ انتهاء، لذلك لا يُعرض تاريخ فارغ.'
+                        : 'The license is active. No end date was returned, so an empty date is not shown.',
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                ),
             ],
             if (_needsUnified && fal != null && _falStillValid(fal)) ...[
               const SizedBox(height: 12),

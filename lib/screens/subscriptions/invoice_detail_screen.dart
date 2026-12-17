@@ -12,6 +12,7 @@ import '../../l10n/app_localizations.dart';
 import '../../services/invoice_service.dart';
 import '../../widgets/app_page_close_button.dart';
 import '../../widgets/app_readable_qr.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تفاصيل فاتورة رسمية من billing_transactions — ليست إيصالاً.
 class InvoiceDetailScreen extends StatefulWidget {
@@ -67,10 +68,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     try {
       await job();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok)));
+      AppNotice.offer(context, SnackBar(content: Text(ok)));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(fail)));
+      AppNotice.offer(context, SnackBar(content: Text(fail)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -81,7 +82,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (!d.hasInvoiceNumber) return;
     await Clipboard.setData(ClipboardData(text: d.invoiceNumber));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(_isAr ? 'تم نسخ رقم الفاتورة' : 'Invoice number copied'),
       ),

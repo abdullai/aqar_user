@@ -84,13 +84,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       if (kind == 1) {
         unawaited(_loadOwnerRequestsBuckets(force: false, silent: true));
       }
-      try {
-        if (kind == 0 && _marketerTabsCtrl?.index != 0) {
-          _marketerTabsCtrl?.index = 0;
-        } else if (kind == 1 && _ownerTabsCtrl?.index != 0) {
-          _ownerTabsCtrl?.index = 0;
-        }
-      } catch (_) {}
     });
     _myPageRoleTabsCtrl = next;
     final old = current;
@@ -752,7 +745,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           Map<String, dynamic>.from(r));
       if (decision.kind == ListingUiEntityKind.publishedProperty) return false;
       if (_rowShouldPurgeFromHub(r)) return false;
-      if (tabIndex == 1 && _ownerPermitWindowLapsed(r)) return false;
       if (tabIndex == 2) {
         return _ownerRequestRowShowsInInactive72hTab(r) ||
             ListingStageUiHelper.ownerTabMatches(tabIndex, decision.stage);
@@ -795,18 +787,18 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         decision.stage == ListingWorkflowStage.reserved) {
       return false;
     }
+    final selectedOfferId = (r['selected_offer_id'] ?? '').toString().trim();
+    final selectedMarketerId =
+        (r['selected_marketer_id'] ?? '').toString().trim();
+    final chosen = selectedOfferId.isNotEmpty ||
+        selectedMarketerId.isNotEmpty ||
+        ListingStageUiHelper.ownerTabMatches(1, decision.stage);
+    if (chosen) return true;
     if (_ownerRequestRowShowsInInactive72hTab(r) &&
         _ownerRequestRowHasPendingMarketerOffers(r)) {
       return true;
     }
     if (_ownerRequestRowShowsInInactive72hTab(r)) return false;
-    if (ListingStageUiHelper.ownerTabMatches(1, decision.stage)) return false;
-    final selectedOfferId = (r['selected_offer_id'] ?? '').toString().trim();
-    final selectedMarketerId =
-        (r['selected_marketer_id'] ?? '').toString().trim();
-    if (selectedOfferId.isNotEmpty || selectedMarketerId.isNotEmpty) {
-      return false;
-    }
     if (const {
       ListingWorkflowStage.published,
       ListingWorkflowStage.reserved,
@@ -834,7 +826,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     if (_rowShouldMoveInactiveToCancelled(r)) return false;
     if (_rowShouldPurgeFromHub(r)) return false;
     if (decision.stage == ListingWorkflowStage.inactive72h) return true;
-    if (_ownerPermitWindowLapsed(r)) return true;
     // سوق مفتوح لجولة جديدة: التبويب المناسب انتظار المسوّقين / العروض المقدمة.
     if (decision.stage == ListingWorkflowStage.waitingMarketers) {
       return false;
@@ -1876,15 +1867,212 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     ));
   }
 
-  /// تبويب «العروض المقدمة»: البطاقة تعرض زر العروض وعدده فقط.
-  /// القبول والرفض داخل شاشة عروض المسوقين.
+  bool _ownerMarketerChoiceLocked(Map<String, dynamic> row) {
+    final ctx = ListingWorkflowUiContext.fromListingRequest(
+      Map<String, dynamic>.from(row),
+    );
+    if (ctx.isPublishedPublic) return false;
+    final selected = (row['selected_offer_id'] ?? row['selected_marketer_id'] ?? '')
+        .toString()
+        .trim();
+    if (selected.isEmpty) return false;
+    return !ctx.showOwnerOffersEntry;
+  }
+
+  Widget _ownerOffersLockedHint() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+      child: Text(
+        widget.isAr
+            ? 'الإعلان في مرحلة متقدمة'
+            : 'The listing is in a later stage',
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+          height: 1.35,
+        ),
+      ),
+    );
+  }
+
+  Widget _ownerCancelMarketingButton(Map<String, dynamic> row, String requestId) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+      child: FilledButton.icon(
+        onPressed: requestId.isEmpty
+            ? null
+            : () => unawaited(_ownerOpenCancelMarketing(row)),
+        icon: const Icon(Icons.gavel_outlined, size: 22),
+        label: Text(
+          widget.isAr ? 'إلغاء التسويق' : 'Cancel marketing',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _ownerOpenCancelMarketing(Map<String, dynamic> row) async {
+    final ar = widget.isAr;
+    final requestId = _marketingRequestIdFromRow(row).isNotEmpty
+        ? _marketingRequestIdFromRow(row)
+        : (row['id'] ?? '').toString().trim();
+    if (requestId.isEmpty) return;
+    final fresh =
+        await MarketingFlowService(_sb).ownerListingRequestSnapshot(requestId) ??
+            row;
+    final stage = (fresh['workflow_stage'] ?? fresh['status'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (stage == 'published' || stage == 'reserved' || stage == 'live') {
+      _showNotification(
+        ar ? 'تنبيه' : 'Notice',
+        ar
+            ? 'الإعلان منشور، ولا يُلغى التسويق بعد النشر.'
+            : 'The listing is published, so marketing cannot be cancelled.',
+        isError: false,
+      );
+      return;
+    }
+    if (!mounted) return;
+    final choice = await PermitOwnerWindow.chooseGraceOrCancel(
+      context,
+      isAr: ar,
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'grace') {
+      final hours = await PermitOwnerWindow.pickGraceHours(context, isAr: ar);
+      if (hours == null || !mounted) return;
+      try {
+        final until = await MarketingFlowService(_sb).grantPermitGraceHours(
+          requestId: requestId,
+          hours: hours,
+        );
+        final mid = (fresh['selected_marketer_id'] ?? '').toString().trim();
+        final code = PermitOwnerWindow.listingCode(fresh);
+        final when = DateHelper.fmtDateTime(until, isAr: ar);
+        final bodyAr =
+            'مُنحتم مهلة إضافية قدرها $hours ساعة للإعلان رقم $code، وتنتهي في $when.';
+        final bodyEn =
+            'You have an extra $hours hours for listing no. $code, ending at $when.';
+        if (mid.isNotEmpty) {
+          await PermitOwnerWindow.notifyMarketer(
+            _sb,
+            isAr: ar,
+            propertyId: '',
+            marketerId: mid,
+            title: ar ? 'إمهال تسويق' : 'Marketing grace',
+            body: ar ? bodyAr : bodyEn,
+            requestId: requestId,
+            notifType: 'permit_grace_deadline',
+            notifTitleAr: 'مهلة إضافية $hours ساعة',
+            notifTitleEn: 'Extra $hours hours',
+            notifBodyAr: bodyAr,
+            notifBodyEn: bodyEn,
+          );
+        }
+        if (!mounted) return;
+        _showNotification(
+          ar ? 'تم' : 'Done',
+          ar ? 'بدأت المهلة الجديدة.' : 'The new window has started.',
+        );
+        await _loadOwnerRequestsBuckets(force: true);
+      } catch (e) {
+        if (!mounted) return;
+        _showNotification(ar ? 'تنبيه' : 'Notice', '$e', isError: true);
+      }
+      return;
+    }
+    final ownerId = (fresh['owner_id'] ?? _uid).toString().trim();
+    final mid = (fresh['selected_marketer_id'] ?? '').toString().trim();
+    final advertiser = await PermitOwnerWindow.advertiserLegalName(
+      _sb,
+      ownerId: ownerId,
+      isAr: ar,
+    );
+    final marketer = await PermitOwnerWindow.marketerLegalName(
+      _sb,
+      marketerId: mid,
+      isAr: ar,
+    );
+    if (!mounted) return;
+    final pledged = await PermitOwnerWindow.confirmMarketingRelease(
+      context,
+      isAr: ar,
+      advertiserName: advertiser,
+      marketerName: marketer,
+    );
+    if (!pledged || !mounted) return;
+    final disposition = await PermitOwnerWindow.pickMarketDisposition(
+      context,
+      isAr: ar,
+    );
+    if (disposition == null || !mounted) return;
+    try {
+      await MarketingFlowService(_sb).cancelMarketingAssignment(
+        requestId: requestId,
+        marketerId: mid,
+        allowSameMarketer: disposition.allowSame,
+        note: disposition.note,
+      );
+      final code = PermitOwnerWindow.listingCode(fresh);
+      final note = disposition.note.trim();
+      final bodyAr = disposition.allowSame
+          ? 'أُعيد الإعلان رقم $code إلى السوق العقاري. ${note.isEmpty ? '' : note}'
+          : 'أُلغي التسويق على الإعلان رقم $code، ولم تعد تستطيع تقديم عرض عليه من السوق. ${note.isEmpty ? '' : note}';
+      final bodyEn = disposition.allowSame
+          ? 'Listing no. $code is back on the market. ${note.isEmpty ? '' : note}'
+          : 'Marketing for listing no. $code was cancelled. You cannot offer on it from the market. ${note.isEmpty ? '' : note}';
+      if (mid.isNotEmpty) {
+        await PermitOwnerWindow.notifyMarketer(
+          _sb,
+          isAr: ar,
+          propertyId: '',
+          marketerId: mid,
+          title: ar ? 'قرار التسويق' : 'Marketing decision',
+          body: ar ? bodyAr : bodyEn,
+          requestId: requestId,
+          notifType: 'permit_cancel_marketer',
+          notifTitleAr: disposition.allowSame
+              ? 'أُعيد الطلب إلى السوق'
+              : 'أُلغي التسويق دون فرصة من السوق',
+          notifTitleEn: disposition.allowSame
+              ? 'The request returned to the market'
+              : 'Marketing cancelled without a market chance',
+          notifBodyAr: bodyAr.trim(),
+          notifBodyEn: bodyEn.trim(),
+        );
+      }
+      if (!mounted) return;
+      _showNotification(
+        ar ? 'تم' : 'Done',
+        ar
+            ? 'أُلغي التسويق، ويمكنك اختيار مسوق من العروض.'
+            : 'Marketing was cancelled. You can choose a marketer from the offers.',
+      );
+      await _refreshMyPageHubAfterAction(ownerTabIndex: 0, notifyHub: true);
+    } catch (e) {
+      if (!mounted) return;
+      _showNotification(ar ? 'تنبيه' : 'Notice', '$e', isError: true);
+    }
+  }
+
+  /// تبويب «العروض المقدمة»: زر العروض فقط. القبول والرفض داخل النافذة.
   Widget _buildOwnerSingleMarketerOffersFooter(
     Map<String, dynamic> row,
     String requestId,
   ) {
-    final counted = _ownerPendingOffersCountForRow(row);
-    final previewN = _ownerPendingOffersPreviewSlice(row).length;
-    final n = counted > previewN ? counted : previewN;
+    final pending = _ownerPendingOffersCountForRow(row);
+    final heldRaw = row['_owner_held_offers_count'];
+    final held = heldRaw is num
+        ? heldRaw.toInt()
+        : int.tryParse('$heldRaw') ?? 0;
+    final selected =
+        (row['selected_offer_id'] ?? row['selected_marketer_id'] ?? '')
+            .toString()
+            .trim();
+    final n = selected.isEmpty ? pending : pending + held;
     final ar = widget.isAr;
 
     return Padding(
@@ -2534,12 +2722,12 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       }
     }
 
-    final Widget? waitingFooter = !inWaitingMarketersHub
+    final Widget? waitingFooter = ownerMarketingFeedScope != 2
         ? null
-        : (ownerMarketingFeedScope == 1
-            ? null
-            : (ownerMarketingFeedScope == 2
-                ? _buildOwnerSingleMarketerOffersFooter(row, id)
+        : (wfCtx.showOwnerOffersEntry
+            ? _buildOwnerSingleMarketerOffersFooter(row, id)
+            : (_ownerMarketerChoiceLocked(row)
+                ? _ownerOffersLockedHint()
                 : null));
 
     final belowMain = Column(
@@ -2565,13 +2753,18 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final showPeerChat = !inWaitingMarketersHub && _ownerPeerChatReady(row);
     if (!inWaitingMarketersHub) {
       if (inContractingTab) {
-        if (showPeerChat) {
+        if (_ownerPermitWindowLapsed(row)) {
+          actions.add(_ownerCancelMarketingButton(row, id));
+        } else if (_ownerMarketerChoiceLocked(row)) {
+          actions.add(_ownerOffersLockedHint());
+        }
+        if (!_ownerPermitWindowLapsed(row) && showPeerChat) {
           actions.add(
             FilledButton.icon(
               onPressed: () => unawaited(_openOwnerChatWithMarketerForRow(row)),
-              icon: const Icon(Icons.chat_bubble_outline, size: 22),
+              icon: const Icon(Icons.forum_outlined, size: 22),
               label: Text(
-                widget.isAr ? 'دردشة مع المسوّق' : 'Chat with marketer',
+                widget.isAr ? 'مراسلة مع المسوق' : 'Message the marketer',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
@@ -2586,30 +2779,24 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ),
             ),
           );
-        } else if (MarketingWorkflowUiConfig.contractsSigningEnabled) {
-          final contractId = (row['contract_id'] ?? '').toString().trim();
-          if (contractId.isNotEmpty) {
-            actions.add(
-              FilledButton.icon(
-                onPressed: () => unawaited(_openOwnerContractChat(contractId)),
-                icon: const Icon(Icons.description_outlined, size: 22),
-                label: Text(
-                  widget.isAr ? 'مراجعة العقد' : 'Review contract',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 12,
-                  ),
+        }
+        if (!_ownerPermitWindowLapsed(row) &&
+            wfCtx.showOwnerOffersEntry &&
+            id.isNotEmpty) {
+          actions.add(
+            OutlinedButton.icon(
+              onPressed: () => unawaited(_openOwnerOffersForRequest(id)),
+              icon: const Icon(Icons.rate_review_outlined, size: 22),
+              label: Text(
+                widget.isAr ? 'عروض المسوقين' : 'Marketer offers',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
                 ),
               ),
-            );
-          }
+            ),
+          );
         }
       } else if (wfCtx.showOwnerOffersEntry) {
         actions.add(
@@ -2636,29 +2823,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           ),
         );
       }
-      if (wfCtx.stage == ListingWorkflowStage.permitPending &&
+      if (_ownerRequestRowShowsInInactive72hTab(row) &&
           !_ownerPermitWindowLapsed(row)) {
-        actions.add(
-          Padding(
-            padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
-            child: FilledButton.icon(
-              onPressed: id.isEmpty
-                  ? null
-                  : () => unawaited(_ownerIssuePermitFromCard(id)),
-              icon: const Icon(Icons.verified_outlined, size: 22),
-              label: Text(
-                widget.isAr ? 'إصدار التصريح' : 'Issue permit',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ),
-        );
-      }
-      if (_ownerRequestRowShowsInInactive72hTab(row)) {
         actions.add(
           Padding(
             padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
@@ -2861,12 +3027,12 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       unawaited(_openOwnerListingRequestFromRow(row, requestStatusId: id));
     }
 
-    final waitingFooter = !inWaitingOffersTab
+    final waitingFooter = ownerMarketingFeedScope != 2
         ? null
-        : (ownerMarketingFeedScope == 1
-            ? null
-            : (ownerMarketingFeedScope == 2
-                ? _buildOwnerSingleMarketerOffersFooter(row, id)
+        : (wfCtx.showOwnerOffersEntry
+            ? _buildOwnerSingleMarketerOffersFooter(row, id)
+            : (_ownerMarketerChoiceLocked(row)
+                ? _ownerOffersLockedHint()
                 : null));
 
     final deadline = _marketingRowPermitDeadline(row) ?? wfCtx.primaryDeadline;
@@ -2895,14 +3061,19 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         ownerMarketingFeedScope != 1 && ownerMarketingFeedScope != 2;
     if (scopeOk && (inContractingTab || inWaitingOffersTab)) {
       if (inContractingTab) {
+        if (_ownerPermitWindowLapsed(row)) {
+          actions.add(_ownerCancelMarketingButton(row, id));
+        } else if (_ownerMarketerChoiceLocked(row)) {
+          actions.add(_ownerOffersLockedHint());
+        }
         final chatOk = _ownerPeerChatReady(row);
-        if (chatOk) {
+        if (!_ownerPermitWindowLapsed(row) && chatOk) {
           actions.add(
             FilledButton.icon(
               onPressed: () => unawaited(_openOwnerChatWithMarketerForRow(row)),
-              icon: const Icon(Icons.chat_bubble_outline, size: 22),
+              icon: const Icon(Icons.forum_outlined, size: 22),
               label: Text(
-                widget.isAr ? 'دردشة مع المسوّق' : 'Chat with marketer',
+                widget.isAr ? 'مراسلة مع المسوق' : 'Message the marketer',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
@@ -2917,30 +3088,24 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
               ),
             ),
           );
-        } else if (MarketingWorkflowUiConfig.contractsSigningEnabled) {
-          final contractId = (row['contract_id'] ?? '').toString().trim();
-          if (contractId.isNotEmpty) {
-            actions.add(
-              FilledButton.icon(
-                onPressed: () => unawaited(_openOwnerContractChat(contractId)),
-                icon: const Icon(Icons.description_outlined, size: 22),
-                label: Text(
-                  widget.isAr ? 'مراجعة العقد' : 'Review contract',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 12,
-                  ),
+        }
+        if (!_ownerPermitWindowLapsed(row) &&
+            wfCtx.showOwnerOffersEntry &&
+            id.isNotEmpty) {
+          actions.add(
+            OutlinedButton.icon(
+              onPressed: () => unawaited(_openOwnerOffersForRequest(id)),
+              icon: const Icon(Icons.rate_review_outlined, size: 22),
+              label: Text(
+                widget.isAr ? 'عروض المسوقين' : 'Marketer offers',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
                 ),
               ),
-            );
-          }
+            ),
+          );
         }
       } else if (inWaitingOffersTab || wfCtx.showOwnerOffersEntry) {
         actions.add(
@@ -2971,29 +3136,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     // v8: زر «إعادة للسوق» الجديد لـ owner_action_required (انقضاء 72h
     // للتصريح أو العقد). يَستخدم RPC owner_return_request_to_market مع
     // خيار السماح/المنع للمسوّق السابق.
-    if (scopeOk &&
-        wfCtx.stage == ListingWorkflowStage.permitPending &&
-        !_ownerPermitWindowLapsed(row)) {
-      actions.add(
-        Padding(
-          padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
-          child: FilledButton.icon(
-            onPressed: id.isEmpty
-                ? null
-                : () => unawaited(_ownerIssuePermitFromCard(id)),
-            icon: const Icon(Icons.verified_outlined, size: 22),
-            label: Text(
-              widget.isAr ? 'إصدار التصريح' : 'Issue permit',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     if (scopeOk && _ownerRowAwaitsReturnToMarket(row)) {
       actions.add(
         Padding(
@@ -3023,7 +3165,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       );
     }
     // تبويب «لم يتخذ إجراء 72 ساعة»: إتاحة فرصة لإعادة العرض إلى «العروض المقدمة».
-    if (scopeOk && _ownerRequestRowShowsInInactive72hTab(row)) {
+    if (scopeOk &&
+        _ownerRequestRowShowsInInactive72hTab(row) &&
+        !_ownerPermitWindowLapsed(row)) {
       actions.add(
         Padding(
           padding: EdgeInsets.only(top: actions.isNotEmpty ? 10 : 0),
@@ -3106,6 +3250,24 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             lang: widget.lang,
             embeddedInSheet: true,
             onOfferAccepted: _ownerAfterOfferMutation,
+            onOfferDeclined: (returned) {
+              if (!mounted) return;
+              if (returned) {
+                _ensureSubTabControllers();
+                if (_isMarketerRole) {
+                  _ss(() => _setMarketerPublisherHubMode(1, resetSubTab: false));
+                }
+                final ctrl = _ownerTabsCtrl;
+                if (ctrl != null && ctrl.length > 0 && ctrl.index != 0) {
+                  ctrl.index = 0;
+                }
+              }
+              MarketingBucketsCache.instance.invalidateMarketer();
+              unawaited(_refreshMyPageHubAfterAction(
+                ownerTabIndex: returned ? 0 : null,
+                notifyHub: true,
+              ));
+            },
           ),
         );
       },
@@ -3612,7 +3774,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         isAr: widget.isAr,
         propertyId: pid,
         counterpartyId: mid.isNotEmpty && mid != _uid ? mid : null,
-        title: widget.isAr ? 'محادثة مع المسوّق' : 'Chat with marketer',
+        title: widget.isAr ? 'مراسلة مع المسوق' : 'Message the marketer',
         initialDraftMessage: _ownerPermitChatDraft(r),
         seedComposerOnly: true,
       );
@@ -3625,7 +3787,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         isAr: widget.isAr,
         kind: ConversationKind.direct,
         counterpartyId: mid,
-        title: widget.isAr ? 'محادثة مع المسوّق' : 'Chat with marketer',
+        title: widget.isAr ? 'مراسلة مع المسوق' : 'Message the marketer',
         initialDraftMessage: _ownerPermitChatDraft(r),
         seedComposerOnly: true,
       );
@@ -3653,8 +3815,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         context,
         isAr: widget.isAr,
         propertyId: pid,
-        title: widget.isAr ? 'محادثة مع المالك' : 'Chat with owner',
+        title: widget.isAr ? 'مراسلة مع المالك' : 'Message the owner',
         initialDraftMessage: draft,
+        seedComposerOnly: true,
       );
       return;
     }
@@ -3668,8 +3831,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           kind: ConversationKind.marketRequest,
           marketRequestId: rid,
           counterpartyId: oid,
-          title: widget.isAr ? 'محادثة مع المالك' : 'Chat with owner',
+          title: widget.isAr ? 'مراسلة مع المالك' : 'Message the owner',
           initialDraftMessage: draft,
+          seedComposerOnly: true,
         );
         return;
       }
@@ -3678,8 +3842,9 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         isAr: widget.isAr,
         kind: ConversationKind.direct,
         counterpartyId: oid,
-        title: widget.isAr ? 'محادثة مع المالك' : 'Chat with owner',
+        title: widget.isAr ? 'مراسلة مع المالك' : 'Message the owner',
         initialDraftMessage: draft,
+        seedComposerOnly: true,
       );
       return;
     }
@@ -4843,6 +5008,51 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     return _hubContactWindowExpired(r);
   }
 
+  String _ownerMarketingDecisionForMarketer(Map<String, dynamic> r) {
+    final payload = _mergedJsonPayloadForRow(r);
+    final mid = (payload['owner_marketing_marketer_id'] ?? '').toString().trim();
+    if (mid.isNotEmpty && mid != _uid) return '';
+    return (payload['owner_marketing_decision'] ?? '').toString().trim();
+  }
+
+  Widget? _marketerOwnerDecisionButton(Map<String, dynamic> r) {
+    final decision = _ownerMarketingDecisionForMarketer(r);
+    if (decision != 'return_market' && decision != 'exclude_marketer') {
+      return null;
+    }
+    final ar = widget.isAr;
+    final note =
+        (_mergedJsonPayloadForRow(r)['owner_marketing_note'] ?? '').toString().trim();
+    return OutlinedButton.icon(
+      onPressed: () {
+        final returned = decision == 'return_market';
+        showAppDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(ar ? 'تفاصيل' : 'Details'),
+            content: Text(
+              returned
+                  ? (ar
+                      ? 'أعاد المالك هذا الطلب إلى السوق العقاري، ويمكنك تقديم عرض من جديد مع باقي المسوقين الذين لم يتقدموا.${note.isEmpty ? '' : '\n\n$note'}'
+                      : 'The owner returned this request to the market. You can send a new offer along with marketers who have not offered yet.${note.isEmpty ? '' : '\n\n$note'}')
+                  : (ar
+                      ? 'ألغى المالك التسويق، وهذا الطلب لم يعد يظهر لك في السوق العقاري.${note.isEmpty ? '' : '\n\n$note'}'
+                      : 'The owner cancelled the marketing assignment. This request no longer appears for you in the market.${note.isEmpty ? '' : '\n\n$note'}'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ar ? 'إغلاق' : 'Close'),
+              ),
+            ],
+          ),
+        );
+      },
+      icon: const Icon(Icons.info_outline),
+      label: Text(ar ? 'تفاصيل' : 'Details'),
+    );
+  }
+
   List<Widget> _marketerPermitPhaseButtons(
     Map<String, dynamic> r,
     String type, {
@@ -4851,6 +5061,11 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final ar = widget.isAr;
     if (_marketerCardIsPermit72(type, r)) {
       return [
+        FilledButton.icon(
+          onPressed: () => unawaited(_openMarketerChatWithOwnerGated(r)),
+          icon: const Icon(Icons.forum_outlined),
+          label: Text(ar ? 'مراسلة مع المالك' : 'Message the owner'),
+        ),
         OutlinedButton.icon(
           onPressed: () => _showMarketerOfferTrackDialog(r),
           icon: const Icon(Icons.route_outlined),
@@ -4866,12 +5081,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           icon: const Icon(Icons.public_outlined),
           label: Text(ar ? 'نشر الإعلان العقاري' : 'Publish real-estate ad'),
         ),
-        if (includeContractPdf)
-          OutlinedButton.icon(
-            onPressed: () => unawaited(_openContractPdfUrl(r)),
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: Text(ar ? 'فتح PDF العقد' : 'Open contract PDF'),
-          ),
         TextButton.icon(
           onPressed: () => unawaited(_reportRegaLicenseMismatch(r)),
           icon: const Icon(Icons.report_gmailerrorred_outlined),
@@ -4901,8 +5110,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     }.contains(stage)) {
       return false;
     }
-    return !MarketingWorkflowUiConfig.contractsSigningEnabled ||
-        _ownerRowContractSigned(row);
+    return true;
   }
 
   bool _hubContactWindowExpired(Map<String, dynamic> row) {
@@ -5022,6 +5230,10 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       }
       if (tabIndex == 2 && _marketerPermitWindowLapsed(r)) return false;
       if (tabIndex == 2) {
+        final decision = _ownerMarketingDecisionForMarketer(r);
+        if (decision == 'return_market' || decision == 'exclude_marketer') {
+          return false;
+        }
         final stEarly = _workflowStageFromMarketerRow(r);
         final closed = const {
           ListingWorkflowStage.inactive72h,
@@ -5044,14 +5256,20 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         }
       }
       if (tabIndex == 1) {
+        final decision = _ownerMarketingDecisionForMarketer(r);
+        if (decision == 'return_market' || decision == 'exclude_marketer') {
+          return false;
+        }
         final hk = (r['_hubKind'] ?? r['_ui_type'] ?? '').toString();
         if (hk != 'offer') return false;
         if (_marketerRowHasContract(r)) return false;
         final os = (r['status'] ?? '').toString().toLowerCase();
+        if (os == 'owner_rejected') {
+          return !_marketerRowOfficiallyPublished(r);
+        }
         if (os == 'withdrawn' ||
             os == 'cancelled' ||
             os == 'rejected' ||
-            os == 'owner_rejected' ||
             os == 'declined') {
           return false;
         }
@@ -5087,6 +5305,10 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         final moveCancel = _rowShouldMoveInactiveToCancelled(r);
         final purged = _rowShouldPurgeFromHub(r);
         if (tabIndex == 3) {
+          if (_ownerMarketingDecisionForMarketer(r) == 'exclude_marketer' &&
+              involved(r)) {
+            return true;
+          }
           if (_marketerPermitWindowLapsed(r) && involved(r)) return true;
           if (exhausted || moveCancel || purged) return false;
           if (_marketerRowInactive72h(r) && involved(r)) {
@@ -8910,6 +9132,96 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             isAr: widget.isAr,
             listingIdForWatermark: mediaOwnerKey,
             preferVideoCover: showVideoLead,
+            coverOverlays: [
+              if (showReofferBadge)
+                PositionedDirectional(
+                  bottom: 8,
+                  start: 8,
+                  child: Tooltip(
+                    message: (reofferReason ?? '').trim().isEmpty
+                        ? (widget.isAr
+                            ? 'معاد للسوق العقاري'
+                            : 'Returned to market')
+                        : reofferReason!.trim(),
+                    waitDuration: const Duration(milliseconds: 220),
+                    child: Material(
+                      color: const Color(0xFF2E7D32).withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(999),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: onReofferHelpTap,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                appGlyph(Icons.replay_rounded),
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                (reofferBadgeLabel ?? '').trim().isNotEmpty
+                                    ? reofferBadgeLabel!.trim()
+                                    : (widget.isAr ? 'معادة' : 'Relisted'),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (showViewsChip)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Center(
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.64),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.visibility_outlined,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$views',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                height: 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -8985,94 +9297,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                           ),
                         ),
                       ),
-              ),
-            ),
-          if (showReofferBadge)
-            PositionedDirectional(
-              bottom: 8,
-              start: 8,
-              child: Tooltip(
-                message: (reofferReason ?? '').trim().isEmpty
-                    ? (widget.isAr
-                        ? 'معاد للسوق العقاري'
-                        : 'Returned to market')
-                    : reofferReason!.trim(),
-                waitDuration: const Duration(milliseconds: 220),
-                child: Material(
-                  color: const Color(0xFF2E7D32).withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: onReofferHelpTap,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            appGlyph(Icons.replay_rounded),
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            (reofferBadgeLabel ?? '').trim().isNotEmpty
-                                ? reofferBadgeLabel!.trim()
-                                : (widget.isAr ? 'معادة' : 'Relisted'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                            ),
-                          ),
-                          if (onReofferHelpTap != null ||
-                              (reofferReason ?? '').trim().isNotEmpty) ...[
-                            const SizedBox(width: 2),
-                            const Icon(
-                              Icons.help_outline,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (showViewsChip)
-            PositionedDirectional(
-              bottom: 8,
-              end: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.remove_red_eye_outlined,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$views',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
         ],
@@ -9727,7 +9951,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
   ) {
     if (!_marketerContractFlowUnlocked(r)) return const SizedBox.shrink();
     final requestId = _marketingRequestIdFromRow(r);
-    final pdf = (r['contract_pdf_url'] ?? '').toString().trim();
     final ar = widget.isAr;
 
     Future<void> openTrack() async {
@@ -9797,21 +10020,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
                   ),
                 ),
               ),
-            // PDF اختياري بعد التوقيع فقط — زر واحد هادئ، بلا شارة ولا دمج مع التتبّع.
-            if (MarketingWorkflowUiConfig.contractsSigningEnabled &&
-                pdf.isNotEmpty &&
-                _marketerRowContractFullySigned(r))
-              OutlinedButton.icon(
-                onPressed: () => unawaited(_openContractPdfUrl(r)),
-                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                label: Text(
-                  ar ? 'عقد PDF' : 'Contract PDF',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -9850,6 +10058,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
   }) {
     final cs = Theme.of(context).colorScheme;
     final actions = <Widget>[];
+    final decisionButton = _marketerOwnerDecisionButton(r);
+    if (decisionButton != null) actions.add(decisionButton);
     if (marketerMyOffersTabLayout && type == 'offer') {
       final offerMsg = OfferIdentityTag.parse(
         (r['notes'] ?? '').toString(),
@@ -10258,6 +10468,23 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (r['_marketer_previously_offered'] == true) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _miniStatChip(
+                icon: Icons.history_rounded,
+                content: Text(
+                  widget.isAr ? 'عرض سابق' : 'Prior offer',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (showPriorRoundChip && priorRound) ...[
             const SizedBox(height: 6),
             Align(

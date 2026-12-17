@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/utils/date_helper.dart';
 import '../widgets/app_shimmer.dart';
 import '../widgets/listing_marketing_tracking_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تسجيل ومشاهدة إحصائيات المشاهدات — يتطلب تنفيذ
 /// `supabase/sql/20260336_property_listing_views.sql`.
@@ -96,7 +97,7 @@ abstract final class PropertyViewService {
         );
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr

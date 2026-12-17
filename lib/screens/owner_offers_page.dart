@@ -1,5 +1,6 @@
 import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,7 +36,7 @@ import '../core/listing/listing_media_hydration.dart';
 import '../services/chat_peer_service.dart';
 import '../services/marketing_flow_service.dart';
 import '../services/marketing_workflow_automation_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_refresh_blocking_overlay.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/listing/request_summary_table.dart';
@@ -43,6 +45,7 @@ import '../widgets/listing_media_preview.dart';
 import '../widgets/listing_workflow_progress_strip.dart';
 import '../widgets/user_presence_strip.dart';
 import '../core/presence/presence_display_prefs.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مراجعة عروض المسوقين وقبول عرض واحد عبر `accept_listing_offer`.
 class OwnerOffersPage extends StatefulWidget {
@@ -55,12 +58,16 @@ class OwnerOffersPage extends StatefulWidget {
   /// بعد قبول عرض بنجاح (إغلاق الورقة وتحريك تبويب التعاقد في الواجهة الأم).
   final VoidCallback? onOfferAccepted;
 
+  /// بعد رفض عرض. `true` عندما عاد الطلب إلى انتظار عروض المسوقين.
+  final void Function(bool returnedToWaiting)? onOfferDeclined;
+
   const OwnerOffersPage({
     super.key,
     required this.requestId,
     this.lang = 'ar',
     this.embeddedInSheet = false,
     this.onOfferAccepted,
+    this.onOfferDeclined,
   });
 
   @override
@@ -79,6 +86,8 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   Map<String, ({double avg, int count})> _ratingByMarketerId = const {};
   String? _busyOfferId;
   bool _acceptInFlight = false;
+  String _ownerName = '';
+  final Set<String> _openOfferIds = <String>{};
 
   bool get _isAr => widget.lang.toLowerCase() != 'en';
 
@@ -86,6 +95,202 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   void initState() {
     super.initState();
     _reload(initial: true);
+  }
+
+  bool _requestPublished(Map<String, dynamic> req) {
+    final stage =
+        (req['workflow_stage'] ?? req['status'] ?? '').toString().toLowerCase();
+    return stage == 'published' || stage == 'reserved' || stage == 'live';
+  }
+
+  DateTime? _selectionDeadlineOf(Map<String, dynamic> req) {
+    for (final key in const [
+      'permit_deadline_at',
+      'permits_due_at',
+      'marketer_response_deadline_at',
+    ]) {
+      final parsed = DateTime.tryParse('${req[key] ?? ''}');
+      if (parsed != null) return parsed.toLocal();
+    }
+    final signed = DateTime.tryParse('${req['contract_signed_at'] ?? ''}');
+    if (signed != null) return signed.toLocal().add(const Duration(hours: 72));
+    final selected =
+        (req['selected_offer_id'] ?? req['selected_marketer_id'] ?? '')
+            .toString()
+            .trim();
+    if (selected.isEmpty) return null;
+    final base = DateTime.tryParse(
+      '${req['marketer_selected_at'] ?? req['contract_started_at'] ?? ''}',
+    );
+    return base?.toLocal().add(const Duration(hours: 72));
+  }
+
+  String _reopenCycleKey(Map<String, dynamic> req) {
+    final marketer = (req['selected_marketer_id'] ?? '').toString().trim();
+    final offer = (req['selected_offer_id'] ?? '').toString().trim();
+    final at = (req['marketer_selected_at'] ?? req['contract_started_at'] ?? '')
+        .toString()
+        .trim();
+    return '$marketer|$offer|$at';
+  }
+
+  bool _payloadAckMatches(Map<String, dynamic> req, String cycle) {
+    final raw = req['payload_json'] ?? req['payload'];
+    Map<String, dynamic> payload = const {};
+    if (raw is Map) {
+      payload = Map<String, dynamic>.from(raw);
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return (payload['offers_reopen_ack_cycle'] ?? '').toString().trim() ==
+        cycle;
+  }
+
+  bool _ownerChoseMarketer(Map<String, dynamic> req) {
+    final offer = (req['selected_offer_id'] ?? '').toString().trim();
+    final marketer = (req['selected_marketer_id'] ?? '').toString().trim();
+    final owner = (req['owner_id'] ?? '').toString().trim();
+    if (offer.isEmpty || marketer.isEmpty) return false;
+    if (owner.isNotEmpty && marketer == owner) return false;
+    return true;
+  }
+
+  Future<bool> _gateLateOffersReopen(Map<String, dynamic> req) async {
+    final fresh = await _svc.ownerListingRequestSnapshot(widget.requestId) ??
+        req;
+    if (_requestPublished(fresh)) {
+      if (mounted) {
+        AppNotice.offer(
+          context,
+          SnackBar(
+            content: Text(
+              _isAr
+                  ? 'الإعلان منشور في الرئيسية، ولا تُفتح العروض بعد النشر.'
+                  : 'The listing is on Home, so offers stay closed.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+    if (!_ownerChoseMarketer(fresh)) return true;
+    final deadline = _selectionDeadlineOf(fresh);
+    if (deadline == null || DateTime.now().isBefore(deadline)) {
+      if (mounted) {
+        AppNotice.offer(
+          context,
+          SnackBar(
+            content: Text(
+              _isAr
+                  ? 'الإعلان في مرحلة متقدمة. تعود العروض بعد اكتمال 72 ساعة دون نشر.'
+                  : 'The listing is in a later stage. Offers return after the full 72 hours if it is not published.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+    final cycle = _reopenCycleKey(fresh);
+    final prefs = await SharedPreferences.getInstance();
+    final prefKey = 'aqar_offers_reopen_ack_${widget.requestId}';
+    if (_payloadAckMatches(fresh, cycle) || prefs.getString(prefKey) == cycle) {
+      return true;
+    }
+    final ownerId = (fresh['owner_id'] ?? '').toString().trim();
+    final marketerId = (fresh['selected_marketer_id'] ?? '').toString().trim();
+    var ownerName = '';
+    var marketerName = '';
+    try {
+      ownerName =
+          await _svc.displayNameForUserId(ownerId, preferArabic: _isAr);
+    } catch (_) {}
+    try {
+      marketerName =
+          await _svc.displayNameForUserId(marketerId, preferArabic: _isAr);
+    } catch (_) {}
+    if (ownerName.trim().isEmpty) {
+      ownerName = _isAr ? 'المعلن' : 'the advertiser';
+    }
+    if (marketerName.trim().isEmpty) {
+      marketerName = _isAr ? 'المسوق المختار' : 'the selected marketer';
+    }
+    if (!mounted) return false;
+    final accepted = await _showLateReopenPledge(
+      advertiserName: ownerName,
+      marketerName: marketerName,
+    );
+    if (!accepted) return false;
+    await prefs.setString(prefKey, cycle);
+    try {
+      await _svc.recordOffersReopenAck(
+        requestId: widget.requestId,
+        cycleKey: cycle,
+      );
+    } catch (_) {}
+    return true;
+  }
+
+  Future<bool> _showLateReopenPledge({
+    required String advertiserName,
+    required String marketerName,
+  }) async {
+    var accepted = false;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(
+            _isAr ? 'إقرار انتهاء مهلة التصريح' : 'Permit-window acknowledgment',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _isAr
+                      ? 'أنا $advertiserName، صاحب هذا الطلب. أقر أن مهلة 72 ساعة الممنوحة للمسوق $marketerName قد انقضت كاملة، دون استخراج التصريح ودون نشر الإعلان في الرئيسية، ودون اتخاذ إجراء خلال هذه المهلة.\n\n'
+                          'أتعهد بأن أي ترخيص إعلان صدر، أو يصدر، من الجهة المختصة يبقى مسؤوليتي ومسؤولية المسوق، وأتواصل معه لإلغائه إن لزم قبل اختيار مسوق آخر.\n\n'
+                          'أخلي مسؤولية منصة عقار، ومالكها، ومن في حكمه، من أي مطالبة أو ضرر أو تأخير أو نزاع ينشأ عن انتهاء المهلة، أو عن عدم النشر، أو عن اختيار مسوق آخر. ويُحفظ هذا الإقرار لدى الإدارة، ولا يُطلب مرة أخرى في هذه المهلة. ويُطلب من جديد فقط إذا تكررت المهلة مع مسوق مختار آخر.'
+                      : 'I, $advertiserName, own this request. I acknowledge that the full 72 hours given to $marketerName have passed, with no permit issued, no publication on Home, and no action taken during that window.\n\n'
+                          'Any advertising permit already issued, or later issued, by the competent authority remains my responsibility and the marketer\'s. I will contact them to cancel it if needed before choosing another marketer.\n\n'
+                          'I release the Aqar platform, its owner, and anyone in that position from any claim, loss, delay, or dispute arising from the ended window, the lack of publication, or choosing another marketer. This acknowledgment is kept for administration and is not asked again for this window. It is asked again only if the same window occurs with another selected marketer.',
+                  style: const TextStyle(height: 1.45, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: accepted,
+                  onChanged: (value) =>
+                      setLocal(() => accepted = value ?? false),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    _isAr
+                        ? 'أقر وأتعهد بذلك، وأخلي مسؤولية المنصة.'
+                        : 'I acknowledge this and release the platform.',
+                    style: const TextStyle(fontSize: 13, height: 1.3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(_isAr ? 'رجوع' : 'Back'),
+            ),
+            FilledButton(
+              onPressed: accepted ? () => Navigator.pop(ctx, true) : null,
+              child: Text(_isAr ? 'متابعة العروض' : 'Continue to offers'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok == true && accepted;
   }
 
   Future<void> _reload({bool initial = false}) async {
@@ -104,6 +309,13 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     Future<void> work() async {
       try {
         final req = await _svc.ownerListingRequestSnapshot(widget.requestId);
+        if (initial && req != null) {
+          final allowed = await _gateLateOffersReopen(req);
+          if (!allowed) {
+            if (mounted) Navigator.of(context).maybePop();
+            return;
+          }
+        }
         final list = await _svc.ownerOffersEnriched(
           widget.requestId,
           preferArabicNames: _isAr,
@@ -138,12 +350,24 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           }
         }
 
+        var ownerName = '';
+        final ownerId = (req?['owner_id'] ?? '').toString().trim();
+        if (ownerId.isNotEmpty) {
+          try {
+            ownerName = await _svc.displayNameForUserId(
+              ownerId,
+              preferArabic: _isAr,
+            );
+          } catch (_) {}
+        }
+
         if (!mounted) return;
         setState(() {
           _request = req;
           _linkedProperty = prop;
           _offers = orderedOffers;
           _ratingByMarketerId = ratings;
+          _ownerName = ownerName;
           _loading = false;
           _refreshing = false;
           _error = null;
@@ -159,7 +383,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           }
         });
         if (hadData && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content:
                   Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e)),
@@ -197,7 +421,10 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   bool _canOwnerDecide(Map<String, dynamic> o) {
     if (_requestBannedUnderReview) return false;
     final st = (o['status'] ?? '').toString().toLowerCase();
-    return const {'submitted', 'pending', ''}.contains(st);
+    if (const {'submitted', 'pending', ''}.contains(st)) return true;
+    return (st == 'owner_rejected' || st == 'owner_accepted') &&
+        _mayActAfterDeadline &&
+        !_isAcceptedWinner(o);
   }
 
   /// المصدر الأساسي: `listing_requests.selected_offer_id`؛ ثم حالات الـ enum الفائزة.
@@ -205,7 +432,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     final id = (o['id'] ?? '').toString();
     final st = (o['status'] ?? '').toString().toLowerCase();
     final sel = _selectedOfferId;
-    if (sel.isNotEmpty && id == sel) return true;
+    if (sel.isNotEmpty) return id == sel;
     return st == 'owner_accepted' || st == 'selected';
   }
 
@@ -311,7 +538,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       legalAcknowledged: true,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -331,7 +558,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     try {
       await _svc.ownerNudgeOfferMarketer(id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'تم إرسال التنبيه إلى المسوق.' : 'The reminder was sent.',
@@ -340,7 +567,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -478,7 +705,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     );
     if (!mounted) return;
     if (res['ok'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -490,7 +717,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       widget.onOfferAccepted?.call();
       if (widget.embeddedInSheet) Navigator.of(context).pop();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             ListingWorkflowCopy.rpcFailedFriendly(_isAr, res['error']),
@@ -523,7 +750,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     );
     if (!mounted) return;
     if (res['ok'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -535,7 +762,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       widget.onOfferAccepted?.call();
       if (widget.embeddedInSheet) Navigator.of(context).pop();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             ListingWorkflowCopy.rpcFailedFriendly(_isAr, res['error']),
@@ -641,10 +868,13 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     try {
       AppHaptics.medium();
       await _svc.acceptListingOfferById(id);
+      try {
+        await _svc.markSelectionWindow(requestId: widget.requestId);
+      } catch (_) {}
       if (!mounted) return;
       playHubWorkflowSound(HubWorkflowSoundKind.contractSuccess);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(ListingWorkflowCopy.snackOfferAccepted(_isAr))),
       );
       await _reload();
@@ -655,7 +885,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       widget.onOfferAccepted?.call();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
             content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e))),
       );
@@ -770,52 +1000,58 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     reasonCtl.dispose();
     if (ok != true || !mounted || reasonText.length < 3) return;
 
-    setState(() => _busyOfferId = id);
+    final allowMarketerRetry = allowRetryHolder[0];
+    final marketerId = (o['marketer_id'] ?? '').toString().trim();
+    setState(() {
+      _busyOfferId = id;
+      _offers = [
+        for (final row in _offers)
+          if ((row['id'] ?? '').toString() != id) row,
+      ];
+    });
+    AppHaptics.medium();
+    playInAppNotificationChime(kind: 'success');
     try {
-      AppHaptics.medium();
-      final allowMarketerRetry = allowRetryHolder[0];
-      if (allowMarketerRetry) {
-        await _svc.ownerDeclineOffer(
-          offerId: id,
-          requestId: widget.requestId,
-          ownerReason: reasonText,
-          declineKind: 'apology',
-        );
-        await _svc.ownerSetAllowPreviousMarketersRetry(
-          requestId: widget.requestId,
-          allow: true,
-        );
-      } else {
-        await _svc.ownerDeclineOffer(
-          offerId: id,
-          requestId: widget.requestId,
-          ownerReason: reasonText,
-          declineKind: 'reject',
-        );
-        await _svc.ownerSetAllowPreviousMarketersRetry(
-          requestId: widget.requestId,
-          allow: false,
-        );
-      }
-      if (!mounted) return;
-      playInAppNotificationChime(kind: 'success');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isAr
-                ? 'تم تسجيل رفض العرض وتحديث حالة الطلب.'
-                : 'Offer declined and request updated.',
-          ),
-        ),
+      await _svc.ownerDeclineOffer(
+        offerId: id,
+        requestId: widget.requestId,
+        ownerReason: reasonText,
+        declineKind: allowMarketerRetry ? 'apology' : 'reject',
       );
+      final returned = await _svc.settleOwnerDeclineVisibility(
+        requestId: widget.requestId,
+        marketerId: marketerId,
+        allowRetry: allowMarketerRetry,
+      );
+      if (!mounted) return;
+      final message = returned
+          ? (allowMarketerRetry
+              ? (_isAr
+                  ? 'عاد الطلب للسوق: لهذا المسوق ولمن لم يقدّم عرضاً.'
+                  : 'Back on the market for this marketer and for marketers who have not offered.')
+              : (_isAr
+                  ? 'عاد الطلب للسوق لمن لم يقدّم عرضاً، واختفى عن هذا المسوق.'
+                  : 'Back on the market for marketers who have not offered. Hidden from this marketer.'))
+          : (_isAr
+              ? 'بقي في قائمة العروض.'
+              : 'It stays in the offers list.');
+      AppNotice.offer(
+        context,
+        SnackBar(content: Text(message)),
+      );
+      widget.onOfferDeclined?.call(returned);
+      if (returned && widget.embeddedInSheet) {
+        Navigator.of(context).pop();
+        return;
+      }
       await _reload();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
             content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e))),
       );
+      await _reload();
     } finally {
       if (mounted) setState(() => _busyOfferId = null);
     }
@@ -944,15 +1180,6 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     }
   }
 
-  String _amountLine(Map<String, dynamic> o) {
-    final invoice = _listingInvoice();
-    if (invoice == null) return '';
-    return AppMoney.sarPhrase(
-      _fmtMoney(invoice.finalTotal),
-      isAr: _isAr,
-    );
-  }
-
   Object? _listingField(String key) {
     for (final src in [_linkedProperty, _request]) {
       if (src == null) continue;
@@ -985,22 +1212,62 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return null;
   }
 
+  Object? _adChoice(List<String> keys) {
+    for (final src in [_request, _linkedProperty]) {
+      if (src == null) continue;
+      for (final key in keys) {
+        final direct = src[key];
+        if (direct != null && direct.toString().trim().isNotEmpty) {
+          return direct;
+        }
+        for (final bagKey in const ['payload_json', 'payload', 'details']) {
+          final bag = src[bagKey];
+          if (bag is Map &&
+              bag[key] != null &&
+              bag[key].toString().trim().isNotEmpty) {
+            return bag[key];
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// اختيار المالك عند إنشاء الإعلان: none | percent | fixed.
+  String _ownerCommissionKind() {
+    final raw = (_adChoice(const [
+              'marketing_commission_kind',
+              'preview_marketing_commission_kind',
+              'commission_kind',
+            ]) ??
+            'none')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (raw == 'percent' || raw == 'percentage') return 'percent';
+    if (raw == 'fixed' || raw == 'flat') return 'fixed';
+    return 'none';
+  }
+
   ListingInvoiceModel? _listingInvoice({double? marketerOfferSar}) {
     final base = _propertyBasePriceSar;
     if (base <= 0) return null;
-    final kindRaw =
-        (_listingField('marketing_commission_kind') ?? 'none').toString().trim();
-    final kind =
-        const {'none', 'percent', 'fixed'}.contains(kindRaw) ? kindRaw : 'none';
+    final kind = _ownerCommissionKind();
     return ListingInvoiceModel(
       enteredPrice: base,
       priceIncludesVat: _asBool(_listingField('price_includes_vat')) ?? false,
       vatRate: _asDouble(_listingField('vat_rate')) ?? 0.05,
       commissionKind: kind,
-      commissionRate:
-          _asDouble(_listingField('marketing_commission_rate')) ?? 0.025,
-      commissionAmount:
-          _asDouble(_listingField('marketing_commission_amount')) ?? 0,
+      commissionRate: _asDouble(_adChoice(const [
+            'marketing_commission_rate',
+            'preview_marketing_commission_rate',
+          ])) ??
+          0.025,
+      commissionAmount: _asDouble(_adChoice(const [
+            'marketing_commission_amount',
+            'preview_marketing_commission_amount',
+          ])) ??
+          0,
       marketerOfferSar: kind == 'none' ? marketerOfferSar : null,
     );
   }
@@ -1036,8 +1303,16 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   bool _isOrganization(Map<String, dynamic> o) {
     final at =
         (o['_marketer_account_type'] ?? '').toString().trim().toLowerCase();
-    if (const {'office', 'company', 'establishment', 'org', 'organization'}
-        .contains(at)) {
+    if (const {
+      'office',
+      'company',
+      'establishment',
+      'institution',
+      'agency',
+      'brokerage_office',
+      'org',
+      'organization',
+    }.contains(at)) {
       return true;
     }
     final label = (o['_marketer_entity_label'] ?? '').toString();
@@ -1046,14 +1321,152 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
         label.contains('شركة');
   }
 
+  String _foldPersonName(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[\s\u0640]+'), '')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه')
+        .toLowerCase();
+  }
+
+  bool _sameAsOwner(String name) {
+    final a = _foldPersonName(name);
+    final b = _foldPersonName(_ownerName);
+    if (a.isEmpty || b.isEmpty) return false;
+    return a == b;
+  }
+
+  String _entityLabel(Map<String, dynamic> o) {
+    if (_isOrganization(o)) {
+      final raw = (o['_marketer_entity_label'] ?? '').toString().trim();
+      if (raw.isNotEmpty) return raw;
+      return _accountTypeHuman(o);
+    }
+    return _isAr ? 'مسوق عقاري فردي' : 'Individual marketer';
+  }
+
+  String _offerCardName(Map<String, dynamic> o, String taggedName) {
+    final office = (o['_marketer_office_name'] ?? '').toString().trim();
+    final profile = (o['_marketer_display_name'] ?? '').toString().trim();
+    final ownerId = (_request?['owner_id'] ?? '').toString().trim();
+    final mid = (o['marketer_id'] ?? '').toString().trim();
+    if (mid.isNotEmpty && ownerId.isNotEmpty && mid == ownerId) return '';
+    var name = _isOrganization(o) && office.isNotEmpty ? office : profile;
+    if (_sameAsOwner(name)) name = '';
+    if (name.isEmpty && office.isNotEmpty && !_sameAsOwner(office)) {
+      name = office;
+    }
+    if (name.isEmpty && taggedName.isNotEmpty && !_sameAsOwner(taggedName)) {
+      name = taggedName;
+    }
+    return name;
+  }
+
+  ({String label, double amount}) _offerFee(Map<String, dynamic> o) {
+    final offered = _asDouble(o['offer_amount']) ?? _asDouble(o['price']) ?? 0;
+    final kind = _ownerCommissionKind();
+    final inv = _listingInvoice(marketerOfferSar: offered);
+    if (kind == 'fixed') {
+      final amt = inv?.commissionTotal ??
+          _asDouble(_adChoice(const [
+            'marketing_commission_amount',
+            'preview_marketing_commission_amount',
+          ])) ??
+          0;
+      return (
+        label: _isAr ? 'مبلغ مقطوع' : 'Fixed amount',
+        amount: amt,
+      );
+    }
+    if (kind == 'percent') {
+      final rate = inv?.commissionRate ?? 0;
+      final pct = rate > 0 && rate <= 1 ? rate * 100 : rate;
+      final pctText = pct <= 0
+          ? ''
+          : (pct == pct.roundToDouble()
+              ? pct.toInt().toString()
+              : pct.toStringAsFixed(1));
+      return (
+        label: pctText.isEmpty
+            ? (_isAr ? 'نسبة' : 'Percentage')
+            : (_isAr ? 'نسبة $pctText%' : '$pctText%'),
+        amount: inv?.commissionTotal ?? 0,
+      );
+    }
+    return (
+      label: _isAr ? 'من المسوقين' : 'From marketers',
+      amount: offered,
+    );
+  }
+
+  Widget _collapsedOfferFacts(Map<String, dynamic> o, ColorScheme cs) {
+    final fee = _offerFee(o);
+    final date = _fmtDateOnly(o['created_at']) ?? '—';
+    final style = TextStyle(
+      color: cs.onSurfaceVariant,
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+    );
+    final amountText = fee.amount > 0
+        ? AppMoney.formatNumber(fee.amount, isAr: _isAr, maxFractionDigits: 2)
+        : '—';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _entityLabel(o),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: cs.primary,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${_isAr ? 'تاريخ إرسال الطلب' : 'Submitted'} $date',
+              style: style,
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${fee.label} ', style: style),
+                if (fee.amount > 0)
+                  AppMoneyInline(
+                    amountText: amountText,
+                    isAr: _isAr,
+                    style: style,
+                  )
+                else
+                  Text(amountText, style: style),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   String _applicantShownName(String raw, Map<String, dynamic> o) {
-    final full = CompoundDisplayName.normalize(raw);
-    if (full.isEmpty || _isOrganization(o)) return full;
-    final units = CompoundDisplayName.units(full);
-    if (units.length <= 3) return full;
-    final narrow = MediaQuery.sizeOf(context).width < 420;
-    if (!narrow) return full;
-    return units.take(3).join(' ');
+    final units = CompoundDisplayName.units(raw);
+    if (units.isEmpty) return '';
+    if (_isOrganization(o)) return units.join(' ');
+    final narrow = MediaQuery.sizeOf(context).width < 520;
+    if (narrow) {
+      if (units.length <= 3) return units.join(' ');
+      return '${units.first} ${units[1]} ${units.last}';
+    }
+    if (units.length <= 4) return units.join(' ');
+    return '${units[0]} ${units[1]} ${units[2]} ${units.last}';
   }
 
   Widget _scaledName(String text) {
@@ -1110,7 +1523,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: digits));
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 content: Text(_isAr ? 'تم نسخ الرقم' : 'Number copied'),
               ),
@@ -1162,82 +1575,190 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   Future<void> _openInvoice() async {
     final invoice = _listingInvoice();
     if (invoice == null || !mounted) return;
-    await showAppDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(_isAr ? 'فاتورة الإعلان' : 'Listing invoice'),
-        content: SingleChildScrollView(
-          child: ListingPricingBreakdown(
-            invoice: invoice,
-            isAr: _isAr,
-            showTitle: false,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Share.share(_invoiceShareText(invoice)),
-            child: Text(_isAr ? 'مشاركة' : 'Share'),
-          ),
-          TextButton(
-            onPressed: () => _printLines(
-              _isAr ? 'فاتورة الإعلان' : 'Listing invoice',
-              _invoiceNoteLines(invoice),
-            ),
-            child: Text(_isAr ? 'طباعة' : 'Print'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(_isAr ? 'إغلاق' : 'Close'),
-          ),
-        ],
-      ),
+    await _showMoneyDetailSheet(
+      title: _isAr ? 'فاتورة الإعلان' : 'Listing invoice',
+      lines: _invoiceDetailLines(invoice),
+      invoice: invoice,
     );
   }
 
   Future<void> _openTotalNotes() async {
     final invoice = _listingInvoice();
     if (invoice == null || !mounted) return;
-    final lines = _invoiceNoteLines(invoice);
-    await showAppDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(_isAr ? 'تفاصيل الإجمالي' : 'Total details'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final line in lines)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(line, style: const TextStyle(height: 1.35)),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Share.share(lines.join('\n')),
-            child: Text(_isAr ? 'مشاركة' : 'Share'),
-          ),
-          TextButton(
-            onPressed: () => _printLines(
-              _isAr ? 'تفاصيل الإجمالي' : 'Total details',
-              lines,
-            ),
-            child: Text(_isAr ? 'طباعة' : 'Print'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(_isAr ? 'إغلاق' : 'Close'),
-          ),
-        ],
-      ),
+    await _showMoneyDetailSheet(
+      title: _isAr ? 'تفاصيل الإجمالي' : 'Total details',
+      lines: _invoiceDetailLines(invoice),
+      invoice: invoice,
     );
   }
 
-  String _moneyWords(double amount) =>
-      AppMoney.formatWithCurrencyCode(amount, isAr: _isAr, maxFractionDigits: 0);
+  List<({String label, double amount, bool total})> _invoiceDetailLines(
+    ListingInvoiceModel invoice,
+  ) {
+    final lines = <({String label, double amount, bool total})>[
+      (
+        label: _isAr ? 'قيمة العقار' : 'Property value',
+        amount: invoice.enteredPrice,
+        total: false,
+      ),
+    ];
+    if (invoice.vatApplies) {
+      lines.add((
+        label: _isAr ? 'الضريبة المضافة ضمن السعر' : 'VAT included in the price',
+        amount: invoice.vatAmount,
+        total: false,
+      ));
+    }
+    if (invoice.commissionTotal > 0) {
+      lines.add((
+        label: invoice.commissionKind == 'percent'
+            ? (_isAr ? 'عمولة التسويق' : 'Marketing commission')
+            : (invoice.commissionKind == 'fixed'
+                ? (_isAr ? 'مبلغ مقطوع' : 'Fixed amount')
+                : (_isAr ? 'من المسوقين' : 'From marketers')),
+        amount: invoice.commissionTotal,
+        total: false,
+      ));
+    }
+    lines.add((
+      label: _isAr ? 'الإجمالي' : 'Total',
+      amount: invoice.finalTotal,
+      total: true,
+    ));
+    return lines;
+  }
+
+  Future<void> _showMoneyDetailSheet({
+    required String title,
+    required List<({String label, double amount, bool total})> lines,
+    required ListingInvoiceModel invoice,
+  }) async {
+    if (!mounted) return;
+    await showAppDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+          backgroundColor: cs.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0F766E),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(appGlyph(Icons.receipt_long_outlined), color: Colors.white),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: _isAr ? 'إغلاق' : 'Close',
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: Icon(appGlyph(Icons.close_rounded), color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                    child: Column(
+                      children: [
+                        for (final line in lines)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: line.total
+                                  ? const Color(0xFF0F766E).withValues(alpha: 0.08)
+                                  : cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    line.label,
+                                    textAlign: TextAlign.start,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: line.total ? 14.5 : 13,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                AppMoneyLine(
+                                  amount: line.amount,
+                                  currencyCode: 'SAR',
+                                  isAr: _isAr,
+                                  maxFractionDigits: 0,
+                                  symbolColor: const Color(0xFF0F766E),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: line.total ? 16 : 14,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => Share.share(_invoiceShareText(invoice)),
+                        icon: Icon(appGlyph(Icons.share_outlined), size: 18),
+                        label: Text(_isAr ? 'مشاركة' : 'Share'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _printLines(title, _invoiceNoteLines(invoice)),
+                        icon: Icon(appGlyph(Icons.print_outlined), size: 18),
+                        label: Text(_isAr ? 'طباعة' : 'Print'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _moneyWords(double amount) {
+    final n = AppMoney.formatNumber(amount, isAr: _isAr, maxFractionDigits: 0);
+    return _isAr ? '$n ر.س' : '$n SAR';
+  }
 
   List<String> _invoiceNoteLines(ListingInvoiceModel invoice) {
     final lines = <String>[
@@ -1558,7 +2079,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           ],
         ),
         body: _loading && _offers.isEmpty && _request == null
-            ? const Center(child: AppLogoLoading())
+            ? const PropertyCardSkeletonList(count: 4, topPadding: 16)
             : _error != null && _offers.isEmpty && _request == null
                 ? _buildErrorState(cs)
                 : Stack(
@@ -1675,12 +2196,10 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     final identity = OfferIdentityTag.parse(notesRaw);
     final notes = identity.notes.trim();
     final taggedName = identity.displayName.trim();
-    final profileName = (o['_marketer_display_name'] ?? '').toString().trim();
     final usedAlias = identity.source == PublicNameSource.display &&
-        taggedName.isNotEmpty;
-    final name = usedAlias
-        ? (profileName.isNotEmpty ? profileName : taggedName)
-        : (taggedName.isNotEmpty ? taggedName : profileName);
+        taggedName.isNotEmpty &&
+        !_sameAsOwner(taggedName);
+    final name = _offerCardName(o, taggedName);
     final busy = _busyOfferId == id;
     final statusRaw = (o['status'] ?? '').toString();
     final winner = _isAcceptedWinner(o);
@@ -1712,6 +2231,15 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       child: ExpansionTile(
         tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        onExpansionChanged: (open) {
+          setState(() {
+            if (open) {
+              _openOfferIds.add(id);
+            } else {
+              _openOfferIds.remove(id);
+            }
+          });
+        },
         title: Row(
           children: [
             CircleAvatar(
@@ -1738,33 +2266,14 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _scaledName(
-                    '${_isAr ? 'عرض $order' : 'Offer $order'} · ${name.isNotEmpty ? _applicantShownName(name, o) : ListingWorkflowCopy.t(_isAr, 'مسوّق عقاري', 'Marketer')}',
+                    name.isNotEmpty
+                        ? '${_isAr ? 'عرض $order' : 'Offer $order'} · ${_applicantShownName(name, o)}'
+                        : (_isAr ? 'عرض $order' : 'Offer $order'),
                   ),
-                  if ((o['_marketer_entity_label'] ?? '')
-                      .toString()
-                      .trim()
-                      .isNotEmpty)
-                    Text(
-                      (o['_marketer_entity_label'] ?? '').toString().trim(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: cs.primary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${_amountLine(o)} • ${_fmtDateOnly(o['created_at']) ?? '—'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: cs.onSurfaceVariant,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  if (!_openOfferIds.contains(id)) ...[
+                    const SizedBox(height: 3),
+                    _collapsedOfferFacts(o, cs),
+                  ],
                 ],
               ),
             ),
@@ -1848,12 +2357,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               ),
               RequestSummaryRow(
                 label: _isAr ? 'نوع الجهة' : 'Entity type',
-                value: (o['_marketer_entity_label'] ?? '')
-                        .toString()
-                        .trim()
-                        .isNotEmpty
-                    ? (o['_marketer_entity_label'] ?? '').toString().trim()
-                    : _accountTypeHuman(o),
+                value: _entityLabel(o),
               ),
               if (_distanceLine(o).isNotEmpty)
                 RequestSummaryRow(
@@ -1890,22 +2394,17 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
                 label: _isAr ? 'حالة العرض' : 'Offer status',
                 value: longStatus,
               ),
-              if (_listingInvoice(
-                    marketerOfferSar:
-                        _asDouble(o['offer_amount']) ?? _asDouble(o['price']),
-                  ) !=
-                  null)
-                RequestSummaryRow(
-                  label: _isAr ? 'الإجمالي' : 'Total',
-                  valueWidget: _moneyActions(
-                    _listingInvoice(
-                      marketerOfferSar: _asDouble(o['offer_amount']) ??
-                          _asDouble(o['price']),
-                    )!
-                        .finalTotal,
-                  ),
-                  emphasize: true,
-                ),
+              RequestSummaryRow(
+                label: _offerFee(o).label,
+                valueWidget: _offerFee(o).amount > 0
+                    ? RequestSummaryMoneyValue(
+                        amount: _offerFee(o).amount,
+                        isAr: _isAr,
+                      )
+                    : null,
+                value: _offerFee(o).amount > 0 ? '' : '—',
+                emphasize: true,
+              ),
               if (photography != null &&
                   (((photography['amount_sar'] as num?) ?? 0) > 0))
                 RequestSummaryRow(
@@ -2014,7 +2513,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
             _OfferExpiryCountdown(expiresAt: exp, isAr: _isAr),
           ],
           if (!canAccept &&
-              _canOwnerDecide(o) &&
+              !_isAcceptedWinner(o) &&
               _permitChoiceStillOpen &&
               _anotherOfferWasSelected(id)) ...[
             const SizedBox(height: 10),

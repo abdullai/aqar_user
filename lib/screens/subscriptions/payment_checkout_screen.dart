@@ -44,6 +44,7 @@ import '../../widgets/app_page_close_button.dart';
 import 'add_payment_card_screen.dart';
 import 'moyasar_subscription_payment_screen.dart';
 import 'payment_receipt_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PaymentCheckoutScreen extends StatefulWidget {
   const PaymentCheckoutScreen({
@@ -193,7 +194,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     if (_paying) return;
     if (PaymentService.isCardExpired(c)) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'انتهت صلاحية هذه البطاقة' : 'This card has expired',
@@ -236,6 +237,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
 
   @override
   void dispose() {
+    _hideProcessingOverlay();
     _session?.removeListener(_onConnectivityRestored);
     _promoCtrl.dispose();
     super.dispose();
@@ -317,33 +319,36 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     if (!_session!.hasInternet) return;
 
     _recoveringPending = true;
-    final poll = await _pollBillingWithOverlay(
-      billingTransactionId: bid,
-      expectedAmountSar: amount,
-      trackPending: false,
-    );
-    _recoveringPending = false;
-    if (!mounted) return;
-    if (poll['ok'] == true) {
-      await PaymentRecoveryCoordinator.clearPending(userId: uid);
-      final name = AppBranding.planNameFromRow(widget.plan, isAr: _isAr);
-      final fin = await _finalizeSubscriptionAfterMoyasar(
+    Map<String, dynamic> poll = const {'ok': false};
+    try {
+      poll = await _pollBillingWithOverlay(
         billingTransactionId: bid,
-        titleAr: 'اشتراك $name',
-        titleEn: '$name subscription',
+        expectedAmountSar: amount,
+        trackPending: false,
       );
-      if (fin['ok'] == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isAr
-                  ? 'تم تأكيد الاشتراك بعد عودة الاتصال.'
-                  : 'Subscription confirmed after reconnect.',
-            ),
+    } finally {
+      _recoveringPending = false;
+      _hideProcessingOverlay();
+    }
+    if (!mounted || poll['ok'] != true) return;
+    await PaymentRecoveryCoordinator.clearPending(userId: uid);
+    final name = AppBranding.planNameFromRow(widget.plan, isAr: _isAr);
+    final fin = await _finalizeSubscriptionAfterMoyasar(
+      billingTransactionId: bid,
+      titleAr: 'اشتراك $name',
+      titleEn: '$name subscription',
+    );
+    if (fin['ok'] == true && mounted) {
+      AppNotice.offer(context, 
+        SnackBar(
+          content: Text(
+            _isAr
+                ? 'تم تأكيد الاشتراك بعد عودة الاتصال.'
+                : 'Subscription confirmed after reconnect.',
           ),
-        );
-        Navigator.of(context).pop(true);
-      }
+        ),
+      );
+      Navigator.of(context).pop(true);
     }
   }
 
@@ -351,7 +356,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final online = _session?.hasInternet ?? true;
     if (online) return true;
     if (!mounted) return false;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           _isAr
@@ -461,7 +466,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final offer = CheckoutOffer.fromRpc(raw);
     if (!offer.ok) {
       setState(() => _promoBusy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_promoErrorText(t, offer.error))),
       );
       return;
@@ -474,7 +479,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _appliedPromoCode = null;
         _promoCtrl.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.checkoutAutoPayBetter)),
       );
       return;
@@ -486,14 +491,14 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _serverExpectedChargeSar = offer.finalAmount;
         _appliedPromoCode = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_promoErrorText(t, 'invalid_code'))),
       );
       return;
     }
     if (offer.finalAmount <= 0) {
       setState(() => _promoBusy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.checkoutPromoZero)),
       );
       return;
@@ -508,7 +513,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _promoCtrl.text = applied;
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(t.checkoutPromoApplied)),
     );
   }
@@ -656,7 +661,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       codes = codes.where((c) => c.percent > minPct + 0.0001).toList();
     }
     if (codes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.checkoutPromoNone)),
       );
       return;
@@ -1178,6 +1183,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
     _processingOverlayShown = true;
+    PaymentOverlay.markBusy();
     final isAr = _isAr;
     final entry = OverlayEntry(
       builder: (ctx) {
@@ -1218,8 +1224,12 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   void _hideProcessingOverlay() {
-    if (!_processingOverlayShown) return;
+    if (!_processingOverlayShown && _payShield == null) {
+      PaymentOverlay.clearBusy();
+      return;
+    }
     _processingOverlayShown = false;
+    PaymentOverlay.clearBusy();
     _payShield?.remove();
     _payShield = null;
   }
@@ -1242,7 +1252,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final t = AppLocalizations.of(context)!;
     if (_payLockedByPromoIntent) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.checkoutPayLockedUntilPromo)),
       );
       return;
@@ -1252,7 +1262,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         billing.ok &&
         (billing.isTeamMember || billing.billingMode == 'team_member')) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -1266,7 +1276,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     if (!_ensureOnlineBeforePay()) return;
     if (Supabase.instance.client.auth.currentUser == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -1295,7 +1305,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 : 'Could not verify Moyasar configuration',
           );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             duration: const Duration(seconds: 7),
             content: Text(
@@ -1355,7 +1365,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _mode = 'saved';
         _selectedCardId = '${_cards.first['id']}';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -1367,7 +1377,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     }
     if (!await _maybeBiometric()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.subscriptionsBiometricFailed)),
       );
       return;
@@ -1444,8 +1454,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 ? 'تعذّر التحقق من نيّة الدفع. حاول لاحقاً.'
                 : 'Payment intent validation failed. Try later.';
           }
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(msg)));
+          AppNotice.offer(context, SnackBar(content: Text(msg)));
           return;
         }
       }
@@ -1464,7 +1473,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         isAr: _isAr,
         maxFractionDigits: 2,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -1669,7 +1678,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     } else {
       msg = PaymentService.userFacingError(err, isAr: _isAr);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(msg)),
     );
     if (res['ok'] == true) {
@@ -2197,7 +2206,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                           if (ok == true) {
                             await _loadCards();
                             if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppNotice.offer(context, 
                               SnackBar(
                                 content: Text(
                                   _isAr
@@ -2244,7 +2253,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                                 final row = _cardRowById(_selectedCardId);
                                 if (row != null &&
                                     PaymentService.isCardExpired(row)) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  AppNotice.offer(context, 
                                     SnackBar(
                                       content: Text(
                                         _isAr
@@ -2260,7 +2269,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                                   _mode == 'saved' &&
                                   (_selectedCardId == null ||
                                       _selectedCardId!.isEmpty)) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppNotice.offer(context, 
                                   SnackBar(
                                     content: Text(
                                       _isAr
@@ -2273,7 +2282,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                               }
                               if (_shouldUseSavedCardForPayment() &&
                                   _resolvedSavedCardId() == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppNotice.offer(context, 
                                   SnackBar(
                                     content: Text(
                                       _isAr
@@ -2342,7 +2351,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(appGlyph(Icons.apple), size: 22),

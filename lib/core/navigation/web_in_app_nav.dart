@@ -121,7 +121,13 @@ abstract final class WebInAppNav {
       return;
     }
     if (ProgrammaticPopGuard.isActive) {
-      if (route is PageRoute) webInAppHistoryGoBack();
+      // مزامنة واحدة لكل ضغطة X. الرجوع الثاني كان يُغلق الصفحة التي تحتها
+      // (الباقات أو تبويب صفحتي) ويفتح الرئيسية مع تحديث.
+      if (route is PageRoute && !ProgrammaticPopGuard.historySynced) {
+        ProgrammaticPopGuard.historySynced = true;
+        ProgrammaticPopGuard.markPagePop();
+        webInAppHistoryGoBack();
+      }
       return;
     }
     _remember(route, nested: nested);
@@ -186,6 +192,10 @@ abstract final class WebInAppNav {
   static Future<void> handleBack() async {
     if (_holdBack > 0) {
       webInAppHistoryTrapLeaving();
+      return;
+    }
+    // زر X أغلق الصفحة بالفعل. popstate التالي لا يُغلق طبقة أخرى.
+    if (ProgrammaticPopGuard.swallowsBrowserBack) {
       return;
     }
     _fromHistory = true;

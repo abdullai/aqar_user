@@ -9,7 +9,7 @@ import '../main.dart' show langNotifier;
 import '../services/org_team_service.dart';
 import '../services/permission_service.dart';
 import '../services/report_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 
 /// تقارير وإحصائيات الفريق — رسوم بيانية + جدول + تصدير CSV خفيف.
 class OrganizationAnalyticsScreen extends StatefulWidget {
@@ -153,7 +153,7 @@ class _OrganizationAnalyticsScreenState
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton(rows: 5);
     }
     if (_orgId == null) {
       return Center(child: Text(t.orgNoOrg));

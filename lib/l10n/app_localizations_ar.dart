@@ -537,7 +537,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get navSupport => 'الدعم الفني';
 
   @override
-  String get communicationHubTitle => 'الإشعارات والمحادثات والإعلانات';
+  String get communicationHubTitle => 'الإشعارات والمحادثات';
 
   @override
   String get communicationHubNotificationsTab => 'الإشعارات';

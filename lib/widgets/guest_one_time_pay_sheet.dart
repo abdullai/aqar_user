@@ -1,6 +1,7 @@
 import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 
@@ -9,6 +10,7 @@ import '../core/utils/app_money.dart';
 import '../services/guest_unlock_service.dart';
 import '../services/payment_gateway_mock.dart';
 import '../services/payment_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// دفع لمرة واحدة للضيف — يضبط [GuestUnlockService] عند النجاح.
 Future<bool> showGuestOneTimePaySheet({
@@ -19,7 +21,7 @@ Future<bool> showGuestOneTimePaySheet({
 }) async {
   if (!PaymentService.allowMockGateway) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr
@@ -81,7 +83,7 @@ class _GuestPayBodyState extends State<_GuestPayBody> {
   Future<void> _finish(bool success) async {
     if (!success) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr

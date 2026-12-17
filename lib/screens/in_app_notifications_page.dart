@@ -25,11 +25,12 @@ import '../services/in_app_notification_hub.dart';
 import '../services/in_app_notification_router.dart';
 import '../services/marketing_flow_service.dart';
 import '../services/notification_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/inbox_bulk_toolbar.dart';
 import '../widgets/inbox_surface_chrome.dart';
 import '../widgets/swipe_actions_tile.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class InAppNotificationsPage extends StatefulWidget {
   final String lang;
@@ -738,7 +739,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           _isAr
@@ -1273,7 +1274,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   Widget _inboxBody(AppLocalizations l10n) {
     final visible = _filteredInbox(_visibleItems());
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 7, topPadding: 12);
     }
     if (_err != null) {
       final cs = Theme.of(context).colorScheme;

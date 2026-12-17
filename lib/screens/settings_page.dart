@@ -7,6 +7,7 @@ import 'dart:convert' show jsonDecode;
 
 import 'package:app_settings/app_settings.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
@@ -526,7 +527,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
-    messenger.showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         duration: duration ?? const Duration(seconds: 3),
@@ -1991,7 +1992,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final d = normalizeUnifiedNationalInput(c.text);
     c.dispose();
     if (!isValidUnifiedNationalNumberDigits(d)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -2010,14 +2011,14 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) return;
       await _loadUser();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'تم الحفظ' : 'Saved'),
         ),
       );
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'تعذر الحفظ' : 'Could not save'),
         ),
@@ -2138,7 +2139,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (raw == null || !mounted) return;
 
     if (raw.length > _avatarMaxInputBytes) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr
               ? 'حجم الصورة كبير جداً (الحد الأقصى 12 ميجابايت)'
@@ -2196,7 +2197,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final msg = e.toString().contains('INVALID_IMAGE')
           ? (_isAr ? 'صورة غير صالحة' : 'Invalid image file')
           : '${t.profilePhotoFailed}: $e';
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(msg)),
       );
     }
@@ -2224,30 +2225,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _showPinNotice(String message, {bool success = true}) {
-    final cs = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: success ? const Color(0xFF16834A) : cs.error,
-          content: Row(
-            children: [
-              Icon(
-                success ? Icons.check_circle_outline : Icons.error_outline,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+    AppNotice.show(message, success: success, error: !success);
   }
 
   Future<String?> _quickPinOtpUsername() async {
@@ -3583,7 +3561,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (kIsWeb) {
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).clearSnackBars();
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppNotice.offer(context, 
                     SnackBar(
                       behavior: SnackBarBehavior.floating,
                       content: Text(
@@ -3801,7 +3779,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       onCopy: () {
                         Clipboard.setData(ClipboardData(text: title));
                         ScaffoldMessenger.of(context).clearSnackBars();
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppNotice.offer(context, 
                           SnackBar(
                             behavior: SnackBarBehavior.floating,
                             duration: const Duration(milliseconds: 1200),
@@ -3905,7 +3883,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () async {
               await DeviceFirstRunPrefs.requestDashboardTourReplay();
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppNotice.offer(context, 
                 SnackBar(content: Text(t.settingsReplayDashboardTourSnackbar)),
               );
               Navigator.of(context).maybePop();
@@ -4262,8 +4240,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         title: Text(_isAr ? 'مخصص' : 'Custom'),
                         subtitle: Text(
                           _isAr
-                              ? 'مظاهر الإدارة تظهر هنا بعد نشرها. بدونها اختر لوناً لهذا الرقم فقط، وحجم الخط أسفل هذه الصفحة.'
-                              : 'Administration themes appear here after publishing. Otherwise pick a color for this number only. Font size is just below.',
+                              ? 'لونك الخاص على هذا الجهاز. اضغط دائرة فيُطبَّق فوراً وتظهر عليه علامة. لون التميز أسفل هذا القسم يبقى مستقلاً.'
+                              : 'Your own color on this device. Tap a circle and it applies at once, with a check. The accent below stays separate.',
                           style: TextStyle(
                             fontSize: 12,
                             color:
@@ -4271,8 +4249,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                       ),
-                      if (themes.isEmpty)
-                        Padding(
+                      Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                           child: Wrap(
                             spacing: 10,
@@ -4289,19 +4266,40 @@ class _SettingsPageState extends State<SettingsPage> {
                                     if (!mounted) return;
                                     setState(() {});
                                   },
-                                  child: Ink(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: color,
-                                      border: Border.all(
-                                        width: 1.4,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .outline,
-                                      ),
-                                    ),
+                                  child: Builder(
+                                    builder: (context) {
+                                      final chosen = OccasionThemeCatalog
+                                              .selectedId.value ==
+                                          OccasionThemeCatalog.personalId &&
+                                          OccasionThemeCatalog.byId(
+                                                OccasionThemeCatalog.personalId,
+                                              )?.seed
+                                                  .toARGB32() ==
+                                              color.toARGB32();
+                                      return Ink(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: color,
+                                          border: Border.all(
+                                            width: chosen ? 3 : 1.4,
+                                            color: chosen
+                                                ? Colors.white
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .outline,
+                                          ),
+                                        ),
+                                        child: chosen
+                                            ? const Icon(
+                                                Icons.check_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              )
+                                            : null,
+                                      );
+                                    },
                                   ),
                                 ),
                             ],
@@ -4767,7 +4765,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final u = Uri.tryParse(url.trim());
     if (u == null || !(u.hasScheme && u.hasAuthority)) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             errorLabel ?? (_isAr ? 'رابط غير صالح' : 'Invalid link'),
@@ -4782,7 +4780,7 @@ class _SettingsPageState extends State<SettingsPage> {
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'تعذر فتح الرابط' : 'Could not open link',
@@ -4869,7 +4867,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   : 'Multi-factor authentication — operational after IdP wiring',
             ),
             onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppNotice.offer(context, 
                 SnackBar(
                   content: Text(
                     _isAr

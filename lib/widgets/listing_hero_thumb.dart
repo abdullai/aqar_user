@@ -84,8 +84,8 @@ class ListingHeroThumb extends StatelessWidget {
                 child: Material(
                   color: Colors.black54,
                   borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
-                    padding: EdgeInsets.all(3),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
                     child: Icon(
                       appGlyph(Icons.play_circle_fill_rounded),
                       color: Colors.white,

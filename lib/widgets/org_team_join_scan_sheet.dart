@@ -4,6 +4,7 @@ import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/org/org_join_qr_payload.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مسح رمز انضمام الفريق بالكاميرا (هاتف/لوحي فقط).
 Future<void> showOrgTeamJoinQrScanner(
@@ -12,7 +13,7 @@ Future<void> showOrgTeamJoinQrScanner(
   required bool isAr,
 }) async {
   if (kIsWeb) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           isAr

@@ -92,6 +92,7 @@ import 'national_address_picker_screen.dart';
 import 'photo_shoot_book_page.dart';
 import 'platform_policies_screen.dart';
 import 'rega_ad_license_import_page.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مصدر رخصة الإعلان (الخطوة الأولى من المعالج).
 enum _AdLicenseSource { unset, inApp, external, none }
@@ -439,7 +440,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   String? _deedDuplicateWarning;
   String? _deedLookupNote;
   String? _classificationFieldError;
-  DateTime? _wizardNavAt;
+  bool _wizardNavBusy = false;
   bool _regaChecking = false;
   String? _regaVerifyBanner;
   bool? _regaVerifyOk;
@@ -757,7 +758,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         (widget.userId.trim().isNotEmpty && widget.userId.trim() != uid)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -1128,7 +1129,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     if (!mounted || _hasUnsavedWizardInput()) return;
     setState(() => _applyListingDraft(draft));
     _scrollWizardStepToTop();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(_isAr
@@ -1203,7 +1204,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   Future<void> _onComposerClosePressed() async {
     if (_publishLock || _saving) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr
@@ -1543,7 +1544,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     void warnNonNumericChars(String normalized) {
       if (RegExp(r'[a-zA-Z\u0600-\u06FF]').hasMatch(normalized)) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -1971,13 +1972,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }
 
   void _scrollWizardStepToTop() {
-    WizardStepNavigation.scrollToTop(_scrollCtrl, animate: false);
-  }
-
-  bool get _wizardNavLocked {
-    final t = _wizardNavAt;
-    if (t == null) return false;
-    return DateTime.now().difference(t) < const Duration(milliseconds: 220);
+    WizardStepNavigation.scrollToTop(_scrollCtrl);
   }
 
   /// بطاقة جاهزية الإعلان: تتحدّث مباشرة وتُظهر ما ينقص لرفع جودة الإعلان.
@@ -2074,29 +2069,44 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }
 
   void _wizardPrev() {
-    if (_wizardStep <= 0 || _wizardNavLocked) return;
-    _wizardNavAt = DateTime.now();
+    if (_wizardStep <= 0 || _wizardNavBusy) return;
+    _wizardNavBusy = true;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _wizardStep--;
-      _error = null;
-    });
-    _scrollWizardStepToTop();
-  }
-
-  void _wizardNext() {
-    if (_wizardNavLocked) return;
-    final step = _wizardStep;
-    if (!_validateWizardStep(step)) return;
-    _wizardNavAt = DateTime.now();
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (step < _kWizardLastStep) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       setState(() {
-        _wizardStep = step + 1;
+        _wizardStep--;
         _error = null;
       });
       _scrollWizardStepToTop();
-    }
+      _releaseWizardNav();
+    });
+  }
+
+  void _wizardNext() {
+    if (_wizardNavBusy) return;
+    final step = _wizardStep;
+    if (!_validateWizardStep(step)) return;
+    _wizardNavBusy = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (step < _kWizardLastStep) {
+        setState(() {
+          _wizardStep = step + 1;
+          _error = null;
+        });
+        _scrollWizardStepToTop();
+      }
+      _releaseWizardNav();
+    });
+  }
+
+  void _releaseWizardNav() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _wizardNavBusy = false;
+    });
   }
 
   Widget _buildPropertyFormSlice(
@@ -2571,7 +2581,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     onTap: () {
                       Navigator.pop(ctx);
                       if (_hasUploadedVideo) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppNotice.offer(context, 
                           SnackBar(
                             behavior: SnackBarBehavior.floating,
                             content: Text(
@@ -2637,7 +2647,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                   onTap: () {
                     Navigator.pop(ctx);
                     if (_hasUploadedVideo) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(
@@ -2659,7 +2669,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     onTap: () {
                       Navigator.pop(ctx);
                       if (_hasUploadedVideo) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppNotice.offer(context, 
                           SnackBar(
                             behavior: SnackBarBehavior.floating,
                             content: Text(
@@ -2680,7 +2690,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                   onTap: () {
                     Navigator.pop(ctx);
                     if (_hasUploadedVideo) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(
@@ -2789,7 +2799,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _picking = false;
         _error = e.toString();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content:
@@ -2884,7 +2894,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         }),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(
@@ -3063,7 +3073,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }) async {
     if (bytes != null && bytes.length > _kMaxVideoBytes) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -3080,7 +3090,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       final dur = await readVideoDurationFromPath(path);
       if (dur != null && dur.inSeconds > _kMaxVideoSeconds) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               behavior: SnackBarBehavior.floating,
               content: Text(
@@ -5805,7 +5815,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _uploadingLicensePdf = false;
       });
       suspendAutoLock.value = false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تم رفع ملف الرخصة' : 'License PDF uploaded'),
@@ -5815,7 +5825,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       if (!mounted) return;
       setState(() => _uploadingLicensePdf = false);
       suspendAutoLock.value = false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تعذر رفع PDF' : 'PDF upload failed'),
@@ -5922,7 +5932,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _videoUrl.text = path;
         _videoUploadFailed = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تم رفع الفيديو' : 'Video uploaded'),
@@ -5934,7 +5944,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _videoUrl.clear();
         _videoUploadFailed = true;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_listingMediaUploadError(e)),
@@ -5960,7 +5970,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       final f = res.files.first;
       final bytes = f.bytes;
       if (bytes == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(_isAr ? 'تعذر قراءة الملف' : 'Could not read file'),
@@ -6012,7 +6022,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       await _uploadVideoBytes(bytes, ext);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تعذر اختيار الفيديو' : 'Could not pick video'),
@@ -6053,7 +6063,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       await _uploadVideoBytes(bytes, ext);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content:
@@ -6129,7 +6139,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             return;
           }
           if (_publishLock || _saving) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppNotice.offer(context, 
               SnackBar(
                 behavior: SnackBarBehavior.floating,
                 content: Text(_isAr
@@ -6667,21 +6677,11 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                     if (pane == 5) ...[
                                       const SizedBox(height: 12),
                                       Text(
-                                        _isAr
-                                            ? 'إظهار اسمي في السوق العقاري وتفاصيل الإعلان'
-                                            : 'Show my name on the market and listing details',
+                                        _isAr ? 'إظهار اسمي' : 'Show my name',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w800,
                                           height: 1.25,
                                         ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        _isAr
-                                            ? 'اختياري. الاسم الرباعي أو اسم المكتب أو المستعار. الجوال لا يظهر للعامة.'
-                                            : 'Optional. Official name or alias. Phone stays hidden from the public.',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600),
                                       ),
                                       const SizedBox(height: 8),
                                       Wrap(
@@ -7388,7 +7388,7 @@ class _HeaderCard extends StatelessWidget {
               color: const Color(0xFF0F766E).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               appGlyph(Icons.add_home_work_outlined),
               color: Color(0xFF0F766E),
             ),

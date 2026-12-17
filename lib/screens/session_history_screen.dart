@@ -8,6 +8,7 @@ import '../core/utils/date_helper.dart';
 import '../main.dart' show langNotifier;
 import '../services/session_tracking_service.dart';
 import '../widgets/session_tile.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class SessionHistoryScreen extends StatefulWidget {
   const SessionHistoryScreen({super.key});
@@ -172,7 +173,7 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
       keepSessionId: _currentTrackedId,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text('${res['closed'] ?? res}')),
     );
     await _load();

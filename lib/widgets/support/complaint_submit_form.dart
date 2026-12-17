@@ -15,6 +15,7 @@ import '../../services/support_ticket_service.dart';
 import '../aqar_text_field.dart';
 import 'support_attachment_picker.dart';
 import 'support_labeled_table.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 enum SupportContactChannel { whatsapp, inApp }
 
@@ -165,7 +166,7 @@ class _ComplaintSubmitFormState extends State<ComplaintSubmitForm> {
       );
       if (!mounted) return;
       if (row == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text(l10n.supportComplaintSubmitFailed)),
         );
         return;
@@ -176,7 +177,7 @@ class _ComplaintSubmitFormState extends State<ComplaintSubmitForm> {
           'channel': 'in_app',
         }),
       );
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.supportComplaintSubmitOk)),
       );
       _resetForm();

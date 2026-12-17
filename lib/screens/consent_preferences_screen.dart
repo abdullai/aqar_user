@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/compliance_legal_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// إدارة موافقات الكوكيز الاختيارية (تحليلات / تسويق) — من الإعدادات فقط.
 class ConsentPreferencesScreen extends StatefulWidget {
@@ -65,14 +66,14 @@ class _ConsentPreferencesScreenState extends State<ConsentPreferencesScreen> {
         essentialAck: _essential,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr ? 'تم حفظ التفضيلات' : 'Preferences saved'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('$e')),
       );
     } finally {

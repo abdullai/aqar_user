@@ -66,7 +66,7 @@ abstract final class AppKeyboardInset {
 
     var aboveKb = physH - kbUse;
     if (kIsWeb && kbUse > 48) {
-      aboveKb -= 8;
+      aboveKb -= 2;
     }
     if (kbUse > 48) return aboveKb.clamp(0.0, physH).toDouble();
     if (aboveKb > 120) return aboveKb;
@@ -82,12 +82,8 @@ abstract final class AppKeyboardInset {
     return layoutH;
   }
 
-  /// شريط اقتراحات الشركة المصنّعة فوق مفاتيح الجوال (موقع، بطاقات، إخفاء اللوحة).
-  /// لا يمكن حذفه من لوحة الجهاز، لذا نُبقي الحقل فوقه.
-  static double accessoryLaneOf(BuildContext context) {
-    if (rawInsetOf(context) < 48) return 0;
-    return 16;
-  }
+  /// لا نضيف حارة فارغة فوق اللوحة. شريط اقتراحات الجهاز داخل ارتفاع الكيبورد نفسه.
+  static double accessoryLaneOf(BuildContext context) => 0;
 
   /// لا يُرفع إطار الصفحة مع الكيبورد. أزرار السابق/التالي تبقى أسفل الشاشة
   /// وتختفي تحت اللوحة. إظهار الحقل يتم بتمرير المحتوى فقط.
@@ -99,6 +95,9 @@ abstract final class AppKeyboardInset {
   /// [bottomOf] يرجع صفراً داخل الحوار حتى لا يُرفع الإطار. الهامش هنا
   /// يبقى بارتفاع اللوحة حتى يتمكن آخر حقل من تجاوزها.
   static double scrollContentBottomOf(BuildContext context) {
+    if (AppKeyboardOcclusion.activeOf(context)) {
+      return bottomOf(context) > 8 ? 8 : 0;
+    }
     var kb = bottomOf(context);
     if (kb < 8 && AppKeyboardLaneScope.activeOf(context)) {
       final scoped = AppKeyboardScope.maybeOf(context);
@@ -121,8 +120,8 @@ abstract final class AppKeyboardInset {
   /// هامش قصير داخل التمرير حتى لا يلتصق الحرف بشريط الاختصارات.
   static EdgeInsets inputScrollPadding(BuildContext context) {
     final kb = rawInsetOf(context);
-    if (kb < 48) return const EdgeInsets.only(bottom: 20);
-    return EdgeInsets.only(bottom: accessoryLaneOf(context) + 24);
+    if (kb < 48) return const EdgeInsets.only(bottom: 12);
+    return const EdgeInsets.only(bottom: 8);
   }
 
   static double aqarKeyboardScrollBottom(BuildContext context) {
@@ -290,6 +289,39 @@ class AppKeyboardPadScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppKeyboardPadScope oldWidget) => false;
+}
+
+/// يقصّر المساحة الظاهرة لتنتهي عند أعلى لوحة المفاتيح.
+/// البحث والبطاقات يبقيان ظاهرين أثناء الكتابة، دون فراغ زائد فوق اللوحة.
+class AppKeyboardOcclusion extends StatelessWidget {
+  const AppKeyboardOcclusion({super.key, required this.child});
+
+  final Widget child;
+
+  static bool activeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_AppKeyboardOcclusionScope>() !=
+      null;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = AppKeyboardInset.bottomOf(context);
+    final lift = kb > 8 ? kb : 0.0;
+    return _AppKeyboardOcclusionScope(
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(bottom: lift),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _AppKeyboardOcclusionScope extends InheritedWidget {
+  const _AppKeyboardOcclusionScope({required super.child});
+
+  @override
+  bool updateShouldNotify(_AppKeyboardOcclusionScope oldWidget) => false;
 }
 
 /// هامش سفلي بمقدار لوحة المفاتيح — للشيتات والحوارات والصفحات القابلة للتمرير.

@@ -30,6 +30,7 @@ import '../../widgets/aqar_text_field.dart';
 import '../subscriptions/add_payment_card_screen.dart';
 import '../subscriptions/moyasar_subscription_payment_screen.dart';
 import '../subscriptions/payment_receipt_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// دفع لمرة واحدة (طلب فوري، رسوم، …) — فاتورة + إيصال + طباعة.
 class OneTimePaymentCheckoutScreen extends StatefulWidget {
@@ -89,8 +90,11 @@ class _OneTimePaymentCheckoutScreenState
     unawaited(_loadCards());
   }
 
+  NavigatorState? _payRootNav;
+
   @override
   void dispose() {
+    _hideProcessingOverlay();
     _promoCtrl.dispose();
     super.dispose();
   }
@@ -220,7 +224,7 @@ class _OneTimePaymentCheckoutScreenState
     if (!mounted) return;
     setState(() => _promoBusy = false);
     if (q['ok'] != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_promoErrorText(t, '${q['error'] ?? ''}'))),
       );
       return;
@@ -228,7 +232,7 @@ class _OneTimePaymentCheckoutScreenState
     final after = q['amount_after'];
     final afterN = after is num ? after.toDouble() : _chargeSar;
     if (afterN <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(t.checkoutPromoZero)),
       );
       return;
@@ -237,7 +241,7 @@ class _OneTimePaymentCheckoutScreenState
       _appliedPromoCode = code;
       _chargeSar = afterN;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(t.checkoutPromoApplied)),
     );
   }
@@ -251,7 +255,7 @@ class _OneTimePaymentCheckoutScreenState
     if (added == true) {
       await _loadCards();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             widget.isAr
@@ -401,6 +405,8 @@ class _OneTimePaymentCheckoutScreenState
   void _showProcessingOverlay() {
     if (_processingOverlay || !mounted) return;
     _processingOverlay = true;
+    _payRootNav = Navigator.of(context, rootNavigator: true);
+    PaymentOverlay.markBusy();
     unawaited(
       showAppDialog<void>(
         context: context,
@@ -427,9 +433,11 @@ class _OneTimePaymentCheckoutScreenState
   }
 
   void _hideProcessingOverlay() {
-    if (!_processingOverlay || !mounted) return;
+    if (!_processingOverlay) return;
     _processingOverlay = false;
-    final root = Navigator.of(context, rootNavigator: true);
+    PaymentOverlay.clearBusy();
+    final root = _payRootNav;
+    if (root == null || !root.mounted) return;
     if (SafeOverlayPop.peekTop(root) is PopupRoute) {
       root.pop();
     }
@@ -483,7 +491,7 @@ class _OneTimePaymentCheckoutScreenState
     if (_billingChecking) return;
     if (_billingIssue != null || !await _checkBillingStatus()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_paymentErrorMessage(_billingIssue)),
         ),
@@ -494,7 +502,7 @@ class _OneTimePaymentCheckoutScreenState
     final online = context.read<AppSession>().hasInternet;
     if (!online) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             widget.isAr
@@ -508,7 +516,7 @@ class _OneTimePaymentCheckoutScreenState
 
     if (_mode == 'saved' &&
         (_selectedCardId == null || _selectedCardId!.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_paymentErrorMessage('no_card')),
         ),
@@ -529,7 +537,7 @@ class _OneTimePaymentCheckoutScreenState
             )
         : null;
     if (cardRow != null && PaymentService.isCardExpired(cardRow)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_paymentErrorMessage('card_expired'))),
       );
       return;
@@ -553,7 +561,7 @@ class _OneTimePaymentCheckoutScreenState
                 : 'Could not verify Moyasar configuration',
           );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             duration: const Duration(seconds: 8),
             content: Text(
@@ -613,7 +621,7 @@ class _OneTimePaymentCheckoutScreenState
         final err = res['error']?.toString();
         if (err == 'mock_token' || err == 'mock_token_use_new_card') {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(content: Text(_paymentErrorMessage(err))),
           );
           return;
@@ -637,7 +645,7 @@ class _OneTimePaymentCheckoutScreenState
             );
             paid = poll['ok'] == true;
             if (!paid && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppNotice.offer(context, 
                 SnackBar(
                   content: Text(
                     _paymentErrorMessage(poll['error']?.toString()),
@@ -651,7 +659,7 @@ class _OneTimePaymentCheckoutScreenState
           }
         } else {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 _paymentErrorMessage(
@@ -681,7 +689,7 @@ class _OneTimePaymentCheckoutScreenState
       );
       if (fulfillment['ok'] != true) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr

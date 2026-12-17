@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/notifications/in_app_notification_sound.dart';
 import '../core/search/arabic_search_intent.dart';
 import '../services/saved_search_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class SavedSearchMatchItem {
   const SavedSearchMatchItem({
@@ -144,7 +145,7 @@ class _SavedSearchPopoverState extends State<_SavedSearchPopover> {
       'empty' => ar ? 'اكتب ما تبحث عنه.' : 'Type what you are looking for.',
       _ => ar ? 'تعذر الحفظ الآن.' : 'Could not save right now.',
     };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppNotice.offer(context, SnackBar(content: Text(msg)));
     if (err == null) {
       playInAppNotificationChime(kind: 'success');
       _ctrl.clear();

@@ -7,7 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show langNotifier;
 import '../services/org_team_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 
 /// سجل النشاط داخل المنشأة (org_activity_log).
 class OrgMemberActivityDeskPage extends StatefulWidget {
@@ -178,7 +178,7 @@ class _OrgMemberActivityDeskPageState extends State<OrgMemberActivityDeskPage> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const CartRowSkeletonList(count: 6, topPadding: 12);
     if (_orgId == null) {
       return Center(
         child: Text(_isAr ? 'لا منشأة' : 'No organization'),

@@ -11,9 +11,10 @@ import '../core/utils/date_helper.dart';
 import '../services/chat_inbox_service.dart';
 import '../services/org_team_service.dart';
 import '../widgets/team_membership_gate.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import 'assign_permissions_screen.dart';
 import '../widgets/team_invite_member_dialog.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// إدارة الأعضاء (نشطون، محظورون، مغادرون، طلبات خروج) — للمالك.
 class ManageMembersScreen extends StatefulWidget {
@@ -193,7 +194,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
     reason.dispose();
     if (confirmed != true || !mounted) return;
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'أدخل سبباً' : 'Enter a reason')),
       );
       return;
@@ -208,7 +209,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
       await _svc.platformStaffTerminateSessions(uid);
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -337,7 +338,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
         reason: reasonText.isEmpty ? null : reasonText,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -349,7 +350,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -361,7 +362,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
       await ChatInboxService(Supabase.instance.client)
           .adminUnsuspendOrgChatMember(orgId: _orgId!, userId: uid);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'تم فك إيقاف الدردشة' : 'Chat suspension lifted',
@@ -371,7 +372,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -408,7 +409,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final ctx = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: AppLogoLoading());
+    if (_loading) return const CartRowSkeletonList(count: 5, topPadding: 12);
     if (_orgId == null) {
       return Center(
         child: Text(_isAr ? 'غير مصرّح' : 'Not authorized'),

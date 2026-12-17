@@ -41,6 +41,7 @@ import 'listing_media_preview.dart';
 import 'aqar_text_field.dart';
 import 'saudi_riyal_symbol_icon.dart';
 import 'app_page_close_button.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// نافذة عرض التسويق: السعر يتبع مدخلات المعلن، والعمولة من المسوق إذا اختار «من المسوقين».
 /// يُستخدم داخل حوار منبثق أو [SubmitOfferPage].
@@ -367,15 +368,14 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
               : 'Cannot send a last-call right now.';
         }
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg)));
+        AppNotice.offer(context, SnackBar(content: Text(msg)));
         return;
       }
 
       final res = await _autoSvc.sendLastCall(offerId);
       if (!mounted) return;
       if (res['ok'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr
@@ -387,7 +387,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         await _load();
         MarketingWorkflowHub.notifyBucketsChanged();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr
@@ -573,8 +573,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final block = _blockedExplanation();
     if (block != null) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(block)));
+        AppNotice.offer(context, SnackBar(content: Text(block)));
       }
       return;
     }
@@ -582,7 +581,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final base = _effectiveBaseSar;
     if (base <= 0) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               ListingWorkflowCopy.t(
@@ -607,7 +606,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final photoDetails = _photographyNotes.text.trim();
     if (_photographyRequired &&
         (photoAmount == null || photoAmount < 0 || photoDetails.length < 3)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(widget.isAr
               ? 'أدخل مبلغ التصوير وتفاصيله قبل إرسال العرض.'
@@ -620,7 +619,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     if (!_liabilityAck) return;
     if (_commissionFromMarketer && _marketerCommissionSar == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               widget.isAr
@@ -686,7 +685,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       } catch (_) {}
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
             content:
                 Text(ListingWorkflowCopy.snackOfferSubmitted(widget.isAr))),
@@ -716,7 +715,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           } catch (_) {}
         }
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 ListingWorkflowCopy.t(
@@ -734,7 +733,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         return;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content:
                 Text(ListingWorkflowCopy.rpcFailedFriendly(widget.isAr, e)),
@@ -1622,7 +1621,7 @@ Future<void> showMarketingOfferSubmitSheet(
   final sb = Supabase.instance.client;
   if (sb.auth.currentUser == null) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr ? 'سجّل الدخول لإتمام الصفقة.' : 'Sign in to complete a deal.',

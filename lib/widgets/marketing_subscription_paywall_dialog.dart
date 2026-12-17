@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/app_config.dart';
 import '../l10n/app_localizations.dart';
 import '../services/subscription_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// Paywall when marketing paid workflow is blocked.
 ///
@@ -114,7 +115,6 @@ Future<void> showMarketingSubscriptionPaywallDialog({
           TextButton.icon(
             icon: const Icon(Icons.card_giftcard_outlined),
             onPressed: () async {
-              final messenger = ScaffoldMessenger.of(ctx);
               try {
                 final res = await Supabase.instance.client
                     .rpc('activate_marketing_trial_subscription');
@@ -152,9 +152,9 @@ Future<void> showMarketingSubscriptionPaywallDialog({
                       ? 'تعذّر تفعيل التجربة: ${err ?? 'unknown'}'
                       : 'Failed to activate trial: ${err ?? 'unknown'}';
                 }
-                messenger.showSnackBar(SnackBar(content: Text(msg)));
+                AppNotice.offer(context, SnackBar(content: Text(msg)));
               } catch (e) {
-                messenger.showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       isAr ? 'تعذّر الاستدعاء: $e' : 'RPC error: $e',
@@ -170,7 +170,6 @@ Future<void> showMarketingSubscriptionPaywallDialog({
         if (showDevButton)
           TextButton(
             onPressed: () async {
-              final messenger = ScaffoldMessenger.of(ctx);
               try {
                 final res = await Supabase.instance.client
                     .rpc('dev_grant_test_subscription_for_me');
@@ -181,7 +180,7 @@ Future<void> showMarketingSubscriptionPaywallDialog({
                 final ok = data?['ok'] == true;
                 if (ctx.mounted) Navigator.pop(ctx);
                 SubscriptionService.invalidateSubscriptionCache();
-                messenger.showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       ok
@@ -195,7 +194,7 @@ Future<void> showMarketingSubscriptionPaywallDialog({
                   ),
                 );
               } catch (e) {
-                messenger.showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       isAr ? 'تعذّر استدعاء RPC: $e' : 'RPC error: $e',

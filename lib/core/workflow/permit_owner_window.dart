@@ -12,6 +12,7 @@ import '../../navigation/chat_navigation.dart';
 import '../../services/marketing_workflow_automation_service.dart';
 import '../../services/reservations_service.dart';
 import '../../widgets/app_confirm_dialog.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مراسلة وإمهال وإلغاء المسوق أثناء انتظار التصريح.
 class PermitOwnerWindow {
@@ -287,7 +288,7 @@ class PermitOwnerWindow {
   }
 
   static void _snack(BuildContext context, String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    AppNotice.offer(context, SnackBar(content: Text(text)));
   }
 
   static Future<bool> confirmLegalCancel(
@@ -361,6 +362,249 @@ class PermitOwnerWindow {
       ),
     );
     return ok == true && ack;
+  }
+
+  static Future<String> advertiserLegalName(
+    SupabaseClient sb, {
+    required String ownerId,
+    required bool isAr,
+  }) {
+    return marketerLegalName(sb, marketerId: ownerId, isAr: isAr);
+  }
+
+  /// «إمهال» أو «إلغاء» بعد انقضاء مهلة التسويق.
+  static Future<String?> chooseGraceOrCancel(
+    BuildContext context, {
+    required bool isAr,
+  }) {
+    return showAppDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'إلغاء التسويق' : 'Cancel marketing'),
+        content: Text(
+          isAr
+              ? 'انقضت المهلة دون نشر. يمكنك إمهال المسوق، أو إلغاء التسويق معه.'
+              : 'The window ended without publishing. You can grant more time, or cancel this marketing assignment.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isAr ? 'تراجع' : 'Back'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, 'grace'),
+            child: Text(isAr ? 'إمهال' : 'Grace'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<int?> pickGraceHours(
+    BuildContext context, {
+    required bool isAr,
+  }) async {
+    var hours = 0;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: Text(isAr ? 'مدة الإمهال' : 'Grace length'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final h in const [12, 24, 48, 72])
+                RadioListTile<int>(
+                  value: h,
+                  groupValue: hours == 0 ? null : hours,
+                  onChanged: (v) => setSt(() => hours = v ?? 0),
+                  title: Text(
+                    isAr ? '$h ساعة' : '$h hours',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isAr ? 'تراجع' : 'Back'),
+            ),
+            FilledButton(
+              onPressed: hours == 0 ? null : () => Navigator.pop(ctx, true),
+              child: Text(isAr ? 'إرسال' : 'Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || hours == 0) return null;
+    return hours;
+  }
+
+  static Future<bool> confirmMarketingRelease(
+    BuildContext context, {
+    required bool isAr,
+    required String advertiserName,
+    required String marketerName,
+  }) async {
+    var ack = false;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: Text(isAr ? 'تعهد وإقرار' : 'Pledge and acknowledgment'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  isAr ? 'المعلن' : 'Advertiser',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  advertiserName,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isAr ? 'المسوق' : 'Marketer',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  marketerName,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isAr
+                      ? 'أقر أنا المعلن الموضّح اسمي أو اسم مكتبي أو مؤسستي أو شركتي أعلاه أن مهلة التسويق مع المسوق الموضّح اسمه أو اسم منشأته قد انقضت دون نشر الإعلان، '
+                          'وأنني أطلب إلغاء هذا التكليف من جهتي. أتحمل التواصل مع المسوق ومع الهيئة العامة للعقار بشأن أي ترخيص إعلان صدر خارج المنصة، '
+                          'لأن انتهاء المهلة أو إلغاء التكليف داخل المنصة لا يلغي ترخيصاً صادراً من الجهة المختصة. '
+                          'أُبرئ منصة عقار ومالكها من أي التزام أو مطالبة تنشأ عن هذا الإلغاء أو عن تأخر الترخيص أو النشر. '
+                          'يُحفظ هذا الإقرار بالاسم الكامل أو الاسم التجاري لدى إدارة المنصة.'
+                      : 'I, the advertiser named above in person or by the name of my office, establishment, or company, acknowledge that the marketing window with the marketer named above ended without the listing being published, '
+                          'and that I am cancelling this assignment. I will contact the marketer and the Real Estate General Authority about any advertising license issued outside the platform. '
+                          'Ending the window or cancelling the assignment inside the platform does not revoke a license issued by the authority. '
+                          'I release the Aqar platform and its owner from any obligation or claim arising from this cancellation or from a delay in licensing or publishing. '
+                          'This acknowledgment is kept under the full name or trade name for platform administration.',
+                  style: const TextStyle(height: 1.45, fontWeight: FontWeight.w700),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: ack,
+                  onChanged: (v) => setSt(() => ack = v ?? false),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    isAr
+                        ? 'أؤشر على التعهد والإقرار.'
+                        : 'I check this pledge and acknowledgment.',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isAr ? 'تراجع' : 'Back'),
+            ),
+            FilledButton(
+              onPressed: ack ? () => Navigator.pop(ctx, true) : null,
+              child: Text(isAr ? 'إرسال' : 'Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok == true && ack;
+  }
+
+  /// بعد التعهد: إعادة نفس المسوق للسوق، أو إخفاؤه عنه فقط، مع ملاحظة.
+  static Future<({bool allowSame, String note})?> pickMarketDisposition(
+    BuildContext context, {
+    required bool isAr,
+  }) async {
+    var allowSame = true;
+    var picked = false;
+    final note = TextEditingController();
+    final result = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: Text(isAr ? 'بعد الإلغاء' : 'After cancellation'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RadioListTile<bool>(
+                  value: true,
+                  groupValue: picked ? allowSame : null,
+                  onChanged: (v) => setSt(() {
+                    picked = true;
+                    allowSame = v ?? true;
+                  }),
+                  title: Text(
+                    isAr
+                        ? 'يظهر لنفس المسوق في السوق العقاري مع من لم يقدّم عرضاً'
+                        : 'Show it to this marketer in the market, and to marketers who have not offered',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                RadioListTile<bool>(
+                  value: false,
+                  groupValue: picked ? allowSame : null,
+                  onChanged: (v) => setSt(() {
+                    picked = true;
+                    allowSame = false;
+                  }),
+                  title: Text(
+                    isAr
+                        ? 'لا يستطيع هذا المسوق تقديم عرض من السوق'
+                        : 'This marketer cannot offer from the market',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (picked) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: note,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: InputDecoration(
+                      labelText: isAr
+                          ? 'رسالتك إلى المسوق'
+                          : 'Your note to the marketer',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isAr ? 'تراجع' : 'Back'),
+            ),
+            FilledButton(
+              onPressed: picked ? () => Navigator.pop(ctx, true) : null,
+              child: Text(isAr ? 'إرسال' : 'Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (result != true) return null;
+    return (allowSame: allowSame, note: text);
   }
 
   static Future<bool> confirmChance(

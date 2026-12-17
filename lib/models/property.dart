@@ -880,6 +880,17 @@ class Property {
     return null;
   }
 
+  /// يضم `extra_details` داخل الإرشاد حتى تظهر غرف المجلس والمطبخ وعرض الشوارع في التفاصيل.
+  static Map<String, dynamic>? _guidanceWithExtra(
+    dynamic guidance,
+    dynamic extra,
+  ) {
+    final g = Map<String, dynamic>.from(_objectMap(guidance) ?? const {});
+    final e = _objectMap(extra);
+    if (e != null && e.isNotEmpty) g['extra_details'] = e;
+    return g.isEmpty ? null : g;
+  }
+
   static String? _nestedString(dynamic parent, String key) {
     if (parent is Map) {
       final v = parent[key];
@@ -1111,7 +1122,10 @@ class Property {
         }
         return rega;
       }(),
-      listingGuidance: _objectMap(json['listing_guidance']),
+      listingGuidance: _guidanceWithExtra(
+        json['listing_guidance'],
+        json['extra_details'],
+      ),
       orgListingSnapshot: () {
         final o = _objectMap(json['org_listing']);
         if (o != null && o.isNotEmpty) return o;
@@ -1271,7 +1285,10 @@ class Property {
         }
         return rega;
       }(),
-      listingGuidance: _objectMap(map['listing_guidance']),
+      listingGuidance: _guidanceWithExtra(
+        map['listing_guidance'],
+        map['extra_details'],
+      ),
       orgListingSnapshot: () {
         final o = _objectMap(map['org_listing']);
         if (o != null && o.isNotEmpty) return o;

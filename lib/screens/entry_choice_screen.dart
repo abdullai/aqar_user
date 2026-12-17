@@ -442,8 +442,8 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
                                         isAr: !_isEnglish,
                                         versionLine: _packageVersionLine,
                                       ),
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(6),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
                                         child: Icon(
                                           appGlyph(Icons.priority_high_rounded),
                                           size: 18,

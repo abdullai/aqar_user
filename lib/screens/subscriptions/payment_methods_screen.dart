@@ -8,9 +8,10 @@ import '../../core/navigation/payment_overlay_route.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/payment_card_manager.dart';
 import '../../services/payment_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import 'add_payment_card_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// إدارة البطاقات المحفوظة — إضافة، تعديل، حذف، افتراضية.
 class PaymentMethodsScreen extends StatefulWidget {
@@ -50,7 +51,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
   Future<void> _openAddCard() async {
     if (!_canAddCard) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -69,7 +70,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     if (ok == true) {
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -100,7 +101,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     if (mounted) {
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr ? 'تم تحديث البطاقة بنجاح.' : 'Card updated successfully.',
@@ -159,10 +160,9 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
       await _replaceCard(id);
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
     final res = await _cardManager.updateCardLabel(id, label);
     if (!mounted) return;
-    messenger.showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -175,10 +175,9 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
   }
 
   Future<void> _setDefault(String id) async {
-    final messenger = ScaffoldMessenger.of(context);
     final res = await _cardManager.setDefaultCard(id);
     if (!mounted) return;
-    messenger.showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -220,10 +219,9 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     final res = await _cardManager.deleteCard(id);
     if (!mounted) return;
-    messenger.showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -241,7 +239,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     final cs = Theme.of(context).colorScheme;
 
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 4, topPadding: 12);
     }
 
     return AqarPrimaryScrollScope(

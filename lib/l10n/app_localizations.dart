@@ -1091,7 +1091,7 @@ abstract class AppLocalizations {
   /// No description provided for @communicationHubTitle.
   ///
   /// In en, this message translates to:
-  /// **'Notifications, chats, and ads'**
+  /// **'Notifications and chats'**
   String get communicationHubTitle;
 
   /// No description provided for @communicationHubNotificationsTab.
@@ -1145,7 +1145,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportHubComplaintTab.
   ///
   /// In en, this message translates to:
-  /// **'In-app complaint'**
+  /// **'New ticket'**
   String get supportHubComplaintTab;
 
   /// No description provided for @supportHubNeedLogin.
@@ -3485,7 +3485,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingMarketerTabPermit72Body.
   ///
   /// In en, this message translates to:
-  /// **'The 72-hour permit window. Finish the action before it ends.'**
+  /// **'Right after the owner approves, the request appears here. From the card: track, issue the REGA listing, and publish it within 72 hours.'**
   String get onboardingMarketerTabPermit72Body;
 
   /// No description provided for @onboardingMarketerTabInactiveTitle.
@@ -3497,7 +3497,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingMarketerTabInactiveBody.
   ///
   /// In en, this message translates to:
-  /// **'Anything that stalled for 72 hours without action appears here.'**
+  /// **'If 72 hours pass without publishing, the request moves here. The card can grant another chance.'**
   String get onboardingMarketerTabInactiveBody;
 
   /// No description provided for @onboardingMarketerTabPublishedTitle.

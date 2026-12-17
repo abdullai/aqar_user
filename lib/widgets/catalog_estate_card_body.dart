@@ -6,6 +6,7 @@ import '../core/l10n/locale_content.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/listing_date_display.dart';
 import 'aqar_marquee_text.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// ألوان نصوص مقروءة — تغميق خفيف يوافق بطاقة الرئيسية.
 abstract final class CatalogReadableInk {
@@ -156,8 +157,8 @@ class CatalogEstateCardBody extends StatelessWidget {
                 ),
               ),
               if (publisherVerified)
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4),
                   child: Icon(
                     appGlyph(Icons.verified_rounded),
                     size: 16,
@@ -196,7 +197,7 @@ class CatalogEstateCardBody extends StatelessWidget {
                       final value = publicId!.trim();
                       await Clipboard.setData(ClipboardData(text: value));
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppNotice.offer(context, 
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(isAr ? 'تم النسخ' : 'Copied'),

@@ -19,6 +19,7 @@ import '../../widgets/aqar_text_field.dart';
 import 'support_attachment_picker.dart';
 import 'support_labeled_table.dart';
 import 'support_ticket_slip.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تبويب التذاكر — عرض ومتابعة الشكاوى والاقتراحات.
 class SupportTicketsPanel extends StatefulWidget {
@@ -118,7 +119,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.supportTicketCopied)),
     );
   }
@@ -275,7 +276,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(RpcUserMessage.of(e, isAr: widget.isAr)),
         ),
@@ -656,7 +657,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                                 if (mounted) await _reload();
                               } catch (e) {
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppNotice.offer(context, 
                                   SnackBar(
                                     content: Text(
                                       RpcUserMessage.of(e, isAr: widget.isAr),
@@ -675,7 +676,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                               if (ok) {
                                 await _reload();
                               } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppNotice.offer(context, 
                                   SnackBar(
                                     content: Text(
                                       widget.isAr
@@ -687,7 +688,7 @@ class SupportTicketsPanelState extends State<SupportTicketsPanel> {
                               }
                             }
                             if (ok && mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppNotice.offer(context, 
                                 SnackBar(
                                   content: Text(l10n.supportTicketUnresolvedOk),
                                 ),

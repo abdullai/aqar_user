@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/support/support_whatsapp_config.dart';
 import '../../core/utils/phone_display.dart';
 import '../../l10n/app_localizations.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بريد قابل للفتح على الجوال والويب وويندوز، مع نسخ احتياطي.
 class SupportEmailTile extends StatelessWidget {
@@ -45,7 +46,7 @@ class SupportEmailTile extends StatelessWidget {
     if (launched) return;
     await Clipboard.setData(ClipboardData(text: email));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.supportEmailCopied)),
     );
   }
@@ -54,7 +55,7 @@ class SupportEmailTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     await Clipboard.setData(ClipboardData(text: email));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.supportEmailCopied)),
     );
   }
@@ -119,7 +120,7 @@ class SupportPhoneLineTile extends StatelessWidget {
     final shown = PhoneDisplay.localTenDigits(line.display);
     await Clipboard.setData(ClipboardData(text: shown));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(l10n.supportPhoneCopied)),
     );
   }

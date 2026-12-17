@@ -17,6 +17,7 @@ import '../core/auth/in_app_otp_handoff.dart';
 import '../core/auth/otp_autofill.dart';
 import '../core/auth/otp_pin_layout.dart';
 import '../core/auth/safe_sign_out_service.dart';
+import '../widgets/app_notice.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/haptics/app_haptics.dart';
 import '../core/input/input_normalizers.dart';
@@ -529,7 +530,7 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
     final username = await _canonicalDeviceFlowUsername();
     if (username == null || username.trim().isEmpty) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr
@@ -568,7 +569,7 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       messenger.clearSnackBars();
-      messenger.showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(milliseconds: 1600),
@@ -577,7 +578,7 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_deviceManagementUserMessage(e, isAr: isAr)),
         ),
@@ -643,7 +644,7 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
     final username = await _canonicalDeviceFlowUsername();
     if (username == null || username.trim().isEmpty) {
       if (!mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr
@@ -684,7 +685,7 @@ class _DeviceManagementPageState extends State<DeviceManagementPage> {
       if (!mounted) return;
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_deviceManagementUserMessage(e, isAr: isAr)),
         ),
@@ -921,16 +922,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   void _toast(String msg,
       {Duration duration = const Duration(milliseconds: 1800)}) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: duration,
-        dismissDirection: DismissDirection.horizontal,
-        content: Text(msg),
-      ),
-    );
+    AppNotice.show(msg);
   }
 
   String _mapOtpSendError(String? hint) {

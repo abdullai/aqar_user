@@ -24,6 +24,7 @@ class PublisherIdentityPrefs {
   static const _kSecondary = 'publisher_secondary_phone_v1';
 
   bool _loaded = false;
+  String _boundUid = '';
   PublicNameSource nameSource = PublicNameSource.official;
   PublicPhoneSource phoneSource = PublicPhoneSource.primary;
   bool publishPresenceOnCards = true;
@@ -51,13 +52,30 @@ class PublisherIdentityPrefs {
   }
 
   Future<void> ensureLoaded({Map<String, dynamic>? profileRow}) async {
-    if (_loaded && profileRow == null) return;
+    final uid = (_uid ?? '').trim();
+    if (_loaded && profileRow == null && uid == _boundUid) return;
+    if (uid != _boundUid) _clearIdentityMemory();
     await reload(profileRow: profileRow);
+  }
+
+  void _clearIdentityMemory() {
+    officialNameAr = '';
+    officialNameEn = '';
+    officeName = '';
+    displayAlias = '';
+    accountType = '';
+    primaryPhone = '';
+    secondaryPhone = '';
+    nameSource = PublicNameSource.official;
+    phoneSource = PublicPhoneSource.primary;
+    publishPresenceOnCards = true;
+    _loaded = false;
   }
 
   Future<void> reload({Map<String, dynamic>? profileRow}) async {
     final p = await SharedPreferences.getInstance();
     final uid = (_uid ?? '').trim();
+    if (uid != _boundUid) _clearIdentityMemory();
     final suffix = uid.isEmpty ? '' : '__$uid';
 
     nameSource = _parseNameSource(p.getString('$_kNameSrc$suffix'));
@@ -75,6 +93,7 @@ class PublisherIdentityPrefs {
     if (row != null) {
       _applyRow(row);
     }
+    _boundUid = uid;
     _loaded = true;
   }
 

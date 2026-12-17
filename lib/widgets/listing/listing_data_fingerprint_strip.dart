@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بصمة بيانات هذا الطلب فقط: شريط لوني + رمز قصير من الحقول المعروضة.
 /// يتغيّر إن تغيّر السعر أو الصك أو الموقع — ليست بصمة جلسة ولا رمز تحقق.
@@ -43,7 +44,7 @@ class ListingDataFingerprintStrip extends StatelessWidget {
             : () async {
                 await Clipboard.setData(ClipboardData(text: identityCard.trim()));
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppNotice.offer(context, 
                   SnackBar(
                     content: Text(
                       isAr

@@ -10,7 +10,8 @@ import '../../core/payment/platform_fee_catalog.dart';
 import '../../core/utils/app_money.dart';
 import '../../core/utils/date_helper.dart';
 import '../../services/instant_market_request_payment_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مدفوعات المالك/المستخدم العام — الطلب الفوري (سعر الكتالوج).
 class OwnerInstantPaymentsHubScreen extends StatefulWidget {
@@ -99,7 +100,7 @@ class _OwnerInstantPaymentsHubScreenState
         (_available?['credit_id'] ?? '').toString().isNotEmpty;
     if (hasCredit) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -119,7 +120,7 @@ class _OwnerInstantPaymentsHubScreenState
       );
       if (!mounted) return;
       if (paid?.ok == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr
@@ -164,7 +165,7 @@ class _OwnerInstantPaymentsHubScreenState
       final res = await _svc.refundUnusedCredit(creditId);
       if (!mounted) return;
       if (res['ok'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr ? 'تم طلب الاسترداد.' : 'Refund requested.',
@@ -173,7 +174,7 @@ class _OwnerInstantPaymentsHubScreenState
         );
         await _load();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(content: Text('${res['error'] ?? 'error'}')),
         );
       }
@@ -229,7 +230,7 @@ class _OwnerInstantPaymentsHubScreenState
         _selectedHistoryIds.clear();
         _selectionMode = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _isAr
@@ -241,7 +242,7 @@ class _OwnerInstantPaymentsHubScreenState
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text('${_isAr ? 'تعذر التنفيذ' : 'Action failed'}: $e'),
         ),
@@ -382,7 +383,7 @@ class _OwnerInstantPaymentsHubScreenState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 5, topPadding: 12);
     }
     if (_error != null) {
       return Center(

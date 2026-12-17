@@ -13,6 +13,7 @@ import '../../core/support/support_whatsapp_launcher.dart';
 import '../../core/utils/date_helper.dart';
 import '../../services/support_ticket_service.dart';
 import '../pdf_print_preview_overlay.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// نسخة واحدة للتذكرة: طباعة، رمز استجابة، واتساب الدعم، ومشاركة.
 class SupportTicketSlip {
@@ -429,7 +430,7 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: slip.publicRef));
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppNotice.offer(context, 
                       SnackBar(content: Text(isAr ? 'تم نسخ الرقم.' : 'Number copied.')),
                     );
                   },

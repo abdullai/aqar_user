@@ -11,6 +11,7 @@ import '../services/chat_peer_service.dart';
 
 import 'app_logo_loading.dart';
 import 'user_presence_strip.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 String _initialLetter(String name) {
   final t = name.trim();
@@ -175,7 +176,7 @@ class _PeerProfileBodyState extends State<_PeerProfileBody> {
     } catch (_) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content:
               Text(widget.isAr ? 'تعذر حفظ التقييم' : 'Could not save rating'),
@@ -199,7 +200,7 @@ class _PeerProfileBodyState extends State<_PeerProfileBody> {
       }
       if (!mounted) return;
       setState(() => _blocked = !_blocked);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             _blocked
@@ -210,7 +211,7 @@ class _PeerProfileBodyState extends State<_PeerProfileBody> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(widget.isAr ? 'تعذّر تنفيذ الحظر' : 'Block action failed'),
           ),

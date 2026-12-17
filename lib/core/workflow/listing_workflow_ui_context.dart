@@ -90,11 +90,20 @@ class ListingWorkflowUiContext {
         wf == 'published' ||
         st == 'published' ||
         st == 'live';
+    final hasSelection =
+        (r['selected_offer_id'] ?? '').toString().trim().isNotEmpty ||
+            (r['selected_marketer_id'] ?? '').toString().trim().isNotEmpty;
     final deadline = _parseDt(r['permit_deadline_at']) ??
         _parseDt(r['request_permit_deadline_at']) ??
         _parseDt(r['permits_due_at']) ??
         _parseDt(r['marketer_response_deadline_at']) ??
-        _parseDt(r['contract_signed_at'])?.add(const Duration(hours: 72));
+        _parseDt(r['contract_signed_at'])?.add(const Duration(hours: 72)) ??
+        (hasSelection
+            ? (_parseDt(r['marketer_selected_at']) ??
+                    _parseDt(r['contract_started_at']) ??
+                    _parseDt(r['updated_at']))
+                ?.add(const Duration(hours: 72))
+            : null);
     final inChosenMarketerStage = pastContracting &&
         !publishedNow &&
         stage != ListingWorkflowStage.inactive72h;
@@ -106,8 +115,11 @@ class ListingWorkflowUiContext {
         st == 'new' ||
         st == 'invited' ||
         st == 'pending';
+    // بعد انقضاء المهلة يبقى الزر مخفياً ما دام المسوق مختاراً.
+    // يعود فقط عندما يُلغى التسويق ويعود الطلب لاستقبال العروض.
     final showOffers = !publishedNow &&
         !permitClockOpen &&
+        !hasSelection &&
         (collectingOffers || stage == ListingWorkflowStage.inactive72h);
 
     final showRelist = wf == 'inactive_72h' ||

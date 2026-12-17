@@ -18,6 +18,7 @@ import '../widgets/app_logo_loading.dart';
 import '../widgets/email_domain_suggestions_field.dart';
 import '../widgets/field_group_frame.dart';
 import '../core/navigation/post_auth_navigation.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class VerificationRequestScreen extends StatefulWidget {
   const VerificationRequestScreen({super.key});
@@ -94,7 +95,7 @@ class _VerificationRequestScreenState extends State<VerificationRequestScreen> {
     if (!mounted) return;
     final msg = AppLocalizations.of(context)?.latinCharsNotAllowedSnackbar ??
         'هذا الحقل لا يقبل أحرفاً إنجليزية.';
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(msg),
         behavior: SnackBarBehavior.floating,
@@ -156,7 +157,7 @@ class _VerificationRequestScreenState extends State<VerificationRequestScreen> {
       _crNo.text = res.commercialRegNo!.replaceAll(RegExp(r'\D'), '');
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(t.verMcLookupSuccess),
         behavior: SnackBarBehavior.floating,
@@ -200,7 +201,7 @@ class _VerificationRequestScreenState extends State<VerificationRequestScreen> {
     }
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         content: Text(t.verFalDataLoadedSnackbar),
         behavior: SnackBarBehavior.floating,
@@ -792,7 +793,7 @@ class _VerificationRequestScreenState extends State<VerificationRequestScreen> {
           verificationRequestId: reqId,
         );
         if (jr['ok'] != true && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.offer(context, 
             SnackBar(
               content: Text(
                 'تم إرسال طلب التوثيق، لكن طلب الانضمام للفريق: ${jr['error'] ?? 'تعذر التسجيل'}',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/branding/app_branding.dart';
 import '../core/branding/branding_logo_image.dart';
 import '../core/l10n/locale_content.dart';
+import '../core/utils/compound_display_name.dart';
 
 /// شعار العلامة في شاشات الدخول — حجم متجاوب حسب الشاشة.
 class LoginBrandHero extends StatelessWidget {
@@ -69,7 +70,13 @@ class LoginKnownUserHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final name = LocaleContent.forUi(displayName.trim(), isAr: isAr);
+    final width = MediaQuery.sizeOf(context).width;
+    final shaped = CompoundDisplayName.forToolbar(
+      displayName,
+      compact: compact || width < 420,
+      medium: !compact && width < 840,
+    );
+    final name = LocaleContent.forUi(shaped, isAr: isAr);
 
     return Column(
       children: [

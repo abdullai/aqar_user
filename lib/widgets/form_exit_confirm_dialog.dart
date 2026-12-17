@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../core/gestures/app_keyboard_popups.dart';
+import 'app_notice.dart';
 
 /// نتيجة نافذة الخروج من نموذج غير منشور.
 enum FormExitChoice { keepEditing, saveDraft, discard }
@@ -25,12 +26,8 @@ void showFormExitNotice(
   String message, {
   Color? background,
 }) {
-  final root = Navigator.maybeOf(context, rootNavigator: true)?.context;
-  final messenger = (root != null ? ScaffoldMessenger.maybeOf(root) : null) ??
-      ScaffoldMessenger.maybeOf(context);
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(formExitNoticeSnackBar(message, background: background));
+  final bar = formExitNoticeSnackBar(message, background: background);
+  AppNotice.offer(context, bar);
 }
 
 Future<bool> showFormExitLeaveConfirmDialog({

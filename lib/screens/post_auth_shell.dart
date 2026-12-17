@@ -36,6 +36,7 @@ import 'profile_record_gate_screen.dart';
 import 'device_management_page.dart';
 import '../core/workflow/post_auth_gate_pipeline.dart';
 import 'account_disabled_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// بعد التحقق (OTP): ترتيب البوابات — انظر [PostAuthGatePipeline] / [PostAuthShellStep].
 ///
@@ -414,7 +415,7 @@ class _PostAuthShellState extends State<PostAuthShell>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(

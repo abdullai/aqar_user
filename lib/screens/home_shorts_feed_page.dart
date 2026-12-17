@@ -44,8 +44,22 @@ class HomeShortsItem {
   String get id => property?.id ?? request!.id;
 }
 
+enum _ShortKind { photo, video, tour }
+
+class _ShortSlide {
+  const _ShortSlide.photo(this.url) : kind = _ShortKind.photo;
+  const _ShortSlide.video(this.url) : kind = _ShortKind.video;
+  const _ShortSlide.tour(this.url) : kind = _ShortKind.tour;
+
+  final _ShortKind kind;
+  final String? url;
+}
+
 /// شورتز بملء الشاشة: الوسائط خلف الطبقة، والأزرار والفلاتر فوقها.
 class HomeShortsFeedPage extends StatefulWidget {
+  /// يزداد بعد وصول إعلان أو طلب جديد حتى يحدّث الشورتز المفتوح فوراً.
+  static final ValueNotifier<int> externalFeedTick = ValueNotifier<int>(0);
+
   const HomeShortsFeedPage({
     super.key,
     required this.items,
@@ -55,6 +69,7 @@ class HomeShortsFeedPage extends StatefulWidget {
     this.favoriteIds = const <String>{},
     this.mineIds = const <String>{},
     this.onReloadCatalog,
+    this.onPeekCatalog,
     this.onShare,
     this.onToggleFavorite,
     this.onRequireLogin,
@@ -71,6 +86,9 @@ class HomeShortsFeedPage extends StatefulWidget {
   final Set<String> favoriteIds;
   final Set<String> mineIds;
   final Future<List<HomeShortsItem>> Function()? onReloadCatalog;
+
+  /// قراءة القائمة الحالية بلا طلب شبكة، بعد ما تحدّثها قناة اللحظة.
+  final List<HomeShortsItem> Function()? onPeekCatalog;
   final ValueChanged<HomeShortsItem>? onShare;
   final ValueChanged<String>? onToggleFavorite;
   final VoidCallback? onRequireLogin;
@@ -87,34 +105,120 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   late final PageController _page;
   late int _index;
   bool _paused = false;
-  bool _muted = true;
   late Set<String> _favs;
   Map<String, int> _commentCounts = {};
-  int _mediaKind = 0;
   String _scope = 'all';
   String _purpose = 'all';
+  late List<HomeShortsItem> _live;
+  final Map<String, int> _slideOf = {};
+  bool _hasNewer = false;
+  Timer? _freshTimer;
+  Offset? _ptrDown;
 
   @override
   void initState() {
     super.initState();
     _favs = {...widget.favoriteIds};
-    _index =
-        widget.initialIndex.clamp(0, (widget.items.length - 1).clamp(0, 9999));
+    _live = List<HomeShortsItem>.of(widget.items);
+    _index = widget.initialIndex.clamp(0, (_live.length - 1).clamp(0, 9999));
     _page = PageController(initialPage: _index);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(_loadCommentCounts());
-    _warmAround(widget.items, _index);
+    _warmAround(_live, _index);
+    HomeShortsFeedPage.externalFeedTick.addListener(_onExternalFeed);
+    _freshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(_pullNewer());
+    });
+  }
+
+  void _onExternalFeed() {
+    unawaited(_pullNewer(refetch: false));
   }
 
   @override
   void dispose() {
+    HomeShortsFeedPage.externalFeedTick.removeListener(_onExternalFeed);
+    _freshTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _page.dispose();
     unawaited(ShortsVideoWarmPool.disposeAll());
     super.dispose();
   }
 
+  Future<void> _pullNewer({bool refetch = true}) async {
+    if (!mounted) return;
+    List<HomeShortsItem> next;
+    try {
+      if (!refetch && widget.onPeekCatalog != null) {
+        next = widget.onPeekCatalog!();
+      } else {
+        final reload = widget.onReloadCatalog;
+        if (reload == null) return;
+        next = await reload();
+      }
+    } catch (_) {
+      return;
+    }
+    if (!mounted || next.isEmpty) return;
+    final known = _live.map((e) => e.id).toSet();
+    final fresh = next.where((e) => e.id.isNotEmpty && !known.contains(e.id));
+    if (fresh.isEmpty) return;
+    setState(() {
+      _live = [...fresh, ..._live];
+      _index += fresh.length;
+      _hasNewer = _index > 0;
+    });
+    if (_page.hasClients) _page.jumpToPage(_index);
+  }
+
+  void _jumpToNewest() {
+    if (!_page.hasClients) return;
+    _page.animateToPage(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+    setState(() {
+      _index = 0;
+      _hasNewer = false;
+      _paused = false;
+    });
+  }
+
   void _togglePause() => setState(() => _paused = !_paused);
+
+  List<_ShortSlide> _slidesFor(HomeShortsItem item) {
+    final out = <_ShortSlide>[];
+    for (final raw in _imageUrls(item)) {
+      final url = raw.trim();
+      if (url.isNotEmpty) out.add(_ShortSlide.photo(url));
+    }
+    final video = _videoUrl(item);
+    if (video != null && video.isNotEmpty) out.add(_ShortSlide.video(video));
+    final tour = _tourUrl(item);
+    if (_inAppTour(item) != null || (tour != null && tour.isNotEmpty)) {
+      out.add(_ShortSlide.tour(tour));
+    }
+    return out;
+  }
+
+  void _jumpSlide(String id, List<_ShortSlide> slides, _ShortKind kind) {
+    final index = slides.indexWhere((slide) => slide.kind == kind);
+    if (index < 0) return;
+    setState(() => _slideOf[id] = index);
+  }
+
+  void _onMediaPointerUp(String id, int count, Offset up) {
+    final start = _ptrDown;
+    _ptrDown = null;
+    if (start == null || count < 2) return;
+    final delta = up - start;
+    if (delta.dx.abs() < 48 || delta.dx.abs() < delta.dy.abs()) return;
+    final current = (_slideOf[id] ?? 0).clamp(0, count - 1);
+    final next = (current + (delta.dx < 0 ? 1 : -1)).clamp(0, count - 1);
+    if (next == current) return;
+    setState(() => _slideOf[id] = next);
+  }
 
   bool _requireLoginIfGuest() {
     if (!widget.isGuest) return false;
@@ -131,11 +235,11 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
 
   Future<void> _loadCommentCounts() async {
     try {
-      final pIds = widget.items
+      final pIds = _live
           .where((e) => e.isProperty)
           .map((e) => e.id)
           .where((e) => e.isNotEmpty);
-      final rIds = widget.items
+      final rIds = _live
           .where((e) => !e.isProperty)
           .map((e) => e.id)
           .where((e) => e.isNotEmpty);
@@ -157,7 +261,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   }
 
   List<HomeShortsItem> get _visible {
-    return widget.items.where((e) {
+    return _live.where((e) {
       if (_scope == 'listings' && !e.isProperty) return false;
       if (_scope == 'requests' && e.isProperty) return false;
       if (_scope == 'mine' && !widget.mineIds.contains(e.id)) return false;
@@ -288,7 +392,6 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
           : (item.property?.currency ?? 'SAR');
 
   Future<void> _openItem(HomeShortsItem item) async {
-    if (_requireLoginIfGuest()) return;
     final p = item.property;
     final r = item.request;
     if (p != null) {
@@ -368,7 +471,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                     onPageChanged: (i) => setState(() {
                       _index = i;
                       _paused = false;
-                      _mediaKind = 0;
+                      if (i == 0) _hasNewer = false;
                       _warmAround(items, i);
                     }),
                     itemCount: items.length,
@@ -378,13 +481,13 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                       final video = _videoUrl(item);
                       final tour = _tourUrl(item);
                       final inAppTour = _inAppTour(item);
-                      final showTour = ((tour != null && tour.isNotEmpty) ||
-                              inAppTour != null) &&
-                          _mediaKind == 2;
-                      final showVideo = video != null &&
-                          video.isNotEmpty &&
-                          _mediaKind != 2 &&
-                          (tour == null || _mediaKind == 1 || imgs.isEmpty);
+                      final slides = _slidesFor(item);
+                      final slideAt = slides.isEmpty
+                          ? 0
+                          : (_slideOf[item.id] ?? 0).clamp(0, slides.length - 1);
+                      final slide = slides.isEmpty ? null : slides[slideAt];
+                      final showTour = slide?.kind == _ShortKind.tour;
+                      final showVideo = slide?.kind == _ShortKind.video;
                       final fav = item.property != null &&
                           _favs.contains(item.property!.id);
                       final comments = _commentCounts[item.id] ?? 0;
@@ -411,39 +514,46 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                         fit: StackFit.expand,
                         children: [
                           Positioned.fill(
-                            child: showTour
-                                ? inAppTour != null
-                                    ? InAppTourViewer(
-                                        tour: inAppTour,
-                                        isAr: widget.isAr,
-                                        photographerCreditForMedia: property
-                                            ?.photographerAttributionForMedia,
-                                      )
-                                    : ShortsTourPane(
-                                        url: tour!,
-                                        isAr: widget.isAr,
-                                        active: i == _index,
-                                      )
-                                : showVideo
-                                    ? ShortsFeedVideoPlayer(
-                                        videoUrl: video,
-                                        playing: i == _index && !_paused,
-                                        muted: _muted,
-                                        pooled: true,
-                                      )
-                                    : imgs.isNotEmpty
-                                        ? _ShortsFittedPhoto(
-                                            url: imgs.first,
-                                          )
-                                        : const ColoredBox(
-                                            color: Color(0xFF0B1F1C),
-                                            child: Center(
-                                              child: BrandingLogoImage(
-                                                fit: BoxFit.contain,
-                                                size: 96,
+                            child: Listener(
+                              behavior: HitTestBehavior.translucent,
+                              onPointerDown: (e) => _ptrDown = e.position,
+                              onPointerUp: (e) => _onMediaPointerUp(
+                                item.id,
+                                slides.length,
+                                e.position,
+                              ),
+                              child: showTour
+                                  ? inAppTour != null
+                                      ? InAppTourViewer(
+                                          tour: inAppTour,
+                                          isAr: widget.isAr,
+                                          photographerCreditForMedia: property
+                                              ?.photographerAttributionForMedia,
+                                        )
+                                      : ShortsTourPane(
+                                          url: (slide?.url ?? tour)!,
+                                          isAr: widget.isAr,
+                                          active: i == _index,
+                                        )
+                                  : showVideo
+                                      ? ShortsFeedVideoPlayer(
+                                          videoUrl: slide!.url!,
+                                          playing: i == _index && !_paused,
+                                          muted: false,
+                                          pooled: true,
+                                        )
+                                      : (slide?.url ?? '').isNotEmpty
+                                          ? _ShortsFittedPhoto(url: slide!.url!)
+                                          : const ColoredBox(
+                                              color: Color(0xFF0B1F1C),
+                                              child: Center(
+                                                child: BrandingLogoImage(
+                                                  fit: BoxFit.contain,
+                                                  size: 96,
+                                                ),
                                               ),
                                             ),
-                                          ),
+                            ),
                           ),
                           const IgnorePointer(
                             child: DecoratedBox(
@@ -475,7 +585,54 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                             Positioned.fill(
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
-                                onTap: () => unawaited(_openItem(item)),
+                                onTap: () {
+                                  if (showVideo) {
+                                    _togglePause();
+                                    return;
+                                  }
+                                  unawaited(_openItem(item));
+                                },
+                              ),
+                            ),
+                          if (showVideo)
+                            Positioned.fill(
+                              child: Center(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: _togglePause,
+                                  child: SizedBox(
+                                    width: 120,
+                                    height: 120,
+                                    child: _paused
+                                        ? Icon(
+                                            appGlyph(Icons.play_arrow_rounded),
+                                            color: Colors.white70,
+                                            size: 72,
+                                          )
+                                        : const SizedBox.expand(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (slides.length > 1 && slideAt == 0)
+                            Positioned(
+                              top: pad.top + 108,
+                              left: 24,
+                              right: 24,
+                              child: IgnorePointer(
+                                child: Text(
+                                  widget.isAr
+                                      ? 'اسحب يميناً أو يساراً للصورة أو الفيديو أو الجولة'
+                                      : 'Swipe left or right for photos, video, or the tour',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    shadows: [
+                                      Shadow(blurRadius: 8, color: Colors.black54),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           PositionedDirectional(
@@ -499,16 +656,22 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                         if (imgs.isNotEmpty)
                                           _mediaChip(
                                             widget.isAr ? 'صور' : 'Photos',
-                                            !showVideo && !showTour,
-                                            () =>
-                                                setState(() => _mediaKind = 0),
+                                            slide?.kind == _ShortKind.photo,
+                                            () => _jumpSlide(
+                                              item.id,
+                                              slides,
+                                              _ShortKind.photo,
+                                            ),
                                           ),
                                         if (video != null)
                                           _mediaChip(
                                             widget.isAr ? 'فيديو' : 'Video',
                                             showVideo,
-                                            () =>
-                                                setState(() => _mediaKind = 1),
+                                            () => _jumpSlide(
+                                              item.id,
+                                              slides,
+                                              _ShortKind.video,
+                                            ),
                                           ),
                                         if (tour != null || inAppTour != null)
                                           _mediaChip(
@@ -516,8 +679,11 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                                 ? 'جولة 360'
                                                 : '360 tour',
                                             showTour,
-                                            () =>
-                                                setState(() => _mediaKind = 2),
+                                            () => _jumpSlide(
+                                              item.id,
+                                              slides,
+                                              _ShortKind.tour,
+                                            ),
                                           ),
                                       ],
                                     ),
@@ -586,6 +752,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                     pad: layout.actionPad,
                                     iconSize: layout.actionIcon,
                                     onTap: () => unawaited(_openItem(item)),
+                                    allowGuest: true,
                                   ),
                                   SizedBox(height: layout.gap),
                                   if (item.property != null) ...[
@@ -658,31 +825,6 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                       },
                                     ),
                                   ],
-                                  if (showVideo) ...[
-                                    SizedBox(height: layout.gap),
-                                    _roundAction(
-                                      icon: _paused
-                                          ? appGlyph(Icons.play_arrow_rounded)
-                                          : appGlyph(Icons.pause_rounded),
-                                      label: _paused
-                                          ? (widget.isAr ? 'تشغيل' : 'Play')
-                                          : (widget.isAr ? 'إيقاف' : 'Pause'),
-                                      pad: layout.actionPad,
-                                      iconSize: layout.actionIcon,
-                                      onTap: _togglePause,
-                                    ),
-                                    SizedBox(height: layout.gap),
-                                    _roundAction(
-                                      icon: _muted
-                                          ? appGlyph(Icons.volume_off_rounded)
-                                          : appGlyph(Icons.volume_up_rounded),
-                                      label: widget.isAr ? 'صوت' : 'Audio',
-                                      pad: layout.actionPad,
-                                      iconSize: layout.actionIcon,
-                                      onTap: () =>
-                                          setState(() => _muted = !_muted),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -701,6 +843,21 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                         children: [
                           Row(
                             children: [
+                              if (_hasNewer)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: TextButton.icon(
+                                    onPressed: _jumpToNewest,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.black,
+                                      backgroundColor: Colors.white,
+                                    ),
+                                    icon: const Icon(Icons.arrow_upward_rounded),
+                                    label: Text(
+                                      widget.isAr ? 'جديد' : 'New',
+                                    ),
+                                  ),
+                                ),
                               AppPageCloseButton(
                                 isArabic: widget.isAr,
                                 color: Colors.white,
@@ -774,10 +931,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
         color: selected ? Colors.white : Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
-          onTap: () {
-            if (_requireLoginIfGuest()) return;
-            onTap();
-          },
+          onTap: onTap,
           borderRadius: BorderRadius.circular(999),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -799,11 +953,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     return Material(
       color: on ? Colors.white : Colors.black54,
       borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: () {
-          if (_requireLoginIfGuest()) return;
-          tap();
-        },
+        child: InkWell(
+          onTap: tap,
         borderRadius: BorderRadius.circular(999),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -828,6 +979,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     int? count,
     double pad = 10,
     double iconSize = 24,
+    bool allowGuest = false,
   }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -841,7 +993,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () {
-                  if (_requireLoginIfGuest()) return;
+                  if (!allowGuest && _requireLoginIfGuest()) return;
                   onTap();
                 },
                 child: Padding(

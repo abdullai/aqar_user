@@ -97,6 +97,16 @@ class MarketingFlowService {
     return '';
   }
 
+  Future<String> displayNameForUserId(
+    String userId, {
+    required bool preferArabic,
+  }) async {
+    final id = userId.trim();
+    if (id.isEmpty) return '';
+    final by = await _usersProfilesByIds([id]);
+    return _marketerDisplayName(by[id], preferArabic: preferArabic);
+  }
+
   Future<Map<String, Map<String, dynamic>>> _usersProfilesByIds(
     List<String> ids,
   ) async {
@@ -285,11 +295,9 @@ class MarketingFlowService {
     if (includeDeclined) return list;
     return list.where((o) {
       final st = (o['status'] ?? '').toString().toLowerCase().trim();
-      return !const {
-        'owner_rejected',
-        'rejected',
-        'declined',
-      }.contains(st);
+      // الرفض الصريح يُخرج العرض. «owner_rejected» يبقى في قائمة المالك
+      // حتى النشر، لأن مسوّقاً آخر اختير وما زالت مهلة 72 ساعة قائمة.
+      return !const {'rejected', 'declined', 'owner_declined'}.contains(st);
     }).toList();
   }
 
@@ -330,6 +338,7 @@ class MarketingFlowService {
             photographyByOffer[(o['id'] ?? '').toString()],
         '_marketer_display_name':
             _marketerDisplayName(prof, preferArabic: preferArabicNames),
+        '_marketer_office_name': (prof?['office_name'] ?? '').toString().trim(),
         '_marketer_account_type': (prof?['account_type'] ?? '').toString(),
         '_marketer_entity_label':
             _contractEntityTypeLabel(prof, preferArabicNames),
@@ -729,7 +738,8 @@ class MarketingFlowService {
           .from('listing_requests')
           .select(
             'id,owner_id,workflow_stage,status,contract_id,preview_property_id,'
-            'contract_started_at,selected_marketer_id,selected_offer_id',
+            'contract_started_at,selected_marketer_id,selected_offer_id,'
+            'permit_deadline_at,permits_due_at,marketer_selected_at,updated_at',
           )
           .eq('preview_property_id', pid)
           .order('updated_at', ascending: false)
@@ -738,7 +748,49 @@ class MarketingFlowService {
       if (row == null) return null;
       return _asMap(row);
     } catch (_) {
-      return null;
+      try {
+        final row = await sb
+            .from('listing_requests')
+            .select(
+              'id,owner_id,workflow_stage,status,contract_id,preview_property_id,'
+              'contract_started_at,selected_marketer_id,selected_offer_id',
+            )
+            .eq('preview_property_id', pid)
+            .order('updated_at', ascending: false)
+            .limit(1)
+            .maybeSingle();
+        if (row == null) return null;
+        return _asMap(row);
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  /// عروض ما زالت بانتظار قرار، ومع العروض المعلّقة بعد انتهاء 72 ساعة.
+  Future<int> ownerActionableOffersCount(
+    String requestId, {
+    required bool includeHeld,
+  }) async {
+    final rid = requestId.trim();
+    if (rid.isEmpty) return 0;
+    try {
+      final rows = await sb
+          .from('listing_offers')
+          .select('status')
+          .eq('request_id', rid);
+      var n = 0;
+      for (final row in _asListOfMaps(rows)) {
+        final st = (row['status'] ?? '').toString().toLowerCase().trim();
+        if (const {'submitted', 'pending', ''}.contains(st)) {
+          n++;
+        } else if (includeHeld && st == 'owner_rejected') {
+          n++;
+        }
+      }
+      return n;
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -1508,9 +1560,181 @@ class MarketingFlowService {
           .maybeSingle();
       final rid = (off?['request_id'] ?? '').toString().trim();
       if (rid.isNotEmpty) {
+        await markSelectionWindow(requestId: rid);
         await flagPriorMarketerIssuedPermitForSupport(requestId: rid);
       }
     } catch (_) {}
+  }
+
+  /// يمدد مهلة التصريح من الآن بالمدة التي يختارها المالك، دون فتح زر العروض.
+  Future<DateTime> grantPermitGraceHours({
+    required String requestId,
+    required int hours,
+  }) async {
+    final uid = _uidOrThrow();
+    final allowed = {12, 24, 48, 72};
+    final span = allowed.contains(hours) ? hours : 24;
+    final until = DateTime.now().toUtc().add(Duration(hours: span));
+    final iso = until.toIso8601String();
+    final patch = <String, dynamic>{
+      'permit_deadline_at': iso,
+      'permits_due_at': iso,
+      'workflow_stage': 'permit_pending',
+      'status': 'permit_pending',
+      'inactive_72h_at': null,
+      'owner_action_required_at': null,
+    };
+    try {
+      await sb
+          .from('listing_requests')
+          .update(patch)
+          .eq('id', requestId)
+          .eq('owner_id', uid);
+    } catch (_) {
+      await sb.from('listing_requests').update({
+        'permit_deadline_at': iso,
+        'workflow_stage': 'permit_pending',
+      }).eq('id', requestId).eq('owner_id', uid);
+    }
+    return until.toLocal();
+  }
+
+  /// يلغي تكليف المسوق الحالي ويعيد الطلب لاستقبال العروض.
+  /// [allowSameMarketer] يُبقي هذا المسوق في السوق مع من لم يقدّم عرضاً.
+  Future<void> cancelMarketingAssignment({
+    required String requestId,
+    required String marketerId,
+    required bool allowSameMarketer,
+    required String note,
+  }) async {
+    final uid = _uidOrThrow();
+    final mid = marketerId.trim();
+    final req = await ownerListingRequestSnapshot(requestId);
+    final published = (req?['workflow_stage'] ?? req?['status'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (published == 'published' || published == 'reserved' || published == 'live') {
+      throw Exception('already_published');
+    }
+    var cleared = false;
+    try {
+      final res = await sb.rpc(
+        'owner_return_request_to_market_with_ack',
+        params: {
+          'p_request_id': requestId,
+          'p_allow_same_marketer': allowSameMarketer,
+          'p_legal_acknowledged': true,
+        },
+      );
+      final map = res is Map ? Map<String, dynamic>.from(res) : const {};
+      cleared = map.isEmpty || map['ok'] == true || map['ok'] == 'true';
+    } catch (_) {
+      cleared = false;
+    }
+    if (!cleared) {
+      await sb.from('listing_requests').update({
+        'workflow_stage': 'waiting_marketers',
+        'status': 'waiting_marketers',
+        'selected_offer_id': null,
+        'selected_marketer_id': null,
+        'permit_deadline_at': null,
+        'allow_previous_marketers_retry': allowSameMarketer,
+        'prev_selected_marketer_id': mid.isEmpty ? null : mid,
+        'exclusive_reopen_marketer_id': null,
+      }).eq('id', requestId).eq('owner_id', uid);
+    }
+    final payload = <String, dynamic>{};
+    final fresh = await ownerListingRequestSnapshot(requestId);
+    final raw = fresh?['payload_json'] ?? fresh?['payload'] ?? req?['payload_json'];
+    if (raw is Map) {
+      payload.addAll(Map<String, dynamic>.from(raw));
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload.addAll(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    final retry = <String>[];
+    final blocked = <String>[];
+    void take(String key, List<String> into) {
+      final v = payload[key];
+      if (v is! List) return;
+      for (final e in v) {
+        final id = '$e'.trim();
+        if (id.isNotEmpty && !into.contains(id)) into.add(id);
+      }
+    }
+    take('marketing_retry_marketer_ids', retry);
+    take('marketing_blocked_marketer_ids', blocked);
+    if (mid.isNotEmpty) {
+      if (allowSameMarketer) {
+        if (!retry.contains(mid)) retry.add(mid);
+        blocked.remove(mid);
+      } else {
+        retry.remove(mid);
+        if (!blocked.contains(mid)) blocked.add(mid);
+      }
+    }
+    payload
+      ..['marketing_retry_marketer_ids'] = retry
+      ..['marketing_blocked_marketer_ids'] = blocked
+      ..remove('exclusive_reopen_marketer_id')
+      ..['owner_marketing_decision'] =
+          allowSameMarketer ? 'return_market' : 'exclude_marketer'
+      ..['owner_marketing_marketer_id'] = mid
+      ..['owner_marketing_note'] = note.trim()
+      ..['owner_marketing_decision_at'] =
+          DateTime.now().toUtc().toIso8601String();
+    try {
+      await sb.from('listing_requests').update({
+        'payload_json': payload,
+        'allow_previous_marketers_retry': allowSameMarketer,
+        'selected_offer_id': null,
+        'selected_marketer_id': null,
+        'workflow_stage': 'waiting_marketers',
+        'status': 'waiting_marketers',
+      }).eq('id', requestId).eq('owner_id', uid);
+    } catch (_) {}
+    if (mid.isEmpty) return;
+    try {
+      await sb
+          .from('listing_offers')
+          .update({'status': 'owner_rejected'})
+          .eq('request_id', requestId)
+          .eq('marketer_id', mid)
+          .inFilter('status', [
+        'owner_accepted',
+        'selected',
+        'approved',
+        'submitted',
+        'pending',
+      ]);
+    } catch (_) {}
+  }
+
+  /// تبدأ مهلة 72 ساعة من لحظة الاختيار، وتتكرر مع كل مسوق يُختار.
+  Future<void> markSelectionWindow({
+    required String requestId,
+  }) async {
+    final uid = _uidOrThrow();
+    final start = DateTime.now().toUtc();
+    final due = start.add(const Duration(hours: 72));
+    final stamp = start.toIso8601String();
+    final until = due.toIso8601String();
+    try {
+      await sb.from('listing_requests').update({
+        'marketer_selected_at': stamp,
+        'permit_deadline_at': until,
+        'permits_due_at': until,
+      }).eq('id', requestId).eq('owner_id', uid);
+    } catch (_) {
+      try {
+        await sb.from('listing_requests').update({
+          'permit_deadline_at': until,
+        }).eq('id', requestId).eq('owner_id', uid);
+      } catch (_) {}
+    }
   }
 
   Future<Map<String, dynamic>> marketerGrant72hOpportunity(
@@ -2226,7 +2450,18 @@ class MarketingFlowService {
       );
       return;
     } catch (_) {
-      // قاعدة قديمة بدون باراميتر النوع / RPC: تحديث مباشر + إشعار (قد تفشل حسب RLS).
+      try {
+        await sb.rpc(
+          'owner_decline_listing_offer',
+          params: {
+            'p_offer_id': offerId,
+            'p_reason': reason.isEmpty ? null : reason,
+          },
+        );
+        return;
+      } catch (_) {
+        // تحديث مباشر + إشعار إن لم يقبل الخادم الدالة.
+      }
     }
     await sb
         .from('listing_offers')
@@ -2253,6 +2488,133 @@ class MarketingFlowService {
           isApology: k == 'apology',
         );
       }
+    } catch (_) {}
+  }
+
+  /// بعد رفض عرض: إن لم يبقَ عرض معلّق يُعاد الطلب فوراً إلى انتظار المسوقين.
+  /// السماح يعيد الطلب لذلك المسوق فقط، والمنع يخفيه عنه وحده.
+  Future<bool> settleOwnerDeclineVisibility({
+    required String requestId,
+    required String marketerId,
+    required bool allowRetry,
+  }) async {
+    final uid = _uidOrThrow();
+    final mid = marketerId.trim();
+    final pending = await ownerOffers(requestId);
+    final req = await ownerListingRequestSnapshot(requestId);
+    final banned = req?['banned_under_review'] == true;
+    final stageNow = (req?['workflow_stage'] ?? '').toString().trim().toLowerCase();
+    if (banned || stageNow == 'cancelled') return false;
+    final payload = <String, dynamic>{};
+    final raw = req?['payload_json'] ?? req?['payload'];
+    if (raw is Map) {
+      payload.addAll(Map<String, dynamic>.from(raw));
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          payload.addAll(Map<String, dynamic>.from(decoded));
+        }
+      } catch (_) {}
+    }
+
+    List<String> idsOf(String key) {
+      final v = payload[key];
+      if (v is! List) return <String>[];
+      return v
+          .map((e) => '$e'.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet()
+          .toList();
+    }
+
+    final retry = idsOf('marketing_retry_marketer_ids');
+    final blocked = idsOf('marketing_blocked_marketer_ids');
+    if (mid.isNotEmpty) {
+      if (allowRetry) {
+        if (!retry.contains(mid)) retry.add(mid);
+        blocked.remove(mid);
+      } else {
+        retry.remove(mid);
+        if (!blocked.contains(mid)) blocked.add(mid);
+      }
+    }
+
+    final returned = pending.isEmpty;
+    if (returned) {
+      final history = await ownerOffers(requestId, includeDeclined: true);
+      for (final row in history) {
+        final offeredBy = (row['marketer_id'] ?? '').toString().trim();
+        if (offeredBy.isEmpty || retry.contains(offeredBy)) continue;
+        if (!blocked.contains(offeredBy)) blocked.add(offeredBy);
+      }
+      payload.remove('exclusive_reopen_marketer_id');
+    }
+    payload['marketing_retry_marketer_ids'] = retry;
+    payload['marketing_blocked_marketer_ids'] = blocked;
+
+    final patch = <String, dynamic>{
+      'allow_previous_marketers_retry': false,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'payload_json': payload,
+    };
+    if (returned) {
+      patch['workflow_stage'] = 'waiting_marketers';
+      patch['status'] = 'waiting_marketers';
+      patch['selected_offer_id'] = null;
+      patch['selected_marketer_id'] = null;
+      patch['exclusive_reopen_marketer_id'] = null;
+    }
+
+    Future<void> write(Map<String, dynamic> data) {
+      return sb
+          .from('listing_requests')
+          .update(data)
+          .eq('id', requestId)
+          .eq('owner_id', uid);
+    }
+
+    try {
+      await write(patch);
+    } catch (_) {
+      final slim = Map<String, dynamic>.from(patch)
+        ..remove('exclusive_reopen_marketer_id')
+        ..remove('payload_json')
+        ..remove('selected_offer_id')
+        ..remove('selected_marketer_id');
+      try {
+        await write(slim);
+      } catch (_) {}
+    }
+    return returned;
+  }
+
+  /// يحفظ أن إقرار إعادة فتح العروض ظهر لهذه الدورة، دون لمس updated_at حتى لا تُعاد مهلة 72 ساعة.
+  Future<void> recordOffersReopenAck({
+    required String requestId,
+    required String cycleKey,
+  }) async {
+    final uid = _uidOrThrow();
+    final key = cycleKey.trim();
+    if (key.isEmpty) return;
+    final req = await ownerListingRequestSnapshot(requestId);
+    final payload = <String, dynamic>{};
+    final raw = req?['payload_json'] ?? req?['payload'];
+    if (raw is Map) {
+      payload.addAll(Map<String, dynamic>.from(raw));
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload.addAll(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    payload['offers_reopen_ack_cycle'] = key;
+    payload['offers_reopen_ack_at'] =
+        DateTime.now().toUtc().toIso8601String();
+    try {
+      await sb.from('listing_requests').update({
+        'payload_json': payload,
+      }).eq('id', requestId).eq('owner_id', uid);
     } catch (_) {}
   }
 

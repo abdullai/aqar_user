@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/notifications/in_app_notification_catalog.dart';
 import '../services/marketing_flow_service.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// طلب معاينة العقار: المهتم يقترح وقتاً، والمعلن يؤكد أو يعتذر أو يقترح وقتاً بديلاً.
 /// كل خطوة تُسجَّل وتُشعِر الطرف الآخر داخل التطبيق (الخادم هو المرجع في التحقق).
@@ -97,7 +98,7 @@ class _PropertyViewingPanelState extends State<PropertyViewingPanel> {
 
   void _toast(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    AppNotice.offer(context, SnackBar(content: Text(m)));
   }
 
   String _err(Object e) {

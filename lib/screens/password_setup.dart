@@ -34,6 +34,7 @@ import '../services/fal_license_service.dart';
 import '../models/fal_license_verify_result.dart';
 import '../core/government/nafath_models.dart';
 import '../widgets/nafath_login_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PasswordSetupScreen extends StatefulWidget {
   const PasswordSetupScreen({super.key});
@@ -1862,7 +1863,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                       ? 'تم إنشاء الحساب. افتح البريد لتأكيده ثم سجّل الدخول.'
                       : 'Account created. Confirm email then sign in.'));
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(successMsg),
@@ -2071,7 +2072,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
               color: _bankColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               appGlyph(Icons.person_add_alt_1_rounded),
               color: _bankColor,
               size: 22,
@@ -2491,7 +2492,7 @@ class _PasswordSetupScreenState extends State<PasswordSetupScreen> {
                     message: _isAr
                         ? 'هوية موثقة عبر نفاذ'
                         : 'Identity verified with Nafath',
-                    child: const Icon(
+                    child: Icon(
                       appGlyph(Icons.verified_rounded),
                       color: _bankColor,
                     ),

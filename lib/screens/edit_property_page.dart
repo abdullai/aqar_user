@@ -41,6 +41,7 @@ import '../widgets/property_type_hierarchy_picker.dart';
 import '../widgets/equal_option_tile_grid.dart';
 import '../widgets/stable_select_chip.dart';
 import 'photo_shoot_book_page.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// مطابقة لأسماء `saudi_locations.json` (كما في إضافة إعلان).
 const List<String> _kEditQuickCityAr = ['الرياض', 'جدة', 'مكة المكرمة'];
@@ -583,7 +584,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
     final cs = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: isError ? cs.error : null,

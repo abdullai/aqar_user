@@ -25,7 +25,7 @@ import '../core/utils/date_helper.dart';
 import '../core/utils/display_ids.dart';
 import '../core/utils/users_profiles_safe_select.dart';
 import '../theme.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/listing/request_summary_table.dart';
 import '../widgets/listing_marketing_tracking_sheet.dart';
@@ -858,7 +858,7 @@ class _MarketerRequestDetailsPageState
 
   Widget _buildBody() {
     if (_loading && _invite == null) {
-      return const Center(child: AppLogoLoading());
+      return const DetailPageSkeleton();
     }
 
     if (_err != null && _invite == null) {

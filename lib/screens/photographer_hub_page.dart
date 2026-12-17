@@ -13,7 +13,7 @@ import '../l10n/app_localizations.dart';
 import '../services/photographer_service.dart';
 import '../services/in_app_notification_hub.dart';
 import '../services/subscription_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/aqar_text_field.dart';
 import '../widgets/saudi_riyal_symbol_icon.dart';
@@ -21,6 +21,7 @@ import '../widgets/certified_photographer_name.dart';
 import 'subscriptions/subscriptions_root_screen.dart';
 import 'photographer_deliver_page.dart';
 import 'photographer_join_page.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PhotographerHubPage extends StatefulWidget {
   const PhotographerHubPage({
@@ -484,7 +485,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       await _svc.expireStaleShoots();
       await _reload();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerAcceptWindowExpired)),
       );
       return;
@@ -527,7 +528,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       await _reload();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }
@@ -536,7 +537,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
   Future<void> _deliver(PhotoShootRequest r) async {
     final l10n = AppLocalizations.of(context)!;
     if (r.propertyId.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerNeedListing)),
       );
       return;
@@ -584,7 +585,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       await _reload();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }
@@ -669,7 +670,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
   Widget _requesterRequestsPane() {
     final requests = _filteredShoots(_requesterShots);
     if (_loading && _requesterShots.isEmpty) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 5, topPadding: 12);
     }
     if (requests.isEmpty) {
       return Center(
@@ -706,7 +707,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       await _svc.respondToPhotoShootOffer(offerId: offerId, accept: accept);
       await _reload(silent: true);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(accept
               ? (_isAr ? 'تم اختيار عرض المصوّر.' : 'Photographer selected.')
@@ -715,7 +716,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }
@@ -943,7 +944,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       await _reload(silent: true);
       if (!mounted) return;
       _tabs.animateTo(1);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr
               ? 'أُرسل العرض وأُضيف إلى عروضي.'
@@ -952,7 +953,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     }
@@ -1253,7 +1254,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
 
   Widget _providerPane(AppLocalizations l10n) {
     if (_providerLoading || (_loading && _profile == null)) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 5, topPadding: 12);
     }
     if (_profile == null || !_profile!.isVerified) {
       return PhotographerJoinPage(lang: widget.lang, embedAppBar: true);

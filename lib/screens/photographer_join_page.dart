@@ -13,6 +13,7 @@ import '../services/saudi_locations_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/aqar_text_field.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 class PhotographerJoinPage extends StatefulWidget {
   const PhotographerJoinPage({
@@ -116,7 +117,7 @@ class _PhotographerJoinPageState extends State<PhotographerJoinPage> {
       setState(() => _certs.add(path));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     } finally {
@@ -127,7 +128,7 @@ class _PhotographerJoinPageState extends State<PhotographerJoinPage> {
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context)!;
     if (!_policy) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerPolicyRequired)),
       );
       return;
@@ -160,13 +161,13 @@ class _PhotographerJoinPageState extends State<PhotographerJoinPage> {
         longitude: lng,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(l10n.photographerJoinSubmitted)),
       );
       await _boot();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(RpcUserMessage.of(e, isAr: _isAr))),
       );
     } finally {

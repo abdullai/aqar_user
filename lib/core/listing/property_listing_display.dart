@@ -297,10 +297,10 @@ abstract final class PropertyListingDisplay {
           areaIcon: Icons.date_range_outlined,
         );
       case 'yearly_rent':
-        return const _PurposeTokens(
+        return _PurposeTokens(
           labelAr: 'إيجار سنوي',
           labelEn: 'Yearly rent',
-          accent: Color(0xFF1D4ED8),
+          accent: const Color(0xFF1D4ED8),
           areaIcon: appGlyph(Icons.event_repeat_outlined),
         );
       case 'investment':

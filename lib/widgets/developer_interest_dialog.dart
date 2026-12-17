@@ -5,6 +5,7 @@ import '../core/gestures/app_keyboard_popups.dart';
 import '../l10n/app_localizations.dart';
 import '../services/photographer_service.dart';
 import 'aqar_text_field.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 Future<void> showDeveloperComingSoonDialog({
   required BuildContext context,
@@ -75,7 +76,7 @@ Future<void> showDeveloperComingSoonDialog({
       developmentType: d,
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(content: Text(t.developerInterestSaved)),
     );
   } finally {

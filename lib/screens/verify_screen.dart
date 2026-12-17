@@ -31,6 +31,8 @@ import '../core/session/web_auth_tab_guard.dart';
 import '../core/config/app_config.dart';
 import '../core/utils/date_helper.dart';
 import '../main.dart' show suspendAutoLock;
+import '../widgets/app_notice.dart';
+import '../widgets/signing_in_overlay.dart';
 
 import '../services/fast_login_service.dart';
 import '../services/inactivity_service.dart';
@@ -225,6 +227,9 @@ class _VerifyScreenState extends State<VerifyScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SigningInOverlay.dismiss();
+    });
     // Prevent web auto-lock/sign-out during OTP or Chrome password checkup.
     suspendAutoLock.value = true;
     unawaited(InactivityService.stampFreshActivity());
@@ -737,14 +742,7 @@ class _VerifyScreenState extends State<VerifyScreen>
 
   void _toast(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(msg),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    AppNotice.show(msg);
   }
 
   String _greeting() => _isAr ? 'مرحباً بك' : 'Welcome';

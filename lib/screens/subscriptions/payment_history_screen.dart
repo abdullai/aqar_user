@@ -12,9 +12,10 @@ import '../../core/utils/app_money.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/billing_transaction_repository.dart';
 import '../../services/invoice_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import 'invoice_detail_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تبويبات سجل المدفوعات حسب الحالة الحقيقية للعملية.
 enum PaymentTab { success, oneTime, refunded, pending, failed }
@@ -189,7 +190,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       final rows = _currentTabRows;
       if (rows.isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content:
                 Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
@@ -212,7 +213,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         ),
       ]);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(_isAr ? 'تم تصدير Excel' : 'Excel exported'),
         ),
@@ -228,7 +229,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       final rows = _currentTabRows;
       if (rows.isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content:
                 Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
@@ -257,7 +258,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       final rows = _currentTabRows;
       if (rows.isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content:
                 Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
@@ -276,7 +277,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         XFile.fromData(bytes, mimeType: mimeType, name: name),
       ]);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             excelStyle
@@ -348,7 +349,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       }
       if (!mounted) return;
       setState(() => _selectedIds.clear());
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             archive
@@ -362,7 +363,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       await _loadAll();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content:
               Text('${_isAr ? 'تعذر تنفيذ العملية' : 'Action failed'}: $e'),
@@ -529,7 +530,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 6, topPadding: 12);
     }
 
     return Column(

@@ -31,6 +31,7 @@ class ListingMediaGallery extends StatefulWidget {
     this.watermark,
     this.watermarkBuilder,
     this.emptyChild,
+    this.coverOverlays = const [],
   });
 
   final List<String> imageUrls;
@@ -51,6 +52,9 @@ class ListingMediaGallery extends StatefulWidget {
   final Widget? watermark;
   final Widget? Function(BuildContext context, int index)? watermarkBuilder;
   final Widget? emptyChild;
+
+  /// عناصر تُرسم على إطار الغلاف فقط، لا على شريط المصغّرات تحته.
+  final List<Widget> coverOverlays;
 
   @override
   State<ListingMediaGallery> createState() => _ListingMediaGalleryState();
@@ -301,6 +305,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
               ),
             ),
           ),
+        ...widget.coverOverlays,
       ],
     );
 

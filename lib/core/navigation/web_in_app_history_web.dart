@@ -8,7 +8,7 @@ void Function({required bool isForward, required bool leavingOrigin})?
 StreamSubscription<html.Event>? _sub;
 int _idx = 0;
 int _hold = 0;
-int? _programmaticBackTarget;
+int _programmaticBackPending = 0;
 Timer? _programmaticBackTimer;
 
 void installWebInAppHistory({
@@ -19,7 +19,7 @@ void installWebInAppHistory({
   _sub?.cancel();
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackTarget = null;
+  _programmaticBackPending = 0;
   _hold = 0;
   try {
     html.window.history.scrollRestoration = 'manual';
@@ -53,7 +53,7 @@ void disposeWebInAppHistory() {
   _onTraverse = null;
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackTarget = null;
+  _programmaticBackPending = 0;
   _hold = 0;
 }
 
@@ -73,10 +73,11 @@ void webInAppHistoryGoBack() {
   // لا نغادر أصل التطبيق عند إغلاق صفحة داخلية (تفاصيل/خريطة).
   if (_idx <= 1) return;
   final previousIndex = _idx - 1;
+  // كل history.back من زر X يُبتلع لاحقاً. عدّاد حتى لا يُغلق popstate الثاني صفحة أخرى.
+  _programmaticBackPending++;
   _programmaticBackTimer?.cancel();
-  _programmaticBackTarget = previousIndex;
   _programmaticBackTimer = Timer(const Duration(seconds: 2), () {
-    _programmaticBackTarget = null;
+    _programmaticBackPending = 0;
     _programmaticBackTimer = null;
   });
   final currentIndex = _idx;
@@ -85,6 +86,7 @@ void webInAppHistoryGoBack() {
     html.window.history.back();
   } catch (_) {
     _idx = currentIndex;
+    if (_programmaticBackPending > 0) _programmaticBackPending--;
     _clearProgrammaticBack();
   }
 }
@@ -114,7 +116,7 @@ void webInAppHistorySealAuth({
 }) {
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackTarget = null;
+  _programmaticBackPending = 0;
   _idx = 0;
   try {
     final loc = html.window.location;
@@ -133,11 +135,12 @@ void webInAppHistorySealAuth({
 
 void _onPopState(html.Event _) {
   final i = _readIndex(html.window.history.state);
-  // رجوع زر X يزامن التاريخ فقط. أي popstate بعده لا يُغلق طبقة ثانية
-  // ولا يعيد الرئيسية — حتى لو لم يطابق رقم الحالة.
-  if (_programmaticBackTarget != null) {
+  // رجوع زر X يزامن التاريخ فقط. كل popstate ناتج عنه يُبتلع
+  // حتى لا تُغلق الصفحة التي تحتها ولا تُفتح الرئيسية.
+  if (_programmaticBackPending > 0) {
+    _programmaticBackPending--;
     if (i != null) _idx = i;
-    _clearProgrammaticBack();
+    if (_programmaticBackPending == 0) _clearProgrammaticBack();
     return;
   }
   if (_hold > 0) {
@@ -194,5 +197,5 @@ Map<String, dynamic> _stateWithIndex(dynamic state, int index) {
 void _clearProgrammaticBack() {
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackTarget = null;
+  _programmaticBackPending = 0;
 }

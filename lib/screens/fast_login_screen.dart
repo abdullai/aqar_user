@@ -25,6 +25,7 @@ import '../services/session_tracking_service.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/theme/app_text_scale.dart';
 import '../widgets/auth_top_chrome.dart';
+import '../widgets/signing_in_overlay.dart';
 import '../widgets/foreign_lock_keep_dialog.dart';
 import '../widgets/login_known_user_hero.dart';
 import '../widgets/nafath_login_sheet.dart';
@@ -325,6 +326,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       if (!restoredOwner ||
           !await FastLoginService.sessionMatchesDeviceLock()) {
         if (!mounted) return;
+        SigningInOverlay.dismiss();
         await showAppDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -359,6 +361,7 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     if (!confirmed.fullyAuthenticated) {
       InactivityAuthLanding.release();
       if (!mounted) return;
+      SigningInOverlay.dismiss();
       Navigator.pushReplacementNamed(context, '/login');
       return;
     }
@@ -367,12 +370,12 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     await AccountCompletionService.clearEnrollmentDeferred();
     if (!mounted) return;
     final isAr = langNotifier.value != 'en';
-    await LoginSuccessBanner.showOrQueue(null, isAr: isAr);
-    if (!mounted) return;
+    SigningInOverlay.dismiss();
     await ReturnAfterAuth.navigatePostAuthOrDefault(
       Navigator.of(context),
       '/userDashboard',
     );
+    await LoginSuccessBanner.showOrQueue(null, isAr: isAr);
 
     final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
     final username = (_username ?? '').trim();
@@ -424,15 +427,21 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       _busy = true;
       _err = false;
     });
+    SigningInOverlay.show(context, isAr: _isAr);
 
     final ok = await FastLoginService.verifyPin(pin);
 
-    if (!mounted) return;
-    setState(() => _busy = false);
+    if (!mounted) {
+      SigningInOverlay.dismiss();
+      return;
+    }
 
     if (ok) {
       await _goUnlockedHome(loginMethod: 'pin_fast');
+      SigningInOverlay.dismiss();
     } else {
+      SigningInOverlay.dismiss();
+      setState(() => _busy = false);
       final rem = await FastLoginService.pinLockRemainingSeconds();
       if (!mounted) return;
       setState(() {
@@ -645,10 +654,11 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       if (!enabled) return;
       final next = FastLoginService.normalizeDigits(_pin + digit);
       if (next.length > _pinLen) return;
-      _pin = next;
+      setState(() {
+        _pin = next;
+        _err = false;
+      });
       _pinController.text = next;
-      if (_err) setState(() => _err = false);
-      if (next.length == _pinLen) unawaited(_submitPin());
     }
 
     void backspace() {
@@ -873,12 +883,14 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                         autofocus: false,
                         hideSystemKeyboard: true,
                         onChanged: (value) {
-                          if (!mounted) return;
-                          _pin = value;
-                          if (_err) setState(() => _err = false);
-                          if (value.length == _pinLen &&
-                              !_busy &&
-                              _pinLockSec == 0) {
+                          if (!mounted || _busy) return;
+                          final next = FastLoginService.normalizeDigits(value);
+                          setState(() {
+                            _pin = next;
+                            _err = false;
+                          });
+                          if (next.length == _pinLen && _pinLockSec == 0) {
+                            SigningInOverlay.show(context, isAr: _isAr);
                             unawaited(_submitPin());
                           }
                         },

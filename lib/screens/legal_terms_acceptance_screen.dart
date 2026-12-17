@@ -8,6 +8,7 @@ import '../core/config/app_config.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show themeModeNotifier;
 import 'platform_policies_screen.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// موافقة مختصرة على الشروط والخصوصية والكوكيز — بأسلوب شاشة القبول
 /// (خانات إلزامية + روابط للمستندات + زر استمرار معطّل حتى التأشير).
@@ -80,7 +81,7 @@ class _LegalTermsAcceptanceScreenState
     final version = (widget.legal['version'] ?? '').toString().trim();
     if (version.isEmpty) {
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(milliseconds: 2200),

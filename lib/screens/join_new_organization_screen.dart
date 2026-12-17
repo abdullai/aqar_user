@@ -7,6 +7,7 @@ import '../core/org/org_join_qr_payload.dart';
 import '../services/org_team_service.dart';
 import '../widgets/team_membership_gate.dart';
 import '../widgets/org_team_join_scan_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 final _uuidLike = RegExp(r'^[0-9a-fA-F-]{36}$');
 
@@ -65,7 +66,7 @@ class _JoinNewOrganizationScreenState extends State<JoinNewOrganizationScreen> {
       }
       if (!mounted) return;
       if (res['ok'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               _isAr
@@ -77,7 +78,7 @@ class _JoinNewOrganizationScreenState extends State<JoinNewOrganizationScreen> {
         Navigator.pop(context);
       } else {
         final err = '${res['error'] ?? 'failed'}';
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.offer(context, 
           SnackBar(
             content: Text(
               TeamMembershipGate.mapJoinErrorMessage(err, isAr: _isAr),

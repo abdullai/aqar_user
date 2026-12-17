@@ -15,6 +15,7 @@ import '../../widgets/app_page_close_button.dart';
 import '../../widgets/in_app_tour_viewer.dart';
 import '../../widgets/listing_media_gallery.dart';
 import '../../widgets/property_video_sheet.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// شاشة كاملة من «السوق العقاري»: معاينة + مقاييس + (اختياري) مراسلة واتساب + تقديم عرض.
 class MarketerMarketOfferHubPage extends StatelessWidget {
@@ -98,7 +99,7 @@ class MarketerMarketOfferHubPage extends StatelessWidget {
   Future<void> _openWhatsApp(BuildContext context) async {
     final digits = _waDigits(ownerPhoneRaw);
     if (digits.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content: Text(
             isAr ? 'لا يتوفر رقم جوال للمالك.' : 'Owner phone not available.',
@@ -112,7 +113,7 @@ class MarketerMarketOfferHubPage extends StatelessWidget {
     );
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
         context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           content:
               Text(isAr ? 'تعذّر فتح واتساب.' : 'Could not open WhatsApp.'),

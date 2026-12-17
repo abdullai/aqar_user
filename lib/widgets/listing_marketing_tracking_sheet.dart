@@ -17,6 +17,7 @@ import '../l10n/app_localizations.dart';
 import '../services/marketing_flow_service.dart';
 import 'app_logo_loading.dart';
 import 'listing/request_summary_table.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 String _formatTrackDate(DateTime? dt, bool isAr) {
   if (dt == null) return '—';
@@ -642,7 +643,7 @@ class _ListingMarketingTrackingBodyState
             _loadErrorSnackShown = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!context.mounted) return;
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              AppNotice.offer(context, 
                 SnackBar(
                   content: Text(
                     widget.isAr

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/input/locale_text_input_guard.dart';
+import 'app_notice.dart';
 
 /// دمج [InputDecoration] مع ثيم التطبيق — حدود موحّدة دون تضارب ألوان.
 InputDecoration aqarMergeInputDecoration(
@@ -31,15 +32,8 @@ List<TextInputFormatter> aqarLocaleInputFormatters(
     script: script,
     existing: existing,
     onRejected: () {
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      messenger?.clearSnackBars();
-      messenger?.showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            localeInputRejectionMessage(isAr: isAr, script: script),
-          ),
-        ),
+      AppNotice.show(
+        localeInputRejectionMessage(isAr: isAr, script: script),
       );
     },
   );

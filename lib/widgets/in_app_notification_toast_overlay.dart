@@ -1,11 +1,9 @@
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../services/in_app_notification_hub.dart';
 import '../services/in_app_notification_router.dart';
-import '../widgets/app_page_close_button.dart';
 
 /// يركّب فوق [child] شريط إشعار علوي يختفي تلقائياً أو بالضغط.
 class InAppNotificationToastHost extends StatefulWidget {
@@ -42,7 +40,7 @@ class _InAppNotificationToastHostState extends State<InAppNotificationToastHost>
   void _onToastChanged() {
     _autoHide?.cancel();
     if (InAppNotificationHub.toast.value != null) {
-      _autoHide = Timer(const Duration(seconds: 14), () {
+      _autoHide = Timer(const Duration(seconds: 4), () {
         if (mounted && InAppNotificationHub.toast.value != null) {
           InAppNotificationHub.dismiss();
         }
@@ -71,8 +69,12 @@ class _InAppNotificationToastHostState extends State<InAppNotificationToastHost>
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                  child: _InAppToastCard(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _InAppToastCard(
                     payload: payload,
                     lang: widget.lang,
                     onOpen: () async {
@@ -92,6 +94,8 @@ class _InAppNotificationToastHostState extends State<InAppNotificationToastHost>
                       InAppNotificationHub.dismiss();
                       unawaited(InAppNotificationRouter.markRead(row));
                     },
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -129,85 +133,65 @@ class _InAppToastCard extends StatelessWidget {
     final isAr = lang != 'en';
 
     return Material(
-      color: Colors.transparent,
-      child: GestureDetector(
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) < -120) onDismiss();
-        },
-        child: Container(
+      color: cs.surface,
+      elevation: 8,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onOpen,
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-                color: Colors.black.withValues(alpha: 0.14),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: accent.withValues(alpha: 0.35)),
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onOpen,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(icon, color: accent, size: 26),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+            child: Row(
+              children: [
+                Icon(icon, color: accent, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13.5,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (body.trim().isNotEmpty)
                         Text(
-                          title,
+                          body,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
-                        if (body.trim().isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            body,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                ),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            height: 1.25,
+                            color: cs.onSurfaceVariant,
                           ),
-                        ],
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            TextButton.icon(
-                              onPressed: onOpen,
-                              icon: Icon(appGlyph(Icons.open_in_new_rounded), size: 18),
-                              label: Text(isAr ? 'فتح' : 'Open'),
-                            ),
-                            const Spacer(),
-                            AppPageCloseButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: onDismiss,
-                            ),
-                          ],
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: isAr ? 'إغلاق' : 'Close',
+                  onPressed: onDismiss,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

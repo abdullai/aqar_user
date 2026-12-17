@@ -111,9 +111,7 @@ void listenMoyasarReturnOnPageLoad(void Function(Moyasar3dsResult) onResult) {
 
     onResult(
       Moyasar3dsResult(
-        status: paymentId.isNotEmpty
-            ? 'paid'
-            : (status.isNotEmpty ? status : 'return'),
+        status: status.isNotEmpty ? status : 'return',
         paymentId: paymentId,
       ),
     );

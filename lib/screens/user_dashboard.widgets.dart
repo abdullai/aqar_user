@@ -1760,7 +1760,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
     if (v.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: v));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(isAr ? 'تم النسخ' : 'Copied'),
@@ -2683,7 +2683,7 @@ class _RealEstateCard extends StatelessWidget {
     if (v.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: v));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.offer(context, 
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(isAr ? 'تم النسخ' : 'Copied'),
@@ -3055,13 +3055,192 @@ class _RealEstateCard extends StatelessWidget {
 
     final showOwnerOverflow =
         showEditDelete && (onEditProperty != null || onDeleteProperty != null);
+    final coverImagePaths = PropertyListingDisplay.propertyCardImagePaths(property);
+    final coverHasVideo = (property.videoUrl ?? '').trim().isNotEmpty;
+    final coverHasTour = property.showsVirtualTourBadge;
+    final coverMediaCount = coverImagePaths.length +
+        (coverHasVideo ? 1 : 0) +
+        (coverHasTour ? 1 : 0);
+    final showFavoriteOnCover = !_listingCompletedDealForFavorites(property);
+    final coverSideInset = (property.isAuction ||
+            property.needsPhotographerShoot ||
+            property.isFeatured == true)
+        ? 78.0
+        : 10.0;
+    Widget coverDivider() => Container(
+          width: 1,
+          height: 16,
+          color: Colors.white.withValues(alpha: 0.24),
+        );
 
     return Stack(
       fit: StackFit.expand,
       children: [
         _PropertyImage(
           key: ValueKey<String>('property-media-${property.id}'),
-          urls: PropertyListingDisplay.propertyCardImagePaths(property),
+          urls: coverImagePaths,
+          coverOverlays: [
+            if (property.isAuction)
+              Positioned(
+                bottom: 8,
+                left: isAr ? null : 8,
+                right: isAr ? 8 : null,
+                child: CardImagePulseBadge(
+                  label: isAr ? 'مزايدة' : 'Auction',
+                  color: const Color(0xFFEA580C),
+                  icon: Icons.gavel_rounded,
+                ),
+              ),
+            if (property.needsPhotographerShoot)
+              Positioned(
+                bottom: property.isAuction ? 44 : 8,
+                left: isAr ? 8 : null,
+                right: isAr ? null : 8,
+                child: CardImagePulseBadge(
+                  label: property.photographerShootBadge(isAr: isAr),
+                  color: const Color(0xFF0F766E),
+                  icon: Icons.photo_camera_outlined,
+                ),
+              ),
+            if (property.isFeatured == true)
+              PositionedDirectional(
+                bottom: 8,
+                end: 8,
+                child: CatalogFeaturedBadge(isAr: isAr),
+              ),
+            Positioned(
+              left: coverSideInset,
+              right: coverSideInset,
+              bottom: 6,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Material(
+                    elevation: 2,
+                    color: Colors.black.withValues(alpha: 0.64),
+                    borderRadius: BorderRadius.circular(999),
+                    clipBehavior: Clip.antiAlias,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (showFavoriteOnCover)
+                          IconButton(
+                            tooltip: favorite
+                                ? (isAr ? 'إزالة من المفضلة' : 'Remove favorite')
+                                : (isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 32,
+                            ),
+                            onPressed: onToggleFav,
+                            icon: Icon(
+                              favorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: favorite
+                                  ? const Color(0xFFFF4B5C)
+                                  : Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                        if (showFavoriteOnCover) coverDivider(),
+                        if (coverMediaCount > 0)
+                          Tooltip(
+                            message: isAr
+                                ? 'الوسائط: $coverMediaCount'
+                                : 'Media: $coverMediaCount',
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 8,
+                                end: 8,
+                                top: 7,
+                                bottom: 7,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    coverHasVideo
+                                        ? Icons.perm_media_outlined
+                                        : Icons.photo_outlined,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$coverMediaCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11,
+                                      height: 1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (coverMediaCount > 0) coverDivider(),
+                        Tooltip(
+                          message: isAr
+                              ? 'عدد المشاهدات: ${property.views}'
+                              : 'Views: ${property.views}',
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 8,
+                              end: 8,
+                              top: 7,
+                              bottom: 7,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${property.views}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (coverImagePaths.isNotEmpty ||
+                            coverHasVideo ||
+                            coverHasTour) ...[
+                          coverDivider(),
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 8,
+                              end: 8,
+                            ),
+                            child: ListingMediaStoryOrbit(
+                              hasImage: coverImagePaths.isNotEmpty,
+                              hasVideo: coverHasVideo,
+                              hasTour: coverHasTour,
+                              isAr: isAr,
+                              embedInBar: true,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
           fit: BoxFit.cover,
           videoPathOrUrl: property.videoUrl,
           preferVideoCover:
@@ -3104,157 +3283,6 @@ class _RealEstateCard extends StatelessWidget {
                   }
                 }
               : null,
-        ),
-        ListingMediaStoryOrbit(
-          hasImage: ListingMediaUrls.propertyHasRealMedia(property) &&
-              PropertyListingDisplay.propertyCardImagePaths(property)
-                  .isNotEmpty,
-          hasVideo: (property.videoUrl ?? '').trim().isNotEmpty,
-          hasTour: property.showsVirtualTourBadge,
-          isAr: isAr,
-        ),
-        if (property.isAuction)
-          Positioned(
-            bottom: 8,
-            left: isAr ? null : 8,
-            right: isAr ? 8 : null,
-            child: CardImagePulseBadge(
-              label: isAr ? 'مزايدة' : 'Auction',
-              color: const Color(0xFFEA580C),
-              icon: Icons.gavel_rounded,
-            ),
-          ),
-        if (property.needsPhotographerShoot)
-          Positioned(
-            bottom: property.isAuction ? 44 : 8,
-            left: isAr ? 8 : null,
-            right: isAr ? null : 8,
-            child: CardImagePulseBadge(
-              label: property.photographerShootBadge(isAr: isAr),
-              color: const Color(0xFF0F766E),
-              icon: Icons.photo_camera_outlined,
-            ),
-          ),
-        if (property.isFeatured == true)
-          PositionedDirectional(
-            bottom: 8,
-            end: 8,
-            child: CatalogFeaturedBadge(isAr: isAr),
-          ),
-        // عدد الصور أسفل منتصف الصورة.
-        PositionedDirectional(
-          top: 52,
-          start: 8,
-          child: IgnorePointer(
-            child: Tooltip(
-              message: isAr
-                  ? 'عدد المشاهدات: ${property.views}'
-                  : 'Views: ${property.views}',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.68),
-                  borderRadius: BorderRadius.circular(999),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.28)),
-                ),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.visibility_outlined,
-                        size: 15,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${property.views}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          height: 1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: 7,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: Material(
-              elevation: 2,
-              color: Colors.black.withValues(alpha: 0.64),
-              borderRadius: BorderRadius.circular(999),
-              clipBehavior: Clip.antiAlias,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!_listingCompletedDealForFavorites(property))
-                    IconButton(
-                      tooltip: favorite
-                          ? (isAr ? 'إزالة من المفضلة' : 'Remove favorite')
-                          : (isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      constraints:
-                          const BoxConstraints.tightFor(width: 38, height: 34),
-                      onPressed: onToggleFav,
-                      icon: Icon(
-                        favorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color:
-                            favorite ? const Color(0xFFFF4B5C) : Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                  if (!_listingCompletedDealForFavorites(property))
-                    Container(
-                      width: 1,
-                      height: 16,
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: 9,
-                      end: 10,
-                      top: 7,
-                      bottom: 7,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.perm_media_outlined,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${PropertyListingDisplay.propertyCardImagePaths(property).length + ((property.videoUrl ?? '').trim().isEmpty ? 0 : 1) + (property.showsVirtualTourBadge ? 1 : 0)}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 11,
-                            height: 1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
         if (showOwnerOverflow)
           PositionedDirectional(
@@ -3753,8 +3781,8 @@ class _RealEstateCard extends StatelessWidget {
                 if (PropertyListingDisplay.showMarketerVerifiedBadge(
                   property,
                 ))
-                  const Padding(
-                    padding: EdgeInsetsDirectional.only(start: 4),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
                     child: Icon(
                       appGlyph(Icons.verified_rounded),
                       size: 17,
@@ -4414,6 +4442,7 @@ class _PropertyImage extends StatelessWidget {
 
   /// عند true مع فيديو: يبدأ المعرض بشريحة الفيديو.
   final bool preferVideoCover;
+  final List<Widget> coverOverlays;
 
   const _PropertyImage({
     super.key,
@@ -4429,6 +4458,7 @@ class _PropertyImage extends StatelessWidget {
     this.photographerMediaAttributions = const {},
     this.photographerMediaPaths = const [],
     this.preferVideoCover = false,
+    this.coverOverlays = const [],
   });
 
   static const String _imagesBucket = 'property-images';
@@ -4551,6 +4581,7 @@ class _PropertyImage extends StatelessWidget {
                     ),
                   )),
       onOpenImage: onImageTap,
+      coverOverlays: coverOverlays,
       watermarkBuilder: (context, index) => index < cleanUrls.length
           ? _photographerWatermark(cleanUrls[index])
           : null,

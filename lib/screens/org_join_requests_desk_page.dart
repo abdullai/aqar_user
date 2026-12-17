@@ -12,7 +12,8 @@ import '../l10n/app_localizations.dart';
 import '../services/org_notification_service.dart';
 import '../services/org_team_service.dart';
 import '../widgets/team_invite_member_dialog.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// طلبات انضمام الفريق (دعوات هوية + جوال) — للمالك فقط.
 class OrgJoinRequestsDeskPage extends StatefulWidget {
@@ -141,12 +142,12 @@ class _OrgJoinRequestsDeskPageState extends State<OrgJoinRequestsDeskPage> {
     mobCtrl.dispose();
     if (!mounted) return;
     if (res['ok'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'تم التحديث' : 'Updated')),
       );
       await _reload();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(content: Text('${res['error'] ?? 'error'}')),
       );
     }
@@ -248,7 +249,7 @@ class _OrgJoinRequestsDeskPageState extends State<OrgJoinRequestsDeskPage> {
     final t = AppLocalizations.of(context)!;
 
     if (_loading) {
-      return const Center(child: AppLogoLoading());
+      return const CartRowSkeletonList(count: 5, topPadding: 12);
     }
 
     if (!_isOwner) {

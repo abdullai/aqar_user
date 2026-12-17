@@ -220,7 +220,15 @@ bool _marketerOfferBlocksInviteRound(
   if (selected.isNotEmpty && selected != marketerUid) return false;
 
   final st = (o['status'] ?? '').toString().toLowerCase().trim();
-  if (<String>{'withdrawn', 'cancelled', 'expired'}.contains(st)) {
+  if (<String>{
+    'withdrawn',
+    'cancelled',
+    'expired',
+    'declined',
+    'rejected',
+    'owner_rejected',
+    'owner_declined',
+  }.contains(st)) {
     return false;
   }
   return true;
@@ -233,6 +241,9 @@ bool _marketerOfferExcludedFromOffersList(
 ) {
   final lostAt = (o['lost_at'] ?? '').toString().trim();
   final status = (o['status'] ?? '').toString().toLowerCase().trim();
+  if (const {'declined', 'rejected', 'owner_declined'}.contains(status)) {
+    return true;
+  }
 
   final reqId =
       (o['request_id'] ?? o['listing_request_id'] ?? '').toString().trim();
@@ -241,6 +252,10 @@ bool _marketerOfferExcludedFromOffersList(
   final stage = (req?['workflow_stage'] ?? '').toString().toLowerCase().trim();
   final prev = (req?['prev_selected_marketer_id'] ?? '').toString().trim();
   final offerMid = (o['marketer_id'] ?? '').toString().trim();
+
+  if (status == 'owner_rejected') {
+    return stage == 'published' || stage == 'reserved' || stage == 'archived';
+  }
 
   if (const {'owner_action_required', 'inactive_72h', 'inactive72h'}
       .contains(stage)) {
@@ -677,15 +692,6 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       if (!mounted) return;
       _ss(() {
         _marketerPublisherHubMode = c.index;
-        try {
-          if (c.index == 0) {
-            final mk = _marketerTabsCtrl;
-            if (mk != null && mk.length > 0 && mk.index != 0) mk.index = 0;
-          } else {
-            final o = _ownerTabsCtrl;
-            if (o != null && o.length > 0 && o.index != 0) o.index = 0;
-          }
-        } catch (_) {}
       });
       if (c.index == 1) {
         unawaited(_loadOwnerRequestsBuckets(force: false, silent: true));
@@ -1347,6 +1353,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           .toSet()
           .toList();
       final pendingByReq = <String, int>{for (final id in reqIdsForAgg) id: 0};
+      final heldByReq = <String, int>{for (final id in reqIdsForAgg) id: 0};
       final marketerIdsByReq = <String, Set<String>>{};
       final reqWithPropChat = <String>{};
       final directChatReq = <String>{};
@@ -1402,6 +1409,10 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           for (final e in offerAggRows) {
             final rid = (e['request_id'] ?? '').toString().trim();
             final st = (e['status'] ?? '').toString().toLowerCase().trim();
+            if (st == 'owner_rejected') {
+              heldByReq[rid] = (heldByReq[rid] ?? 0) + 1;
+              continue;
+            }
             if (!const {'submitted', 'pending', ''}.contains(st)) continue;
             final exp =
                 DateTime.tryParse((e['expires_at'] ?? '').toString())?.toUtc();
@@ -1501,6 +1512,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           final rid = (r['request_id'] ?? r['id'] ?? '').toString().trim();
           if (rid.isEmpty) continue;
           r['_owner_pending_offers_count'] = pendingByReq[rid] ?? 0;
+          r['_owner_held_offers_count'] = heldByReq[rid] ?? 0;
           r['_owner_offers_all_expired_by_deadline'] =
               offerDeadlineExpiredByRequest[rid] ?? false;
           r['_owner_offers_need_relist'] = needRelistByReq[rid] ?? false;
@@ -3160,12 +3172,48 @@ preview_property_id
           continue;
         }
         // مسوّق سابق مُستثنى عند إعادة السوق بدون منحه فرصة.
+        final marketPayload = _mergedJsonPayloadForRow(req);
+        List<String> idList(String key) {
+          final v = marketPayload[key];
+          if (v is! List) return const <String>[];
+          return v
+              .map((e) => '$e'.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+        }
+
+        final blockedIds = idList('marketing_blocked_marketer_ids');
+        if (blockedIds.contains(uid)) continue;
+        final retryIds = idList('marketing_retry_marketer_ids');
         final prevSelected =
             (req['prev_selected_marketer_id'] ?? '').toString().trim();
         final allowRetry = _allowPreviousMarketersRetry(req);
-        if (prevSelected == uid && !allowRetry) continue;
+        if (prevSelected == uid &&
+            !allowRetry &&
+            !retryIds.contains(uid)) {
+          continue;
+        }
         final exclusive = _exclusiveReopenMarketerId(req);
         if (exclusive.isNotEmpty && exclusive != uid) continue;
+        final declinedByMe = enrichedOffers.any((o) {
+          final oReq = (o['request_id'] ?? o['listing_request_id'] ?? '')
+              .toString()
+              .trim();
+          if (oReq != rid) return false;
+          final offerMid = (o['marketer_id'] ?? '').toString().trim();
+          if (offerMid.isNotEmpty && offerMid != uid) return false;
+          final st = (o['status'] ?? '').toString().toLowerCase().trim();
+          return const {
+            'declined',
+            'rejected',
+            'owner_declined',
+          }.contains(st);
+        });
+        final allowedBack = retryIds.contains(uid) || exclusive == uid;
+        if (declinedByMe && !allowedBack) continue;
+        if (allowedBack && declinedByMe) {
+          req['_marketer_previously_offered'] = true;
+        }
         final roundNo = (req['marketing_round'] as num?)?.toInt() ?? 1;
         if (offeredPairs.contains('$rid#$roundNo')) continue;
 
@@ -3285,6 +3333,9 @@ preview_property_id
           merged['_ui_type'] = 'invite';
           merged['invite_gate_status'] = 'waiting';
           merged['_open_market_synthetic'] = true;
+          if (req['_marketer_previously_offered'] == true) {
+            merged['_marketer_previously_offered'] = true;
+          }
           syntheticInvites.add(merged);
         }
 

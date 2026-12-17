@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/form_exit_confirm_dialog.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تسجيل نموذج نشط (إعلان / طلب) لاعتراض تبديل التبويب أو إغلاق مسار اللوحة.
 class ActiveFormGuardHandle {
@@ -54,7 +55,7 @@ class ActiveFormGuard {
     final h = _active;
     if (h == null) return true;
     if (h.isPublishing()) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.offer(context, 
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(isAr

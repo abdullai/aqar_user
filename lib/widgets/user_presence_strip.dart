@@ -230,7 +230,7 @@ class _UserPresenceStripState extends State<UserPresenceStrip> {
 
     if (widget.plain) {
       return Align(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: AlignmentDirectional.centerEnd,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

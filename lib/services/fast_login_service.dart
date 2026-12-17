@@ -1,4 +1,5 @@
 // lib/services/fast_login_service.dart
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,6 +13,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../core/security/install_device_identity.dart';
+import '../core/session/runtime_unlock_store_stub.dart'
+    if (dart.library.html) '../core/session/runtime_unlock_store_web.dart';
 
 class FastLoginService {
   FastLoginService._();
@@ -27,10 +30,29 @@ class FastLoginService {
 
   static void markRuntimeUnlocked() {
     _unlockedThisRuntimeSession = true;
+    unawaited(writeRuntimeUnlockFlag(true));
   }
 
   static void clearRuntimeUnlock() {
     _unlockedThisRuntimeSession = false;
+    unawaited(writeRuntimeUnlockFlag(false));
+  }
+
+  /// بعد إعادة تحميل التبويب نفسه تبقى الجلسة مفتوحة.
+  /// تبويب جديد أو خروج أو انتهاء مهلة لا يملك هذا العلم.
+  static Future<void> hydrateRuntimeUnlock() async {
+    if (_unlockedThisRuntimeSession) return;
+    if (await readRuntimeUnlockFlag()) {
+      _unlockedThisRuntimeSession = true;
+    }
+  }
+
+  static void _keepLiveSessionUnlocked() {
+    try {
+      if (Supabase.instance.client.auth.currentSession != null) {
+        markRuntimeUnlocked();
+      }
+    } catch (_) {}
   }
 
   // -----------------------------
@@ -475,6 +497,7 @@ class FastLoginService {
     await p.setBool(_kPinEnabled, enabled);
     if (enabled) {
       await _preferFastLoginForNextLock(p);
+      _keepLiveSessionUnlocked();
     }
     await syncBootstrapRoutePrefs();
   }
@@ -492,6 +515,7 @@ class FastLoginService {
 
     await markPromptDone();
     await _preferFastLoginForNextLock(p);
+    _keepLiveSessionUnlocked();
     await syncBootstrapRoutePrefs();
   }
 
@@ -602,6 +626,7 @@ class FastLoginService {
     if (enabled) {
       await markPromptDone();
       await _preferFastLoginForNextLock(p);
+      _keepLiveSessionUnlocked();
     }
     await syncBootstrapRoutePrefs();
   }
@@ -616,6 +641,7 @@ class FastLoginService {
       await markPromptDone();
       await p.setBool(_kBioEnabled, true);
       await _preferFastLoginForNextLock(p);
+      _keepLiveSessionUnlocked();
     } else {
       final fp = p.getBool(_kBioFingerprintEnabled) ?? false;
       if (!fp) await p.setBool(_kBioEnabled, false);
@@ -633,6 +659,7 @@ class FastLoginService {
       await markPromptDone();
       await p.setBool(_kBioEnabled, true);
       await _preferFastLoginForNextLock(p);
+      _keepLiveSessionUnlocked();
     } else {
       final face = p.getBool(_kBioFaceEnabled) ?? false;
       if (!face) await p.setBool(_kBioEnabled, false);
