@@ -17,6 +17,7 @@ import '../core/auth/auth_local_sign_out.dart';
 import '../core/auth/inactivity_auth_landing.dart';
 import '../core/config/app_config.dart';
 import '../core/utils/date_helper.dart';
+import '../core/workflow/permit_forfeit_pledge.dart';
 import '../core/navigation/root_overlay_guard.dart';
 import '../core/session/web_session_ttl.dart';
 import '../core/session/web_visibility.dart';
@@ -893,6 +894,9 @@ class InactivityService {
 
     if (_signOutRunning) return;
     _signOutRunning = true;
+    try {
+      await PermitForfeitPledge.acceptAllPending();
+    } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(AppConfig.prefDashboardAdvancedSearchDraftKey);

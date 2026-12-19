@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/app_localizations.dart';
 import '../core/branding/branding_logo_image.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/marketing/listing_request_marketing_price.dart';
@@ -58,8 +59,20 @@ class OwnerOffersPage extends StatefulWidget {
   /// بعد قبول عرض بنجاح (إغلاق الورقة وتحريك تبويب التعاقد في الواجهة الأم).
   final VoidCallback? onOfferAccepted;
 
+  /// لحظة النقر على موافق: تخفي زر العروض تحت البطاقة قبل عودة الخادم.
+  final void Function(String offerId, String marketerId)? onMarketerChosen;
+
+  /// فشل القبول بعد التحديث المحلي.
+  final VoidCallback? onMarketerChoiceFailed;
+
   /// بعد رفض عرض. `true` عندما عاد الطلب إلى انتظار عروض المسوقين.
   final void Function(bool returnedToWaiting)? onOfferDeclined;
+
+  /// صف الطلب الظاهر حالياً في «صفحتي» حتى تُفتح النافذة دون انتظار.
+  final Map<String, dynamic>? seedRequest;
+
+  /// عروض معروفة محلياً تُرسم فوراً ثم يُحدّثها الجلب في الخلفية.
+  final List<Map<String, dynamic>>? seedOffers;
 
   const OwnerOffersPage({
     super.key,
@@ -67,7 +80,11 @@ class OwnerOffersPage extends StatefulWidget {
     this.lang = 'ar',
     this.embeddedInSheet = false,
     this.onOfferAccepted,
+    this.onMarketerChosen,
+    this.onMarketerChoiceFailed,
     this.onOfferDeclined,
+    this.seedRequest,
+    this.seedOffers,
   });
 
   @override
@@ -88,13 +105,33 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   bool _acceptInFlight = false;
   String _ownerName = '';
   final Set<String> _openOfferIds = <String>{};
+  final Set<String> _hiddenOfferIds = <String>{};
 
   bool get _isAr => widget.lang.toLowerCase() != 'en';
 
   @override
   void initState() {
     super.initState();
-    _reload(initial: true);
+    final seed = widget.seedOffers;
+    if (seed != null && seed.isNotEmpty) {
+      _offers = seed
+          .map((e) => Map<String, dynamic>.from(e))
+          .where(_offerStaysVisible)
+          .toList();
+      _loading = false;
+    }
+    final seedRequest = widget.seedRequest;
+    if (seedRequest != null) {
+      _request = Map<String, dynamic>.from(seedRequest);
+    }
+    _reload(initial: _offers.isEmpty);
+  }
+
+  bool _offerStaysVisible(Map<String, dynamic> o) {
+    final id = (o['id'] ?? '').toString();
+    if (id.isNotEmpty && _hiddenOfferIds.contains(id)) return false;
+    final st = (o['status'] ?? '').toString().toLowerCase().trim();
+    return !const {'declined', 'rejected', 'owner_declined'}.contains(st);
   }
 
   bool _requestPublished(Map<String, dynamic> req) {
@@ -178,20 +215,9 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     }
     if (!_ownerChoseMarketer(fresh)) return true;
     final deadline = _selectionDeadlineOf(fresh);
+    // أثناء المرحلة المتقدمة تُفتح القائمة فوراً، وأزرار الموافقة تختفي من البطاقات الأخرى.
     if (deadline == null || DateTime.now().isBefore(deadline)) {
-      if (mounted) {
-        AppNotice.offer(
-          context,
-          SnackBar(
-            content: Text(
-              _isAr
-                  ? 'الإعلان في مرحلة متقدمة. تعود العروض بعد اكتمال 72 ساعة دون نشر.'
-                  : 'The listing is in a later stage. Offers return after the full 72 hours if it is not published.',
-            ),
-          ),
-        );
-      }
-      return false;
+      return true;
     }
     final cycle = _reopenCycleKey(fresh);
     final prefs = await SharedPreferences.getInstance();
@@ -293,6 +319,23 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return ok == true && accepted;
   }
 
+  bool _isOfflineError(String? err) {
+    if (err == null || err.isEmpty) return false;
+    final e = err.toLowerCase();
+    return e.contains('socketexception') ||
+        e.contains('failed host lookup') ||
+        e.contains('connection reset') ||
+        e.contains('connection refused') ||
+        e.contains('network is unreachable') ||
+        e.contains('timed out') ||
+        e.contains('timeout') ||
+        e.contains('clientexception') ||
+        e.contains('handshake') ||
+        e.contains('xmlhttprequest') ||
+        e.contains('fetch') ||
+        e.contains('offline');
+  }
+
   Future<void> _reload({bool initial = false}) async {
     if (initial) {
       setState(() {
@@ -320,7 +363,10 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           widget.requestId,
           preferArabicNames: _isAr,
         );
-        final orderedOffers = [...list]..sort((a, b) {
+        final orderedOffers = [
+          for (final row in list)
+            if (_offerStaysVisible(row)) Map<String, dynamic>.from(row),
+        ]..sort((a, b) {
             final aAt = DateTime.tryParse('${a['created_at'] ?? ''}');
             final bAt = DateTime.tryParse('${b['created_at'] ?? ''}');
             if (aAt == null) return bAt == null ? 0 : 1;
@@ -383,17 +429,22 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
           }
         });
         if (hadData && mounted) {
+          final offline = _isOfflineError(e.toString());
+          final t = AppLocalizations.of(context)!;
           AppNotice.offer(context, 
             SnackBar(
-              content:
-                  Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e)),
+              content: Text(
+                offline
+                    ? t.noInternetConnectionTitle
+                    : ListingWorkflowCopy.rpcFailedFriendly(_isAr, e),
+              ),
             ),
           );
         }
       }
     }
 
-    if (!initial && mounted) {
+    if (!initial && _offers.isEmpty && mounted) {
       await AppRefreshBlockingOverlay.run(
         context,
         isAr: _isAr,
@@ -460,11 +511,18 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return !_deadlinePassed;
   }
 
+  bool get _choiceClosedForOthers {
+    if (_officiallyPublished || _selectedOfferId.isEmpty) return false;
+    if (_mayActAfterDeadline) return false;
+    return true;
+  }
+
   bool _canTapAccept(Map<String, dynamic> o) {
     if (_acceptInFlight || _officiallyPublished) return false;
     if (_isAcceptedWinner(o)) return false;
     if (!_canOwnerDecide(o)) return false;
-    if (_permitChoiceStillOpen && _anotherOfferWasSelected((o['id'] ?? '').toString())) {
+    if (_choiceClosedForOthers &&
+        _anotherOfferWasSelected((o['id'] ?? '').toString())) {
       return false;
     }
     return true;
@@ -474,7 +532,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     if (_acceptInFlight || _officiallyPublished) return false;
     if (_isAcceptedWinner(o)) return false;
     if (!_canOwnerDecide(o)) return false;
-    if (_permitChoiceStillOpen) return false;
+    if (_choiceClosedForOthers || _permitChoiceStillOpen) return false;
     return true;
   }
 
@@ -860,11 +918,19 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   Future<void> _accept(Map<String, dynamic> o) async {
     final id = (o['id'] ?? '').toString();
     if (id.isEmpty || !_canTapAccept(o)) return;
+    final marketerId = (o['marketer_id'] ?? '').toString();
 
     setState(() {
       _busyOfferId = id;
       _acceptInFlight = true;
+      _request = {
+        ...?_request,
+        'selected_offer_id': id,
+        if (marketerId.trim().isNotEmpty)
+          'selected_marketer_id': marketerId.trim(),
+      };
     });
+    widget.onMarketerChosen?.call(id, marketerId);
     try {
       AppHaptics.medium();
       await _svc.acceptListingOfferById(id);
@@ -885,6 +951,13 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
       widget.onOfferAccepted?.call();
     } catch (e) {
       if (!mounted) return;
+      setState(() {
+        final req = Map<String, dynamic>.from(_request ?? {});
+        req.remove('selected_offer_id');
+        req.remove('selected_marketer_id');
+        _request = req;
+      });
+      widget.onMarketerChoiceFailed?.call();
       AppNotice.offer(context, 
         SnackBar(
             content: Text(ListingWorkflowCopy.rpcFailedFriendly(_isAr, e))),
@@ -908,6 +981,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     final reasonErrorHolder = <String?>[null];
     final ok = await showAppDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
@@ -1004,6 +1078,7 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     final marketerId = (o['marketer_id'] ?? '').toString().trim();
     setState(() {
       _busyOfferId = id;
+      _hiddenOfferIds.add(id);
       _offers = [
         for (final row in _offers)
           if ((row['id'] ?? '').toString() != id) row,
@@ -2008,15 +2083,23 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
   }
 
   Widget _buildErrorState(ColorScheme cs) {
+    final t = AppLocalizations.of(context)!;
+    final offline = _isOfflineError(_error);
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.cloud_off_outlined, size: 52, color: cs.error),
+          Icon(
+            offline ? Icons.wifi_off_rounded : Icons.cloud_off_outlined,
+            size: 52,
+            color: cs.error,
+          ),
           const SizedBox(height: 16),
           Text(
-            ListingWorkflowCopy.loadFailedTitle(_isAr),
+            offline
+                ? t.noInternetConnectionTitle
+                : ListingWorkflowCopy.loadFailedTitle(_isAr),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontWeight: FontWeight.w900,
@@ -2024,22 +2107,27 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
               color: cs.onSurface,
             ),
           ),
-          const SizedBox(height: 8),
-          SelectableText(
-            _error ?? '',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: cs.error, fontSize: 13),
-          ),
+          if (!offline) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              _error ?? '',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: cs.error, fontSize: 13),
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
-            ListingWorkflowCopy.loadFailedBody(_isAr),
+            offline
+                ? t.ensureInternetThenRetry
+                : ListingWorkflowCopy.loadFailedBody(_isAr),
             textAlign: TextAlign.center,
             style: TextStyle(color: cs.onSurfaceVariant, height: 1.3),
           ),
           const SizedBox(height: 20),
           FilledButton.icon(
-            onPressed: () =>
-                _reload(initial: _offers.isEmpty && _request == null),
+            onPressed: (_loading || _refreshing)
+                ? null
+                : () => _reload(initial: _offers.isEmpty && _request == null),
             icon: const Icon(Icons.refresh),
             label: Text(ListingWorkflowCopy.btnRetry(_isAr)),
           ),

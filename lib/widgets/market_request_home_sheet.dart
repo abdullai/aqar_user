@@ -37,6 +37,7 @@ import '../services/market_request_offers_service.dart';
 import '../services/reservations_service.dart';
 import '../core/utils/users_profiles_safe_select.dart';
 import 'guest_participation_gate.dart';
+import 'deal_clasp_icon.dart';
 import 'deal_completion_flow.dart';
 import 'instant_market_request_badge.dart';
 import 'in_app_tour_viewer.dart';
@@ -57,6 +58,7 @@ Future<void> showMarketRequestHomeSheet({
   bool autoOpenSubmitOffer = false,
   VoidCallback? onDidChange,
   VoidCallback? onOfferSubmitted,
+  void Function(bool isFinal)? onOfferWithdrawn,
   VoidCallback? onGuestRequiresAuth,
   Future<void> Function()? onGuestPayOfferUnlock,
   Future<bool> Function()? onSubscriptionRequiredForOffer,
@@ -79,6 +81,7 @@ Future<void> showMarketRequestHomeSheet({
         autoOpenSubmitOffer: autoOpenSubmitOffer,
         onDidChange: onDidChange,
         onOfferSubmitted: onOfferSubmitted,
+        onOfferWithdrawn: onOfferWithdrawn,
         onGuestRequiresAuth: onGuestRequiresAuth,
         onGuestPayOfferUnlock: onGuestPayOfferUnlock,
         onSubscriptionRequiredForOffer: onSubscriptionRequiredForOffer,
@@ -98,6 +101,7 @@ class _MarketRequestSheetBody extends StatefulWidget {
     this.autoOpenSubmitOffer = false,
     this.onDidChange,
     this.onOfferSubmitted,
+    this.onOfferWithdrawn,
     this.onGuestRequiresAuth,
     this.onGuestPayOfferUnlock,
     this.onSubscriptionRequiredForOffer,
@@ -112,6 +116,7 @@ class _MarketRequestSheetBody extends StatefulWidget {
   final bool autoOpenSubmitOffer;
   final VoidCallback? onDidChange;
   final VoidCallback? onOfferSubmitted;
+  final void Function(bool isFinal)? onOfferWithdrawn;
   final VoidCallback? onGuestRequiresAuth;
   final Future<void> Function()? onGuestPayOfferUnlock;
 
@@ -146,7 +151,18 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       final uid = (o['offerer_id'] ?? '').toString().trim();
       if (uid != widget.currentUserId) continue;
       final st = (o['status'] ?? '').toString().trim().toLowerCase();
-      if (st.isEmpty || st == 'submitted' || st == 'pending') return o;
+      const dead = {
+        'withdrawn',
+        'cancelled',
+        'canceled',
+        'rejected',
+        'declined',
+        'completed',
+        'closed',
+        'expired',
+      };
+      if (dead.contains(st) || st.isEmpty) continue;
+      if (st == 'submitted' || st == 'pending') return o;
     }
     return null;
   }
@@ -154,9 +170,22 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
   /// أي عرض لي على هذا الطلب (بما فيه المقبول/المختار).
   Map<String, dynamic>? get _myOfferAny {
     if (_guest || _isOwner) return null;
+    const dead = {
+      'withdrawn',
+      'cancelled',
+      'canceled',
+      'rejected',
+      'declined',
+      'completed',
+      'closed',
+      'expired',
+    };
     for (final o in _offers) {
       final uid = (o['offerer_id'] ?? '').toString().trim();
-      if (uid == widget.currentUserId) return o;
+      if (uid != widget.currentUserId) continue;
+      final st = (o['status'] ?? '').toString().trim().toLowerCase();
+      if (dead.contains(st)) continue;
+      return o;
     }
     return null;
   }
@@ -486,13 +515,14 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
           : individualOfferShortReasonEn(code));
       return;
     }
+    final isFinal = res['final'] == true;
+    widget.onOfferWithdrawn?.call(isFinal);
     widget.onDidChange?.call();
     await Future.wait([
       _reloadOffers(),
       _reloadPriorWithdrawCount(),
     ]);
     if (!mounted) return;
-    final isFinal = res['final'] == true;
     _toast(isFinal
         ? (widget.isAr
             ? 'تم السحب. لن يظهر لك هذا الطلب مرة أخرى (الحد سحبتان لكل طلب).'
@@ -1182,7 +1212,12 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
                 ),
                 const SizedBox(height: 8),
               ],
-              if (!isCompleted &&
+              if (_loadingOffers) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: LinearProgressIndicator(minHeight: 3),
+                ),
+              ] else if (!isCompleted &&
                   !_hasMyActiveOffer &&
                   !_mySelectedForDeal) ...[
                 if (_myPriorWithdrawCount == 1) ...[
@@ -1220,7 +1255,12 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
                   onPressed: _myPriorWithdrawCount >= 2
                       ? null
                       : () => unawaited(_submitOfferDialog()),
-                  icon: const Icon(Icons.local_offer_outlined),
+                  icon: DealClaspIcon(
+                    size: 20,
+                    color: _myPriorWithdrawCount >= 2
+                        ? null
+                        : Theme.of(context).colorScheme.primary,
+                  ),
                   label: Text(widget.isAr ? 'إتمام الصفقة' : 'Complete deal'),
                 ),
               ] else if (!isCompleted &&

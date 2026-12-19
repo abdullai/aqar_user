@@ -79,12 +79,14 @@ extension _UserDashboardStateActions on _UserDashboardState {
       return;
     }
     if (res == 'closed') {
-      final origin = _tabBeforePlusComposer ?? 0;
-      _ss(() {
-        _tabIndex = origin;
-        _bottomNavTransientIndex = null;
-        if (kIsWeb) _webVisitedTabs.add(origin);
-      });
+      final origin = _tabBeforePlusComposer;
+      if (origin != null && origin != _tabIndex) {
+        _ss(() {
+          _tabIndex = origin;
+          _bottomNavTransientIndex = null;
+          if (kIsWeb) _webVisitedTabs.add(origin);
+        });
+      }
       return;
     }
     final published = res == true ||
@@ -404,14 +406,20 @@ extension _UserDashboardStateActions on _UserDashboardState {
       onOfferSubmitted: () {
         if (!mounted) return;
         Navigator.of(context).pop();
-        _ss(() {
-          if (_showBottomNavCart) {
-            _tabIndex = 3;
-            _cartPaneIndex = 1;
-          }
-        });
+        _ss(() => _commitDealCardOffHome(request: row));
         unawaited(Future.wait([
           _loadCart(force: true),
+          _loadMarketHomeRequests(force: true),
+          _loadMyMarketRequestOfferTracking(),
+        ]));
+      },
+      onOfferWithdrawn: (isFinal) {
+        if (!mounted) return;
+        _ss(() => _commitDealCardBackToHome(
+              requestId: row.id,
+              hideRequestFinally: isFinal,
+            ));
+        unawaited(Future.wait([
           _loadMarketHomeRequests(force: true),
           _loadMyMarketRequestOfferTracking(),
         ]));
@@ -1120,7 +1128,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
       }
       _ss(() {
         _tabIndex = 3;
-        _cartPaneIndex = 1;
+        _cartPaneIndex = _UserDashboardState.dealPaneListings;
+        _dealSide = _UserDashboardState.dealSideMine;
+        _dealAsset = _UserDashboardState.dealAssetListings;
       });
       return;
     }
@@ -1839,14 +1849,18 @@ extension _UserDashboardStateActions on _UserDashboardState {
         } catch (_) {}
       }
 
-      _propertyCache.clear();
-      _profileCache.clear();
+      _propertyCache[p.id] = p;
+      _ss(() => _commitDealCardOffHome(
+            listing: p,
+            price: basePrice,
+            openCart: !preserveTab,
+          ));
 
-      await Future.wait([
+      unawaited(Future.wait([
         _loadCart(force: true),
         _loadHome(force: true),
         _loadMineAndOffers(force: true),
-      ]);
+      ]));
 
       if (!mounted) return;
 
@@ -1857,13 +1871,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
             : 'The offer is in My deals → My offers. Withdrawing it returns the listing to Home immediately.',
         playSound: true,
       );
-
-      _ss(() {
-        if (!preserveTab && _showBottomNavCart) {
-          _tabIndex = 3;
-          _cartPaneIndex = 1;
-        }
-      });
     } catch (e) {
       if (!mounted) return;
       final mapped = RpcUserMessage.of(e, isAr: widget.isAr);
@@ -1967,12 +1974,17 @@ extension _UserDashboardStateActions on _UserDashboardState {
       if (!mounted) return;
 
       if (added) unawaited(_subscriptionGate.refresh(force: true));
-      await Future.wait([
+      _ss(() => _commitDealCardOffHome(
+            request: row,
+            message: draft.message,
+            price: draft.price,
+          ));
+      unawaited(Future.wait([
         _loadCart(force: true),
         _loadHome(force: true),
         _loadMarketHomeRequests(force: true),
         _loadMyMarketRequestOfferTracking(),
-      ]);
+      ]));
 
       if (!mounted) return;
 
@@ -1987,13 +1999,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
                 : 'This request is already in My deals.'),
         playSound: true,
       );
-
-      _ss(() {
-        if (_showBottomNavCart) {
-          _tabIndex = 3;
-          _cartPaneIndex = 1;
-        }
-      });
     } catch (e) {
       if (!mounted) return;
       _showNotification(
@@ -2248,13 +2253,20 @@ extension _UserDashboardStateActions on _UserDashboardState {
         accept: true,
       );
       if (!mounted) return;
-      await Future.wait([
+      _ss(() {
+        _cartPaneIndex = _UserDashboardState.dealPaneRequests;
+        _dealSide = _UserDashboardState.dealSideMine;
+        _dealAsset = _UserDashboardState.dealAssetRequests;
+        _requestQuietPaint();
+      });
+      unawaited(Future.wait([
         _loadMyMarketSubmissions(force: true, silent: true),
         _loadIncomingMarketOffersOnMine(),
         _loadMyMarketRequestOfferTracking(),
-      ]);
+        _loadMarketHomeRequests(force: true),
+        _loadHome(force: true, silent: true),
+      ]));
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 0);
       _showNotification(
         widget.isAr ? 'تم اختيار العرض' : 'Offer selected',
         widget.isAr
@@ -2321,7 +2333,11 @@ extension _UserDashboardStateActions on _UserDashboardState {
         _loadMarketHomeRequests(force: true),
       ]);
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 3);
+      _ss(() {
+        _cartPaneIndex = _UserDashboardState.dealPaneExcluded;
+        _dealSide = _UserDashboardState.dealSideMine;
+        _dealAsset = _UserDashboardState.dealAssetRequests;
+      });
       _showNotification(
         widget.isAr ? 'تم الاستبعاد' : 'Applicant excluded',
         widget.isAr
@@ -2375,12 +2391,18 @@ extension _UserDashboardStateActions on _UserDashboardState {
     try {
       await ReservationsService.acceptListingReservation(id);
       if (!mounted) return;
-      await Future.wait([
-        _loadCart(force: true),
-        _loadMineAndOffers(force: true),
-      ]);
+      _ss(() {
+        _cartPaneIndex = _UserDashboardState.dealPaneListings;
+        _dealSide = _UserDashboardState.dealSideMine;
+        _dealAsset = _UserDashboardState.dealAssetListings;
+        _requestQuietPaint();
+      });
+      unawaited(Future.wait([
+        _loadCart(force: true, silent: true),
+        _loadMineAndOffers(force: true, silent: true),
+        _loadHome(force: true, silent: true),
+      ]));
       if (!mounted) return;
-      _ss(() => _cartPaneIndex = 0);
       _showNotification(
         widget.isAr ? 'تم اختيار العرض' : 'Offer selected',
         widget.isAr
@@ -2440,7 +2462,11 @@ extension _UserDashboardStateActions on _UserDashboardState {
       await Future.wait(
           [_loadCart(force: true), _loadMineAndOffers(force: true)]);
       if (mounted) {
-        _ss(() => _cartPaneIndex = 3);
+        _ss(() {
+        _cartPaneIndex = _UserDashboardState.dealPaneExcluded;
+        _dealSide = _UserDashboardState.dealSideMine;
+        _dealAsset = _UserDashboardState.dealAssetListings;
+      });
         _showNotification(
           widget.isAr ? 'تم الاستبعاد' : 'Applicant excluded',
           widget.isAr
@@ -2474,7 +2500,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       role: (p?.ownerId == _uid) ? 'owner' : 'partner',
       propertyId: propertyId,
     );
-    final note = await showDealCompletionNoteSheet(context: context);
+    final note = await showDealCompletionPledgeDialog(context: context);
     if (note == null || note.trim().isEmpty || !mounted) return;
     await _submitDealCompletion(deal: deal, note: note.trim());
   }
@@ -2542,15 +2568,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     final propertyId = (r['property_id'] ?? '').toString().trim();
     final previousHold =
         propertyId.isEmpty ? null : _activeReservationByPropertyId[propertyId];
-    _ss(() {
-      _cart = _cart.where((row) => (row['id'] ?? '').toString() != id).toList();
-      _cartCount = _cart.length;
-      if (propertyId.isNotEmpty) {
-        _activeReservationByPropertyId.remove(propertyId);
-      }
-      _dashboardTabWriteAllowed = true;
-      _tabIndex = 0;
-    });
+    _ss(() => _commitDealCardBackToHome(propertyId: propertyId));
 
     try {
       await ReservationsService.cancelReservation(id);
@@ -2573,11 +2591,18 @@ extension _UserDashboardStateActions on _UserDashboardState {
       _ss(() {
         _cart = previousCart;
         _cartCount = previousCount;
-        if (propertyId.isNotEmpty && previousHold != null) {
-          _activeReservationByPropertyId[propertyId] = previousHold;
+        if (propertyId.isNotEmpty) {
+          _cancelledListingIdsAwaitingServer.remove(propertyId);
+          _dealListingIdsAwaitingServer.add(propertyId);
+          if (previousHold != null) {
+            _activeReservationByPropertyId[propertyId] = previousHold;
+          }
         }
+        _markDashboardFeedDirty();
         _tabIndex = 3;
-        _cartPaneIndex = 1;
+        _cartPaneIndex = _UserDashboardState.dealPaneListings;
+        _dealSide = _UserDashboardState.dealSideSubmitted;
+        _dealAsset = _UserDashboardState.dealAssetListings;
       });
       _showNotification(
         widget.isAr ? 'فشل الإلغاء' : 'Cancel Failed',
@@ -2651,10 +2676,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
       };
     });
     _showNotification(
-      widget.isAr ? 'تم الإخفاء' : 'Hidden',
-      widget.isAr
-          ? 'لن يظهر هذا العقار في «صفقات مكتملة» حتى تُلغي الإخفاء من التفضيلات المحلية.'
-          : 'This listing is hidden from Completed deals until you restore it locally.',
+      AppLocalizations.of(context)!.cartArchive,
+      AppLocalizations.of(context)!.cartArchivedNotice,
     );
   }
 
@@ -2727,46 +2750,18 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
     final isFinal = res['final'] == true;
     _ss(() {
-      // إن لم تُستهلك السحبتان نُعيد ظهور الطلب في الرئيسية فوراً.
-      if (!isFinal) {
-        _marketRequestIdsHiddenAfterTwoWithdrawals = {
-          ..._marketRequestIdsHiddenAfterTwoWithdrawals,
-        }..remove(rid);
-        _hiddenMarketRequestIds = {..._hiddenMarketRequestIds}..remove(rid);
-      } else {
-        _marketRequestIdsHiddenAfterTwoWithdrawals = {
-          ..._marketRequestIdsHiddenAfterTwoWithdrawals,
-          rid,
-        };
-      }
-      // أزل العرض من قائمة الانتظار محلياً (نفس مفتاح id):
+      _commitDealCardBackToHome(
+        requestId: rid,
+        hideRequestFinally: isFinal,
+      );
       if (offerId.trim().isNotEmpty) {
-        _myPendingMarketOffersForCart = _myPendingMarketOffersForCart
-            .where((m) => (m['id'] ?? '').toString().trim() != offerId.trim())
-            .toList();
-        // أيضاً من الأرشيف — حتى لو ظهر بحالة 'withdrawn' من إعادة التحميل.
         _myArchivedMarketOffersForCart = _myArchivedMarketOffersForCart
             .where((m) => (m['id'] ?? '').toString().trim() != offerId.trim())
             .toList();
       }
-      // أيضاً أزل بناءً على request_id لأي عرض على نفس الطلب (للأمان).
-      _myPendingMarketOffersForCart = _myPendingMarketOffersForCart
-          .where((m) => (m['market_request_id'] ?? '').toString().trim() != rid)
-          .toList();
       _myArchivedMarketOffersForCart = _myArchivedMarketOffersForCart
           .where((m) => (m['market_request_id'] ?? '').toString().trim() != rid)
           .toList();
-      _marketRequestIdsWithMyPendingOffer = {
-        ..._marketRequestIdsWithMyPendingOffer,
-      }..remove(rid);
-      if (!isFinal) {
-        _marketRequestIdsPreviouslyOffered = {
-          ..._marketRequestIdsPreviouslyOffered,
-          rid,
-        };
-      }
-      _dashboardTabWriteAllowed = true;
-      _tabIndex = 0;
     });
 
     unawaited(_loadMyMarketRequestOfferTracking());
@@ -3379,6 +3374,33 @@ extension _UserDashboardStateActions on _UserDashboardState {
     } catch (_) {
       _ss(() => _subscriptionMenuBadge = 0);
     }
+  }
+
+  Future<void> _warmSubscriptionCatalog() async {
+    if (_isGuest || _uid.isEmpty || !_accountRoleLoaded) return;
+    final uid = _uid;
+    final key = SubscriptionService.planCatalogKey(uid, _accountType);
+    if (SubscriptionService.planCatalogMemory.containsKey(key)) return;
+    try {
+      final plans =
+          await SubscriptionService(_sb).fetchPlansByUserType(_accountType);
+      if (!mounted || _uid != uid || plans.isEmpty) return;
+      SubscriptionService.planCatalogMemory[key] = plans;
+    } catch (_) {}
+  }
+
+  /// سياق المنشأة والصلاحيات يُحفظ لهذا الحساب أثناء استقرار الرئيسية.
+  Future<void> _warmOrgContext(int epoch) async {
+    final uid = _uid;
+    if (_isGuest || uid.isEmpty) return;
+    if (!_isCurrentDashboardAccount(uid, epoch)) return;
+    try {
+      final ctx = await OrgTeamService(_sb)
+          .myOrgContext()
+          .timeout(const Duration(seconds: 8));
+      if (ctx == null || !_isCurrentDashboardAccount(uid, epoch)) return;
+      AccountWarmStore.saveOrg(uid, ctx);
+    } catch (_) {}
   }
 
   void _openSubscriptionsHub({int initialIndex = 0}) {

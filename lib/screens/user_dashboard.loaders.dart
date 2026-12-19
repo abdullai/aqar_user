@@ -177,7 +177,11 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       return;
     }
 
-    _ss(() => _loadingNotifications = true);
+    final unreadBefore = _unreadNotificationsCount;
+    final idsBefore = _notifications.map((r) => (r['id'] ?? '').toString()).join(',');
+    if (_notifications.isEmpty) {
+      _ss(() => _loadingNotifications = true);
+    }
 
     try {
       await _fetchProfilesByUserIds([requestUid]);
@@ -271,7 +275,14 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
     } catch (_) {
     } finally {
       if (_isCurrentDashboardAccount(requestUid, accountEpoch)) {
-        _ss(() => _loadingNotifications = false);
+        final idsNow =
+            _notifications.map((r) => (r['id'] ?? '').toString()).join(',');
+        final changed = _loadingNotifications ||
+            _unreadNotificationsCount != unreadBefore ||
+            idsNow != idsBefore;
+        if (changed) {
+          _ss(() => _loadingNotifications = false);
+        }
       }
     }
     if (_isCurrentDashboardAccount(requestUid, accountEpoch)) {
@@ -334,7 +345,9 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       }
       final rose = _chatUnreadPrimed && sum > _chatUnreadTotal;
       _chatUnreadPrimed = true;
-      if (mounted) _ss(() => _chatUnreadTotal = sum);
+      if (mounted && sum != _chatUnreadTotal) {
+        _ss(() => _chatUnreadTotal = sum);
+      }
       if (rose) playChatIncomingMessageSound();
     } catch (_) {}
   }
@@ -490,6 +503,12 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
     if (prof == null) return '';
 
     String pick(dynamic v) => (v?.toString() ?? '').trim();
+
+    final office = pick(prof['office_name']);
+    final accountType = pick(prof['account_type']);
+    if (AppRoleHelper.isOrgEntity(accountType) && office.isNotEmpty) {
+      return office;
+    }
 
     if (_isArabic) {
       final quadAr = [
@@ -2391,7 +2410,17 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         print('[DBG][CART] rowsRaw=${cartRowsRaw.length}');
       }
 
-      final cartRows = cartRowsRaw.where(_isStillValidReservationRow).toList();
+      final rawActivePids = cartRowsRaw
+          .where(_isStillValidReservationRow)
+          .map((r) => (r['property_id'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toSet();
+      _cancelledListingIdsAwaitingServer
+          .removeWhere((id) => !rawActivePids.contains(id));
+      final cartRows = cartRowsRaw.where(_isStillValidReservationRow).where((r) {
+        final pid = (r['property_id'] ?? '').toString().trim();
+        return !_cancelledListingIdsAwaitingServer.contains(pid);
+      }).toList();
 
       final completedRows = completedData == null
           ? <Map<String, dynamic>>[]
@@ -2405,25 +2434,27 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
 
-      // لا تمسح صفاً محلياً فورياً إن تأخر ظهور الحجز من الخادم بعد «إتمام الصفقة».
-      if (cartRows.isEmpty &&
-          _cart.any((r) => (r['id'] ?? '').toString().startsWith('local-'))) {
-        _homeCartVisibilityLoaded = true;
-        _ssHomeFeed(() {
-          _completedCart = completedRows;
-          _completedCartPropertyById = {
-            ..._completedCartPropertyById,
-          };
-          _excludedUserReservationsForCart = excludedRows;
-          _lastCartFetch = DateTime.now();
-        });
-        _flushHomeFeedMutationsSync();
-        _tryReleaseHomeFeedIdentity(accountEpoch);
-        return;
-      }
+      final serverCartPids = cartRows
+          .map((r) => (r['property_id'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toSet();
+      _dealListingIdsAwaitingServer
+          .removeWhere((id) => serverCartPids.contains(id));
+      final keptLocalCart = _cart.where((r) {
+        final id = (r['id'] ?? '').toString();
+        final pid = (r['property_id'] ?? '').toString().trim();
+        if (pid.isEmpty || serverCartPids.contains(pid)) return false;
+        if (_cancelledListingIdsAwaitingServer.contains(pid)) return false;
+        return id.startsWith('local-') ||
+            _dealListingIdsAwaitingServer.contains(pid);
+      }).toList();
+      final mergedCartRows = <Map<String, dynamic>>[
+        ...keptLocalCart,
+        ...cartRows,
+      ];
 
       final pids = <String>{
-        ...cartRows
+        ...mergedCartRows
             .map((r) => (r['property_id'] ?? '').toString().trim())
             .where((s) => s.isNotEmpty),
         ...completedRows
@@ -2480,13 +2511,18 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _homeCartVisibilityLoaded = true;
       // _ssHomeFeed: يبلّغ تبويب الرئيسية بإعادة التصفية الفورية حتى يختفي
       // أي إعلان أصبح في السلة دون الحاجة للضغط على «تحديث».
+      for (final r in keptLocalCart) {
+        final pid = (r['property_id'] ?? '').toString().trim();
+        final cached = _cartPropertyById[pid] ?? _propertyCache[pid];
+        if (pid.isNotEmpty && cached != null) byId[pid] = cached;
+      }
       _ssHomeFeed(() {
-        _cart = cartRows;
+        _cart = mergedCartRows;
         _cartPropertyById = byId;
         _completedCart = completedRows;
         _completedCartPropertyById = byId;
         _excludedUserReservationsForCart = excludedRows;
-        _cartCount = cartRows.length;
+        _cartCount = mergedCartRows.length;
         _lastCartFetch = DateTime.now();
       });
       _flushHomeFeedMutationsSync();
@@ -2566,10 +2602,19 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       final archived = (results[1] as List?)?.cast<Map<String, dynamic>>() ??
           const <Map<String, dynamic>>[];
       final withdrawList = (results[2] as List?) ?? const [];
-      final ids = list
+      final serverOfferIds = list
           .map((m) => (m['market_request_id'] ?? '').toString().trim())
           .where((s) => s.isNotEmpty)
           .toSet();
+      _withdrawnRequestIdsAwaitingServer
+          .removeWhere((id) => !serverOfferIds.contains(id));
+      final ids = {...serverOfferIds}
+        ..removeWhere(_withdrawnRequestIdsAwaitingServer.contains);
+      final visibleOffers = list.where((m) {
+        final rid = (m['market_request_id'] ?? '').toString().trim();
+        return !_withdrawnRequestIdsAwaitingServer.contains(rid);
+      }).toList();
+      _dealRequestIdsAwaitingServer.removeWhere(ids.contains);
       final hiddenAfterTwo = <String>{};
       final previouslyOffered = <String>{};
       for (final raw in withdrawList) {
@@ -2583,20 +2628,17 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           previouslyOffered.add(rid);
         }
       }
-      // لا تمسح عرضاً محلياً فورياً إن تأخر ظهوره من الخادم بعد «إتمام الصفقة».
-      if (list.isEmpty &&
-          _myPendingMarketOffersForCart.any(
-            (m) => (m['id'] ?? '').toString().startsWith('local-'),
-          )) {
-        _homeRequestTrackingLoaded = true;
-        _ssHomeFeed(() {
-          _marketRequestIdsHiddenAfterTwoWithdrawals = hiddenAfterTwo;
-          _marketRequestIdsPreviouslyOffered = previouslyOffered;
-          _myArchivedMarketOffersForCart = archived;
-        });
-        _flushHomeFeedMutationsSync();
-        _tryReleaseHomeFeedIdentity(accountEpoch);
-        return;
+      final keptLocalOffers = _myPendingMarketOffersForCart.where((m) {
+        final rid = (m['market_request_id'] ?? '').toString().trim();
+        final id = (m['id'] ?? '').toString();
+        if (rid.isEmpty || ids.contains(rid)) return false;
+        if (_withdrawnRequestIdsAwaitingServer.contains(rid)) return false;
+        return id.startsWith('local-') ||
+            _dealRequestIdsAwaitingServer.contains(rid);
+      }).toList();
+      for (final m in keptLocalOffers) {
+        final rid = (m['market_request_id'] ?? '').toString().trim();
+        if (rid.isNotEmpty) ids.add(rid);
       }
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
       _homeRequestTrackingLoaded = true;
@@ -2605,7 +2647,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         _marketRequestIdsWithMyPendingOffer = ids;
         _marketRequestIdsHiddenAfterTwoWithdrawals = hiddenAfterTwo;
         _marketRequestIdsPreviouslyOffered = previouslyOffered;
-        _myPendingMarketOffersForCart = list;
+        _myPendingMarketOffersForCart = [...keptLocalOffers, ...visibleOffers];
         _myArchivedMarketOffersForCart = archived;
       });
       _flushHomeFeedMutationsSync();

@@ -244,11 +244,13 @@ class _IconBadgeButton extends StatelessWidget {
 
 class _BadgeIcon extends StatelessWidget {
   final IconData icon;
+  final Widget? mark;
   final int badge;
   final Color color;
 
   const _BadgeIcon({
     required this.icon,
+    this.mark,
     required this.badge,
     required this.color,
   });
@@ -264,7 +266,7 @@ class _BadgeIcon extends StatelessWidget {
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
-          Icon(icon, color: color, size: 24),
+          mark ?? Icon(icon, color: color, size: 24),
           if (badge > 0)
             PositionedDirectional(
               end: -6,
@@ -651,7 +653,7 @@ class _RequestCard extends StatelessWidget {
                         ),
                       if (onMakeOffer != null)
                         _buildActionButton(
-                          icon: Icons.request_quote_outlined,
+                          icon: Icons.handshake_outlined,
                           label: isAr ? 'إتمام الصفقة' : 'Complete deal',
                           onPressed: onMakeOffer!,
                           color: Colors.green,
@@ -710,7 +712,9 @@ class _RequestCard extends StatelessWidget {
   }) {
     return ElevatedButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: 16),
+      icon: icon == Icons.handshake || icon == Icons.handshake_outlined
+          ? const DealClaspIcon(size: 16, color: Colors.white)
+          : Icon(icon, size: 16),
       label: Text(
         label,
         maxLines: 1,
@@ -904,7 +908,10 @@ class _ReservationCard extends StatelessWidget {
                       color: bankColor.withValues(alpha: 0.26),
                     ),
                   ),
-                  child: Icon(icon, color: bankColor),
+                  child: icon == Icons.handshake ||
+                          icon == Icons.handshake_outlined
+                      ? DealClaspIcon(size: 24, color: bankColor)
+                      : Icon(icon, color: bankColor),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2083,7 +2090,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
         final mainAction = canSubmitOffer
             ? ElevatedButton.icon(
                 onPressed: onSubmitOffer ?? onOpen,
-                icon: Icon(appGlyph(Icons.handshake_outlined), size: 18),
+                icon: const DealClaspIcon(size: 18, color: Colors.white),
                 label: Text(
                   isAr ? 'إتمام الصفقة' : 'Complete deal',
                   maxLines: 1,
@@ -4088,8 +4095,9 @@ class _RealEstateCard extends StatelessWidget {
             : (currentUserId == 'guest'
                 ? () async => onAddToCart?.call()
                 : onOpenDetails),
-        icon: Icon(
-            canAddToCart ? appGlyph(Icons.handshake_outlined) : Icons.gavel_outlined),
+        icon: canAddToCart
+            ? const DealClaspIcon(size: 20, color: Colors.white)
+            : const Icon(Icons.gavel_outlined),
         label: Text(
           canAddToCart
               ? (isAr ? 'إتمام الصفقة' : 'Complete deal')

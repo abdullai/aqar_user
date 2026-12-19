@@ -1294,16 +1294,23 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               'owner_id, title, published_by_marketer_id, selected_marketer_id',
             )
             .eq('id', propertyId)
-            .single();
+            .maybeSingle();
       },
     );
 
     if (row == null) {
+      final peer = (widget.counterpartyId ?? '').trim();
+      if (peer.isNotEmpty && peer != _uid) {
+        return _ensureDirectConversationWithPeer(peer);
+      }
       throw Exception(
-          widget.isAr ? 'لا يوجد اتصال بالإنترنت' : 'No internet connection');
+        widget.isAr
+            ? 'تعذر فتح المحادثة مع الطرف الآخر'
+            : 'Could not open the chat with the other party',
+      );
     }
 
-    final marketerId =
+    var marketerId =
         ReservationsService.marketerCounterpartyIdForPropertyChat(
               Map<String, dynamic>.from(row),
             ) ??
@@ -1312,6 +1319,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 : null);
     if ((resolvedTitle ?? '').trim().isEmpty) {
       resolvedTitle = (row['title'] as String?)?.trim();
+    }
+    if (marketerId == _uid) {
+      final hinted = (widget.counterpartyId ?? '').trim();
+      final owner = (row['owner_id'] ?? '').toString().trim();
+      marketerId = hinted.isNotEmpty && hinted != _uid
+          ? hinted
+          : (owner.isNotEmpty && owner != _uid ? owner : null);
     }
 
     if ((marketerId ?? '').trim().isEmpty) {

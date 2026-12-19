@@ -158,6 +158,10 @@ class _UserDashboardState extends State<UserDashboard>
   StreamSubscription<AuthState>? _authSub;
   Timer? _orgJoinBadgeTimer;
   Timer? _greetingTimer;
+  Timer? _permitLaneTimer;
+  final Set<String> _ownerPermitForfeitRouted = <String>{};
+  final Set<String> _permitForfeitLaneIds = <String>{};
+  bool _forfeitPageHideHooked = false;
   int _orgPendingJoinCount = 0;
   RealtimeChannel? _workflowRtChannel;
   Timer? _workflowRtDebounce;
@@ -192,6 +196,16 @@ class _UserDashboardState extends State<UserDashboard>
   /// 0 الرئيسية، 1 صفحتي، 2 طلباتي، 3 صفقاتي، 4 الدعم، 5 إدارتي.
   static const int _kDashboardTabCount = 6;
 
+  /// مسارات صفقاتي المنفصلة. لا يُخلط وارد طلب مع وارد إعلان، ولا عرض طلب مع عرض إعلان.
+  static const int dealPaneRequests = 0;
+  static const int dealPaneListings = 1;
+  static const int dealPaneCompleted = 2;
+  static const int dealPaneExcluded = 3;
+  static const int dealSideMine = 0;
+  static const int dealSideSubmitted = 1;
+  static const int dealAssetRequests = 0;
+  static const int dealAssetListings = 1;
+
   /// أثناء طبقة مفتوحة: لا تُعد التبويب إذا اختار المستخدم تبويباً من الشريط.
   bool _userChoseDashboardTab = false;
   @override
@@ -221,6 +235,8 @@ class _UserDashboardState extends State<UserDashboard>
   int _webTabChildrenHubSig = -1;
   int _webTabChildrenCartSig = -1;
   int _webBuiltActiveTab = -1;
+  /// آخر رسم للرئيسية كان فارغاً (هياكل). إن وصلت البطاقات بعدها نُعيد الرسم حتى وهي نفس التبويب.
+  bool _homeSlotWasEmpty = true;
   String? _lastWebHomePaintSig;
 
   /// يُستخدم سابقاً لتشخيص «كتالوج ملكك فقط» — أُزيل مسار الإظهار الاحتياطي.
@@ -803,14 +819,32 @@ class _UserDashboardState extends State<UserDashboard>
   @override
   void setState(VoidCallback fn) {
     final tabBefore = _tabIndex;
+    final paneBefore = _cartPaneIndex;
+    final sideBefore = _dealSide;
+    final assetBefore = _dealAsset;
+    final dealsTypeBefore = _dealsTypeFilter;
+    final dealsSortBefore = _dealsSortFilter;
     super.setState(() {
       fn();
       _holdDashboardTabAgainstStrayHome();
       final tabChanged = _tabIndex != tabBefore;
+      if (!tabChanged &&
+          _overlayNavDepth == 0 &&
+          !_holdTabPaint &&
+          (_cartPaneIndex != paneBefore ||
+              _dealSide != sideBefore ||
+              _dealAsset != assetBefore ||
+              _dealsTypeFilter != dealsTypeBefore ||
+              _dealsSortFilter != dealsSortBefore)) {
+        _quietPaint++;
+      }
       // إغلاق صفحة لا يُعد وصولاً لتبويب جديد: لا مسح فلاتر ولا قفز لأول تبويب فرعي.
       if (_arriveClean && tabChanged) {
         _arriveClean = false;
         _resetFindForArrivingTab(_tabIndex);
+      } else if (_arriveClean) {
+        // لا يُترك العلم معلّقاً فيلتقطه إغلاق لاحق ويمسح البحث ويحدّث البطاقات.
+        _arriveClean = false;
       }
       // إعادة بناء جسم اللوحة فقط عند تبديل التبويب. كل setState كان
       // يعيد رسم البطاقات فيتجمد الشريط حتى ينتهي التحديث.
@@ -859,7 +893,9 @@ class _UserDashboardState extends State<UserDashboard>
         _incomingDealSortNewest = true;
         _dealsOngoingStatusFilter = 'all';
         _dealsExclusionRoleFilter = 'all';
-        _cartPaneIndex = 0;
+        _cartPaneIndex = dealPaneListings;
+        _dealSide = dealSideMine;
+        _dealAsset = dealAssetListings;
         break;
     }
   }
@@ -918,6 +954,34 @@ class _UserDashboardState extends State<UserDashboard>
 
   DateTime? _suppressFeedReloadUntil;
 
+  /// أثناء إغلاق صفحة: أبقِ بطاقات التبويب كما هي. التحديث يُكمَل في الخلفية.
+  bool _holdTabPaint = false;
+  bool _homeSlotStale = false;
+  bool _cartSlotStale = false;
+  final Set<int> _hubSlotStale = <int>{};
+  int _returnBreathSerial = 0;
+  int _quietPaint = 0;
+  bool _quietPaintDeferred = false;
+
+  /// يعيد رسم البطاقات الظاهرة دون هيكل تحميل، ويتجاهل ذلك أثناء صفحة مفتوحة.
+  void _requestQuietPaint() {
+    if (!mounted) return;
+    if (_overlayNavDepth > 0 || _holdTabPaint) {
+      if (_homeSlotWasEmpty) _quietPaintDeferred = true;
+      return;
+    }
+    _quietPaint++;
+  }
+
+  void _flushDeferredQuietPaint() {
+    if (!mounted || !_quietPaintDeferred || _holdTabPaint || _overlayNavDepth > 0) {
+      return;
+    }
+    _quietPaintDeferred = false;
+    _quietPaint++;
+    _ss(() {});
+  }
+
   Future<T?> _keepCurrentTab<T>(Future<T?> Function() action) async {
     final place = _captureDashboardPlace();
     if (_overlayNavDepth == 0) {
@@ -936,6 +1000,17 @@ class _UserDashboardState extends State<UserDashboard>
       }
       _suppressFeedReloadUntil = DateTime.now().add(const Duration(seconds: 2));
       final userMoved = _userChoseDashboardTab;
+      if (_overlayNavDepth <= 0) {
+        _holdTabPaint = true;
+        _returnBreathSerial++;
+        Future<void>.delayed(const Duration(milliseconds: 420), () {
+          if (!mounted) return;
+          _holdTabPaint = false;
+          _flushDeferredQuietPaint();
+        });
+      }
+      final tabBeforeReturn = _tabIndex;
+      final transientBeforeReturn = _bottomNavTransientIndex;
       if (mounted) {
         if (userMoved) {
           if (_overlayNavDepth <= 0) {
@@ -947,6 +1022,12 @@ class _UserDashboardState extends State<UserDashboard>
         if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
           _ss(() => _bottomNavTransientIndex = null);
         }
+      }
+      if (_overlayNavDepth <= 0 &&
+          mounted &&
+          _tabIndex == tabBeforeReturn &&
+          _bottomNavTransientIndex == transientBeforeReturn) {
+        _ss(() {});
       }
       if (_overlayNavDepth <= 0 && mounted && !userMoved) {
         _armCloseReturn(place);
@@ -1060,6 +1141,7 @@ class _UserDashboardState extends State<UserDashboard>
     _nestedDashboardFeedCacheBuiltKey = -1;
     _shownDashboardFeedKey = -1;
     _shownSubmissionsKey = -1;
+    _requestQuietPaint();
     setState(() {
       for (final mutate in pending) {
         mutate();
@@ -1157,6 +1239,96 @@ class _UserDashboardState extends State<UserDashboard>
         (m) => (m['market_request_id'] ?? '').toString().trim() != rid,
       ),
     ];
+  }
+
+  /// بعد نجاح الإتمام: البطاقة تغادر رئيسية هذا المستخدم فقط، وتظهر في «عروضي».
+  /// مستخدم آخر لا يتأثر لأن الإخفاء مربوط بعرضه أو حجزه هو.
+  void _commitDealCardOffHome({
+    Property? listing,
+    MarketPropertyRequestRow? request,
+    String message = '',
+    double? price,
+    bool openCart = true,
+  }) {
+    if (listing != null) {
+      final pid = listing.id.trim();
+      if (pid.isNotEmpty) {
+        _cancelledListingIdsAwaitingServer.remove(pid);
+        _dealListingIdsAwaitingServer.add(pid);
+      }
+      _applyLocalListingDealToCart(listing, basePrice: price);
+    }
+    if (request != null) {
+      final rid = request.id.trim();
+      if (rid.isNotEmpty) {
+        _withdrawnRequestIdsAwaitingServer.remove(rid);
+        _dealRequestIdsAwaitingServer.add(rid);
+      }
+      _applyLocalMarketRequestDealToCart(
+        request,
+        message: message,
+        price: price,
+      );
+    }
+    _markDashboardFeedDirty();
+    _bumpDealFeedSurfaces(openCart: openCart && _showBottomNavCart);
+    if (openCart && _showBottomNavCart) {
+      _dashboardTabWriteAllowed = true;
+      _cartPaneIndex =
+          listing != null ? dealPaneListings : dealPaneRequests;
+      _dealSide = dealSideSubmitted;
+      _dealAsset = listing != null ? dealAssetListings : dealAssetRequests;
+    }
+    _requestQuietPaint();
+  }
+
+  /// بعد السحب: البطاقة تعود لرئيسية هذا المستخدم فوراً، ما لم تكن السحبة الثانية.
+  void _commitDealCardBackToHome({
+    String? requestId,
+    String? propertyId,
+    bool hideRequestFinally = false,
+  }) {
+    final rid = (requestId ?? '').trim();
+    final pid = (propertyId ?? '').trim();
+    if (rid.isNotEmpty) {
+      _dealRequestIdsAwaitingServer.remove(rid);
+      _withdrawnRequestIdsAwaitingServer.add(rid);
+      _marketRequestIdsWithMyPendingOffer = {
+        ..._marketRequestIdsWithMyPendingOffer,
+      }..remove(rid);
+      _myPendingMarketOffersForCart = _myPendingMarketOffersForCart
+          .where((m) => (m['market_request_id'] ?? '').toString().trim() != rid)
+          .toList();
+      if (hideRequestFinally) {
+        _marketRequestIdsHiddenAfterTwoWithdrawals = {
+          ..._marketRequestIdsHiddenAfterTwoWithdrawals,
+          rid,
+        };
+      } else {
+        _marketRequestIdsHiddenAfterTwoWithdrawals = {
+          ..._marketRequestIdsHiddenAfterTwoWithdrawals,
+        }..remove(rid);
+        _marketRequestIdsPreviouslyOffered = {
+          ..._marketRequestIdsPreviouslyOffered,
+          rid,
+        };
+        _hiddenMarketRequestIds = {..._hiddenMarketRequestIds}..remove(rid);
+      }
+    }
+    if (pid.isNotEmpty) {
+      _dealListingIdsAwaitingServer.remove(pid);
+      _cancelledListingIdsAwaitingServer.add(pid);
+      _cart = _cart
+          .where((r) => (r['property_id'] ?? '').toString().trim() != pid)
+          .toList();
+      _cartCount = _cart.length;
+      _activeReservationByPropertyId.remove(pid);
+    }
+    _markDashboardFeedDirty();
+    _bumpDealFeedSurfaces();
+    _dashboardTabWriteAllowed = true;
+    _tabIndex = 0;
+    _requestQuietPaint();
   }
 
   void _toast(String msg, {bool isError = false}) {
@@ -2071,6 +2243,15 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// طلبات سوق قدّمتُ عليها عرضاً نشطاً — تُخفى من رئيسيتي وتُعرض في السلة للمتابعة.
   Set<String> _marketRequestIdsWithMyPendingOffer = <String>{};
+
+  /// صفقة قُدّمت للتو ولم يؤكدها الخادم بعد. تمنع إعادة البطاقة للرئيسية قبل وصول الصف.
+  final Set<String> _dealRequestIdsAwaitingServer = <String>{};
+  final Set<String> _dealListingIdsAwaitingServer = <String>{};
+
+  /// سحب تم محلياً والخادم ما زال يعيد الصف القديم. لا تُخفِ البطاقة من جديد.
+  final Set<String> _withdrawnRequestIdsAwaitingServer = <String>{};
+  final Set<String> _cancelledListingIdsAwaitingServer = <String>{};
+
   List<Map<String, dynamic>> _myPendingMarketOffersForCart =
       <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _myArchivedMarketOffersForCart =
@@ -2126,7 +2307,9 @@ class _UserDashboardState extends State<UserDashboard>
   List<Map<String, dynamic>> _excludedUserReservationsForCart =
       <Map<String, dynamic>>[];
   int _cartCount = 0;
-  int _cartPaneIndex = 0;
+  int _cartPaneIndex = dealPaneListings;
+  int _dealSide = dealSideMine;
+  int _dealAsset = dealAssetListings;
   bool _incomingDealSortNewest = true;
   String _dealsTypeFilter = 'all';
   String _dealsSortFilter = 'newest';
@@ -2160,11 +2343,13 @@ class _UserDashboardState extends State<UserDashboard>
     final next = FindInputGuard.clamp(v);
     if (_tabIndex == 1) {
       if (_myPageAdvancedFilters.query == next || !mounted) return;
+      _requestQuietPaint();
       setState(() => _myPageAdvancedFilters.query = next);
       return;
     }
     if (_tabIndex == 2) {
       if (_submissionsSearchQuery == next || !mounted) return;
+      _requestQuietPaint();
       setState(() {
         _submissionsSearchQuery = next;
         _submissionsAdvanced.query = next;
@@ -2173,6 +2358,7 @@ class _UserDashboardState extends State<UserDashboard>
     }
     if (_searchQuery == next || !mounted) return;
     _markDashboardFeedDirty();
+    _requestQuietPaint();
     setState(() => _searchQuery = next);
   }
 
@@ -2191,6 +2377,7 @@ class _UserDashboardState extends State<UserDashboard>
   void _commitAdvancedDraft(_DashboardAdvDraftHolder sheet, int tab) {
     if (!mounted) return;
     sheet.query = FindInputGuard.clamp(sheet.query);
+    _requestQuietPaint();
     if (tab == 1) {
       setState(() {
         _myPageAdvancedFilters.absorb(sheet);
@@ -2329,6 +2516,7 @@ class _UserDashboardState extends State<UserDashboard>
     // ضغطة ثانية على نفس التبويب تُنهي الفلترة وتعود للكل — بدون إعادة فلترة الشبكة.
     final next = _homeFeedKind == value ? HomeFeedKind.all : value;
     if (next == _homeFeedKind) return;
+    _requestQuietPaint();
     setState(() => _homeFeedKind = next);
   }
 
@@ -3880,6 +4068,10 @@ class _UserDashboardState extends State<UserDashboard>
         'home painted listings=${_all.length} requests=${_marketHomeRequests.length} mine=${_mine.length}',
       );
       unawaited(_maybeResumeShortsSession());
+      if (!_isGuest && _accountRoleLoaded) {
+        unawaited(_warmSubscriptionCatalog());
+        unawaited(_warmOrgContext(initialAccountEpoch));
+      }
 
       // الدخول دائماً على الرئيسية — لا تُحوّل تلقائياً إلى صفحتي.
       if (!_isGuest) {
@@ -4702,6 +4894,7 @@ class _UserDashboardState extends State<UserDashboard>
     final signedOut =
         event == AuthChangeEvent.signedOut || uid == null || uid.isEmpty;
     if (switchedAccounts || signedOut) {
+      AccountWarmStore.clear();
       InAppNotificationHub.clearQueueAndToast();
       MarketingBucketsCache.instance.clearAll();
       MarketingWorkflowHub.hubHighlightRequestId.value = null;
@@ -4772,7 +4965,9 @@ class _UserDashboardState extends State<UserDashboard>
         _incomingDealSortNewest = true;
         _dealsOngoingStatusFilter = 'all';
         _dealsExclusionRoleFilter = 'all';
-        _cartPaneIndex = 0;
+        _cartPaneIndex = dealPaneListings;
+        _dealSide = dealSideMine;
+        _dealAsset = dealAssetListings;
         _homeSearchCtrl.clear();
         _myPageSearchCtrl.clear();
         _submissionsSearchCtrl.clear();
@@ -4812,6 +5007,10 @@ class _UserDashboardState extends State<UserDashboard>
         _incomingMarketOffersOnMine = <Map<String, dynamic>>[];
         _homeRequestApplicantCounts = <String, int>{};
         _marketRequestIdsWithMyPendingOffer = <String>{};
+        _dealRequestIdsAwaitingServer.clear();
+        _dealListingIdsAwaitingServer.clear();
+        _withdrawnRequestIdsAwaitingServer.clear();
+        _cancelledListingIdsAwaitingServer.clear();
         _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
         _marketRequestIdsPreviouslyOffered = <String>{};
         _hiddenCartMarketOfferIds = <String>{};
@@ -5093,6 +5292,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _jumpDashboardTab(int tab) {
     if (!mounted || tab < 0 || tab >= _kDashboardTabCount) return;
+    final fromTab = _tabIndex;
     if (_tabIndex != tab) {
       setState(() {
         _arriveClean = true;
@@ -5101,10 +5301,18 @@ class _UserDashboardState extends State<UserDashboard>
         _tabIndex = tab;
         _bottomNavTransientIndex = null;
         _webVisitedTabs.add(tab);
+        if (tab == 3 && fromTab != 3) {
+          _cartPaneIndex = dealPaneListings;
+          _dealSide = dealSideMine;
+          _dealAsset = dealAssetListings;
+        }
       });
     }
     if (tab == 0) _scrollHomeFeedToTop();
-    if (tab == 1) unawaited(_ensureMyAdsHubDataLoaded());
+    if (tab == 1) {
+      _focusMyPageFirstSubTab();
+      unawaited(_ensureMyAdsHubDataLoaded());
+    }
   }
 
   Future<void> _openCommandPalette() async {
@@ -5643,13 +5851,34 @@ class _UserDashboardState extends State<UserDashboard>
         return _webTabSlot(i, const SizedBox.shrink());
       }
       final isActive = i == active;
+      if (_holdTabPaint &&
+          prev != null &&
+          i < prev.length &&
+          _webMaterializedTabs.contains(i)) {
+        if (i == 0 && feedChanged) _homeSlotStale = true;
+        if (i == 3 && cartChanged) _cartSlotStale = true;
+        if ((i == 1 || i == 2 || i == 4 || i == 5) && hubChanged) {
+          _hubSlotStale.add(i);
+        }
+        return prev[i];
+      }
       if (i == 0) {
-        // الرئيسية تُرسم عندما تكون ظاهرة والبيانات تغيّرت.
-        // رسمها وهي مخفية كان يجمّد النقرات ويُظهر وميض تحديث عند إغلاق صفحة.
+        final hasCards = homeItems.isNotEmpty ||
+            homeRequestsFiltered.isNotEmpty ||
+            _all.isNotEmpty ||
+            _marketHomeRequests.isNotEmpty;
+        final cardsArrived = _homeSlotWasEmpty && hasCards;
+        // لا نُعيد رسم الرئيسية لمجرد الرجوع إليها أو إغلاق صفحة.
+        // الرسم يتم عند تغيّر البيانات، أو عندما كانت هياكل ووصلت البطاقات.
         if (prev == null ||
             !_webMaterializedTabs.contains(0) ||
-            (isActive && (feedChanged || tabSwitched))) {
+            (isActive &&
+                (feedChanged ||
+                    cardsArrived ||
+                    (tabSwitched && _homeSlotStale)))) {
+          _homeSlotStale = false;
           _webMaterializedTabs.add(0);
+          _homeSlotWasEmpty = !hasCards;
           return buildSlot(0);
         }
         return prev[0];
@@ -5659,7 +5888,8 @@ class _UserDashboardState extends State<UserDashboard>
         if (cartChanged ||
             prev == null ||
             !_webMaterializedTabs.contains(3) ||
-            (isActive && tabSwitched)) {
+            (isActive && tabSwitched && (_cartSlotStale || cartChanged))) {
+          _cartSlotStale = false;
           _webMaterializedTabs.add(3);
           return buildSlot(3);
         }
@@ -5668,7 +5898,11 @@ class _UserDashboardState extends State<UserDashboard>
       }
       // صفحتي/طلباتي/الدعم/إدارتي: الإبقاء على المثيل عند العودة — بلا وميض تحميل.
       if (i == 1 || i == 2 || i == 4 || i == 5) {
-        if (hubChanged || prev == null || !_webMaterializedTabs.contains(i)) {
+        if (hubChanged ||
+            prev == null ||
+            !_webMaterializedTabs.contains(i) ||
+            (isActive && tabSwitched && _hubSlotStale.contains(i))) {
+          _hubSlotStale.remove(i);
           _webMaterializedTabs.add(i);
           return buildSlot(i);
         }
@@ -5681,7 +5915,12 @@ class _UserDashboardState extends State<UserDashboard>
       }
       return _webTabSlot(i, const SizedBox.shrink());
     });
-    _webTabChildrenFeedSig = feedSig;
+    final homePainted = next.isNotEmpty &&
+        prev != null &&
+        !identical(next[0], prev[0]);
+    if (_holdTabPaint || homePainted || prev == null || !feedChanged) {
+      _webTabChildrenFeedSig = feedSig;
+    }
     _webTabChildrenHubSig = hubSig;
     _webTabChildrenCartSig = cartSig;
     _webBuiltActiveTab = active;
@@ -6093,13 +6332,12 @@ class _UserDashboardState extends State<UserDashboard>
       _shortsRouteOpen = false;
       final back = _tabBeforeShorts;
       _tabBeforeShorts = null;
-      if (mounted) {
+      if (mounted && back != null && (_tabIndex != back || _bottomNavTransientIndex != null)) {
+        _holdTabPaint = true;
         setState(() {
           _bottomNavTransientIndex = null;
-          if (back != null) {
-            _tabIndex = back;
-            _webVisitedTabs.add(back);
-          }
+          _tabIndex = back;
+          _webVisitedTabs.add(back);
         });
       }
     }
@@ -6249,6 +6487,7 @@ class _UserDashboardState extends State<UserDashboard>
     _appAudiencePollTimer?.cancel();
     _presenceHeartbeatTimer?.cancel();
     _greetingTimer?.cancel();
+    _permitLaneTimer?.cancel();
     _authSub?.cancel();
     _orgJoinBadgeTimer?.cancel();
     _dashboardChromeRevealTimer?.cancel();
@@ -7129,6 +7368,8 @@ class _UserDashboardState extends State<UserDashboard>
         bottom: false,
         child: Column(
           children: [
+            if (_returnBreathSerial > 0)
+              _ReturnBreathLine(key: ValueKey<int>(_returnBreathSerial)),
             if (dashboardAppBar != null)
               ClipRect(
                 child: TweenAnimationBuilder<double>(
@@ -7153,12 +7394,12 @@ class _UserDashboardState extends State<UserDashboard>
               ),
             Expanded(
               key: const ValueKey('dashboard-body-nav'),
-              child: AppKeyboardOcclusion(
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onDashboardScrollForBottomNav,
-                child: _DashboardTabScope(
+                  child: _DashboardTabScope(
                   tabIndex: _tabIndex,
                   bodyEpoch: _dashboardBodyEpoch,
+                  quietPaint: _quietPaint,
                   child: Navigator(
                     key: _dashboardBodyNavKey,
                     observers: <NavigatorObserver>[_dashboardBodyNavObserver],
@@ -7171,22 +7412,21 @@ class _UserDashboardState extends State<UserDashboard>
                   ),
                 ),
               ),
-              ),
             ),
           ],
         ),
       ),
       floatingActionButton: _showBottomNavAddSlot &&
-              _bottomNavSlideVisible &&
+              !_bottomNavSlideVisible &&
+              MediaQuery.viewInsetsOf(context).bottom < 80 &&
               !_showDashboardOnboarding &&
               !_savedSearchesOpen &&
               !_shortsRouteOpen &&
               !_dashboardMapRouteOpen &&
               !bodyNavCanPop &&
-              (_tabIndex == 0 || _tabIndex == 1 || _tabIndex == 2)
+              _tabIndex == 0
           ? Builder(
-              builder: (fabCtx) {
-                final isWide = MediaQuery.sizeOf(fabCtx).width >= 720;
+              builder: (_) {
                 final unreadPhotoAlerts = _notifications.where((row) {
                   final type = (row['type'] ?? '').toString().toLowerCase();
                   return (type.contains('photo') ||
@@ -7201,28 +7441,6 @@ class _UserDashboardState extends State<UserDashboard>
                       unreadPhotoAlerts > 99 ? '99+' : '$unreadPhotoAlerts'),
                   child: const Icon(Icons.add_rounded, size: 28),
                 );
-                final isWideWebDesktop = kIsWeb &&
-                    isWide &&
-                    !AqarScrollBehavior.isCompactTouchLike(fabCtx);
-                if (isWide) {
-                  return FloatingActionButton.extended(
-                    tooltip:
-                        isWideWebDesktop ? (_isArabic ? 'إضافة' : 'Add') : null,
-                    onPressed: () {
-                      AppHaptics.medium();
-                      _openCenterPlus();
-                    },
-                    backgroundColor: cs.primary,
-                    foregroundColor: cs.onPrimary,
-                    icon: addIcon,
-                    label: Text(
-                      isWideWebDesktop
-                          ? (_isArabic ? 'إضافة' : 'Add')
-                          : (_isArabic ? 'إضافة / إتمام صفقة' : 'New action'),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  );
-                }
                 return FloatingActionButton(
                   tooltip:
                       _isArabic ? 'إضافة / إتمام صفقة' : 'Add / Complete deal',
@@ -7266,6 +7484,11 @@ class _UserDashboardState extends State<UserDashboard>
                 ),
     );
 
+    final framedDashboard = ColoredBox(
+      color: cs.surface,
+      child: AppLayout.frameWideContent(child: dashboardScaffold),
+    );
+
     final mainChrome = useSideNav && !bodyNavCanPop
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7285,10 +7508,10 @@ class _UserDashboardState extends State<UserDashboard>
                 ),
               ),
               VerticalDivider(width: 1, thickness: 1, color: cs.outlineVariant),
-              Expanded(child: dashboardScaffold),
+              Expanded(child: framedDashboard),
             ],
           )
-        : dashboardScaffold;
+        : framedDashboard;
 
     final dashboardWithOnboarding = Stack(
       fit: StackFit.expand,
@@ -7692,6 +7915,11 @@ class _UserDashboardState extends State<UserDashboard>
       case DashboardBottomSlot.cart:
         _ensureAccountRoleLoadedForNav();
         if (_isGuest) return;
+        if (_tabIndex != 3) {
+          _cartPaneIndex = dealPaneListings;
+          _dealSide = dealSideMine;
+          _dealAsset = dealAssetListings;
+        }
         goTab(3);
         unawaited(_loadCart(force: true, silent: true));
         unawaited(_loadMyMarketRequestOfferTracking());
@@ -7809,14 +8037,22 @@ class _UserDashboardState extends State<UserDashboard>
             key: _tourDealsTargetKey,
             icon: wrap(
               _BadgeIcon(
-                icon: appGlyph(Icons.handshake_outlined),
+                icon: Icons.people_outline,
+                mark: DealClaspIcon(
+                  size: 24,
+                  color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
+                ),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
               ),
             ),
             selectedIcon: wrap(
               _BadgeIcon(
-                icon: appGlyph(Icons.handshake),
+                icon: Icons.people,
+                mark: DealClaspIcon(
+                  size: 26,
+                  color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
+                ),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
               ),
@@ -7887,12 +8123,7 @@ class _UserDashboardState extends State<UserDashboard>
     if (raw.isEmpty) {
       return l10n.navHome;
     }
-    final width = MediaQuery.sizeOf(context).width;
-    final piece = _displayNameForDashboardTitle(
-      raw,
-      compact: width < 480,
-      medium: width < 720,
-    );
+    final piece = _displayNameForDashboardTitle(raw);
     final display =
         piece.isNotEmpty ? piece : DashboardGreeting.firstChunk(raw);
     return DashboardGreeting.appBarLine(
@@ -7947,13 +8178,7 @@ class _UserDashboardState extends State<UserDashboard>
 
     final salute = DashboardGreeting.partnerSalutationLine(isAr: _isArabic);
     final raw = _resolvedGreetingDisplayName();
-    final narrowToolbar = width < 480;
-    final mediumToolbar = width < 720;
-    final nameLine = _displayNameForDashboardTitle(
-      raw,
-      compact: narrowToolbar,
-      medium: mediumToolbar,
-    );
+    final nameLine = _displayNameForDashboardTitle(raw);
     final nested = (_nestedShellTitle ?? '').trim();
     final pageLine =
         compactChrome ? (nested.isNotEmpty ? nested : tabTitle) : '';
@@ -8019,25 +8244,13 @@ class _UserDashboardState extends State<UserDashboard>
                     ),
                   ),
                   const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: _isArabic
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: Text(
-                      nameLine.isNotEmpty
-                          ? nameLine
-                          : (_tabIndex == 0 ? l10n.navHome : tabTitle),
-                      maxLines: 1,
-                      softWrap: false,
-                      textAlign: _isArabic ? TextAlign.right : TextAlign.left,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: nameSize,
-                        height: 1.1,
-                        color: cs.onSurface,
-                      ),
-                    ),
+                  ReadableIdentityName(
+                    name: nameLine.isNotEmpty
+                        ? nameLine
+                        : (_tabIndex == 0 ? l10n.navHome : tabTitle),
+                    fontSize: nameSize < 15 ? 15 : nameSize,
+                    align: _isArabic ? TextAlign.right : TextAlign.left,
+                    color: cs.onSurface,
                   ),
                   if (pageLine.isNotEmpty) ...[
                     const SizedBox(height: 1),
@@ -8069,15 +8282,10 @@ class _UserDashboardState extends State<UserDashboard>
     );
   }
 
-  String _displayNameForDashboardTitle(
-    String fullName, {
-    required bool compact,
-    required bool medium,
-  }) {
-    return CompoundDisplayName.forToolbar(
+  String _displayNameForDashboardTitle(String fullName) {
+    return CompoundDisplayName.forIdentity(
       fullName,
-      compact: compact,
-      medium: medium,
+      tradeName: AppRoleHelper.isOrgEntity(_accountType),
     );
   }
 
@@ -11131,6 +11339,9 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     if (!_accountRoleLoaded) {
+      _hydrateAccountRoleFromCache();
+    }
+    if (!_accountRoleLoaded) {
       unawaited(_loadAccountRole());
       unawaited(_prefetchMyDeskWarm());
       return const DetailPageSkeleton();
@@ -11346,6 +11557,11 @@ class _UserDashboardState extends State<UserDashboard>
       'declined',
       'lost',
       'superseded',
+      'completed',
+      'closed',
+      'done',
+      'expired',
+      'refunded',
     }.contains(st);
   }
 
@@ -11488,24 +11704,6 @@ class _UserDashboardState extends State<UserDashboard>
                 _incomingDealSortNewest = false;
               }),
             ),
-            const SizedBox(width: 8),
-            chip(
-              l10n.cartFilterAll,
-              _dealsTypeFilter == 'all',
-              () => setState(() => _dealsTypeFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              l10n.cartFilterListings,
-              _dealsTypeFilter == 'listings',
-              () => setState(() => _dealsTypeFilter = 'listings'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              l10n.cartFilterRequests,
-              _dealsTypeFilter == 'requests',
-              () => setState(() => _dealsTypeFilter = 'requests'),
-            ),
           ],
         ),
       ),
@@ -11554,12 +11752,22 @@ class _UserDashboardState extends State<UserDashboard>
     if (listing) {
       final p =
           _cartPropertyById[id] ?? _myPropertyById[id] ?? _propertyCache[id];
-      final raw = (p?.title ?? '').trim();
+      var raw = (p?.title ?? '').trim();
+      if (raw.isEmpty) {
+        for (final owned in _propertiesOwnedOrPublishedByMe()) {
+          if (owned.id == id && owned.title.trim().isNotEmpty) {
+            raw = owned.title.trim();
+            break;
+          }
+        }
+      }
       return raw.isNotEmpty
           ? LocaleContent.forUi(raw, isAr: _isArabic)
           : (_isArabic ? 'إعلان عقاري' : 'Listing');
     }
-    final hint = (rows.first['_request_title'] ?? '').toString().trim();
+    final hint = rows.isEmpty
+        ? ''
+        : (rows.first['_request_title'] ?? '').toString().trim();
     if (hint.isNotEmpty) return LocaleContent.forUi(hint, isAr: _isArabic);
     for (final e in _myMarketSubmissions) {
       if (e.id == id && e.title.trim().isNotEmpty) {
@@ -11633,6 +11841,23 @@ class _UserDashboardState extends State<UserDashboard>
                   '${l10n.cartDealApplicant}: $name',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+              if (((listing
+                          ? (row['reserved_by_city'] ?? '')
+                          : (row['_offerer_city'] ?? ''))
+                      .toString()
+                      .trim())
+                  .isNotEmpty)
+                Text(
+                  (listing
+                          ? (row['reserved_by_city'] ?? '')
+                          : (row['_offerer_city'] ?? ''))
+                      .toString()
+                      .trim(),
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               Text(
                 '${l10n.cartDealStatus}: ${_marketOfferStatusLabel(st)}',
                 style: TextStyle(
@@ -11670,52 +11895,44 @@ class _UserDashboardState extends State<UserDashboard>
                     height: 1.35,
                   ),
                 )
-              else if (frozen)
-                Text(
-                  l10n.cartDealActionsFrozen,
-                  style: TextStyle(
-                    color: cs.tertiary,
-                    fontWeight: FontWeight.w700,
+              else ...[
+                if (frozen)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l10n.cartDealActionsFrozen,
+                      style: TextStyle(
+                        color: cs.tertiary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                )
-              else if (accepted) ...[
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    if (listing) {
-                      final pid = (row['property_id'] ?? '').toString();
-                      unawaited(_completeListingSaleFromOwner(pid));
-                    } else {
-                      unawaited(_completeIncomingMarketOffer(row));
-                    }
-                  },
-                  icon: const Icon(Icons.verified_outlined),
-                  label: Text(
-                    l10n.cartDealComplete,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
+                if (!frozen && !accepted)
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      final id = (row['id'] ?? '').toString();
+                      unawaited(_runDealOwnerAction(
+                        id,
+                        listing
+                            ? () => _acceptListingReservationFromOwner(row)
+                            : () => _acceptIncomingMarketOffer(id),
+                      ));
+                    },
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: Text(l10n.cartDealAccept),
                   ),
-                ),
-              ] else ...[
-                FilledButton.icon(
+                if (!frozen && !accepted) const SizedBox(height: 8),
+                OutlinedButton.icon(
                   onPressed: () {
                     Navigator.pop(ctx);
                     final id = (row['id'] ?? '').toString();
-                    unawaited(_runDealOwnerAction(
-                      id,
-                      listing
-                          ? () => _acceptListingReservationFromOwner(row)
-                          : () => _acceptIncomingMarketOffer(id),
-                    ));
+                    unawaited(listing
+                        ? _rejectListingReservationFromOwner(row)
+                        : _rejectIncomingMarketOffer(id));
                   },
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: Text(
-                    l10n.cartDealSelectToComplete,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  icon: const Icon(Icons.close),
+                  label: Text(l10n.cartDealReject),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -11727,12 +11944,7 @@ class _UserDashboardState extends State<UserDashboard>
                         : _rejectIncomingMarketOffer(id));
                   },
                   icon: const Icon(Icons.person_off_outlined),
-                  label: Text(
-                    l10n.cartDealExclude,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  label: Text(l10n.cartDealExclude),
                 ),
               ],
             ],
@@ -11753,6 +11965,135 @@ class _UserDashboardState extends State<UserDashboard>
     } finally {
       if (mounted) setState(() => _dealActionBusyId = null);
     }
+  }
+
+  Widget _buildOwnedDealParentCard({
+    required String parentId,
+    required bool listing,
+    required List<Map<String, dynamic>> rows,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final title = _incomingGroupTitle(parentId, listing: listing, rows: rows);
+    final l10n = AppLocalizations.of(context)!;
+    return Card(
+      key: ValueKey('owned-deal-$parentId'),
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                DealClaspIcon(size: 28, color: _brandPrimary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              listing
+                  ? (_isArabic ? 'إعلان عقاري' : 'Property listing')
+                  : (_isArabic ? 'طلب عقاري' : 'Property request'),
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: rows.isEmpty
+                  ? null
+                  : () => unawaited(
+                        _openReceivedOffersSheet(
+                          parentId: parentId,
+                          listing: listing,
+                          rows: rows,
+                          title: title,
+                        ),
+                      ),
+              icon: const Icon(Icons.list_alt_outlined),
+              label: Text('${l10n.cartOffersReceived} (${rows.length})'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openReceivedOffersSheet({
+    required String parentId,
+    required bool listing,
+    required List<Map<String, dynamic>> rows,
+    required String title,
+  }) async {
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [
+              Text(
+                title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              for (final row in rows)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    listing
+                        ? ((row['reserved_by_name'] ?? '')
+                                .toString()
+                                .trim()
+                                .isEmpty
+                            ? (_isArabic ? 'متقدم' : 'Applicant')
+                            : (row['reserved_by_name'] ?? '').toString())
+                        : ((row['_offerer_display_name'] ?? '')
+                                .toString()
+                                .trim()
+                                .isEmpty
+                            ? (_isArabic ? 'متقدم' : 'Applicant')
+                            : (row['_offerer_display_name'] ?? '').toString()),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    _marketOfferStatusLabel((row['status'] ?? '').toString()),
+                  ),
+                  trailing: Icon(
+                    Directionality.of(ctx) == TextDirection.rtl
+                        ? Icons.chevron_left
+                        : Icons.chevron_right,
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    unawaited(
+                      _openIncomingApplicantSheet(row, listing: listing),
+                    );
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildIncomingDealGroupCard({
@@ -12282,7 +12623,12 @@ class _UserDashboardState extends State<UserDashboard>
       ]);
       if (!mounted) return;
       _bumpDealFeedSurfaces(openCart: true);
-      _ss(() => _cartPaneIndex = 2);
+      _ss(() {
+        _cartPaneIndex = dealPaneCompleted;
+        _dealSide = dealSideSubmitted;
+        _dealAsset =
+            deal.isListing ? dealAssetListings : dealAssetRequests;
+      });
       _showNotification(
         widget.isAr ? 'تم إتمام الصفقة' : 'Deal completed',
         widget.isAr
@@ -12309,7 +12655,7 @@ class _UserDashboardState extends State<UserDashboard>
       requestId: (o['market_request_id'] ?? '').toString(),
       offerId: (o['id'] ?? '').toString(),
     );
-    final note = await showDealCompletionNoteSheet(context: context);
+    final note = await showDealCompletionPledgeDialog(context: context);
     if (note == null || note.trim().isEmpty || !mounted) return;
     await _submitDealCompletion(deal: deal, note: note.trim());
   }
@@ -12473,8 +12819,7 @@ class _UserDashboardState extends State<UserDashboard>
           Center(
             child: Column(
               children: [
-                Icon(
-                  appGlyph(Icons.handshake_outlined),
+                DealClaspIcon(
                   size: 84,
                   color: _brandPrimary.withValues(alpha: _op(180)),
                 ),
@@ -12531,34 +12876,32 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth.isFinite && constraints.maxWidth > 80
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
+      builder: (context, _) {
         final l10nCart = AppLocalizations.of(context)!;
         final used = _activeDealCardCount;
         const maxDeals = DealInventoryPolicy.maxActiveDeals;
 
-        Widget sectionTitle(String text) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
-            ),
-          );
-        }
-
-        final incomingRawOffers = _incomingMarketOffersOnMine
-            .where((o) =>
-                (o['owner_rejection_reason'] ?? '').toString().trim().isEmpty)
-            .toList(growable: false);
-        final incomingRawListings = _incomingListingReservationsForCart
-            .where((r) =>
-                (r['owner_rejection_reason'] ?? '').toString().trim().isEmpty)
-            .toList(growable: false);
+        final incomingRawOffers = _incomingMarketOffersOnMine.where((o) {
+          if ((o['owner_rejection_reason'] ?? '').toString().trim().isNotEmpty) {
+            return false;
+          }
+          if (_dealRowIsInactive(o)) return false;
+          final offerer = (o['offerer_id'] ?? '').toString().trim();
+          if (offerer.isNotEmpty && offerer == _uid) return false;
+          return true;
+        }).toList(growable: false);
+        final incomingRawListings = _incomingListingReservationsForCart.where((r) {
+          if ((r['owner_rejection_reason'] ?? '').toString().trim().isNotEmpty) {
+            return false;
+          }
+          if (_dealRowIsInactive(r)) return false;
+          final owner = (r['owner_id'] ?? '').toString().trim();
+          final buyer = (r['user_id'] ?? '').toString().trim();
+          if (owner.isNotEmpty && buyer.isNotEmpty && owner == buyer) {
+            return false;
+          }
+          return true;
+        }).toList(growable: false);
 
         var filteredOffers = _filteredIncomingDeals(incomingRawOffers);
         var filteredListings = _filteredIncomingDeals(incomingRawListings);
@@ -12582,13 +12925,8 @@ class _UserDashboardState extends State<UserDashboard>
           return !soldPropIds.contains(pid) && !_hideSharedListingFromMe(pid);
         }).toList();
 
-        if (_dealsTypeFilter == 'listings') {
-          filteredOffers = const [];
-        } else if (_dealsTypeFilter == 'requests') {
-          filteredListings = const [];
-        }
-
-        final incomingCount = filteredOffers.length + filteredListings.length;
+        final incomingRequestCount = filteredOffers.length;
+        final incomingListingCount = filteredListings.length;
         final requestGroups = _groupIncomingDeals(
           filteredOffers,
           listing: false,
@@ -12597,56 +12935,30 @@ class _UserDashboardState extends State<UserDashboard>
           filteredListings,
           listing: true,
         );
-        final incomingChildren = <Widget>[
-          _dealsSharedFilterBar(),
-          if (incomingCount == 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 8),
-              child: Text(
-                l10nCart.cartIncomingEmpty,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            )
-          else ...[
-            if (requestGroups.isNotEmpty) ...[
-              sectionTitle(l10nCart.cartIncomingSectionRequests),
-              for (final g in requestGroups)
-                _buildIncomingDealGroupCard(
-                  parentId: g.key,
-                  listing: false,
-                  rows: g.value,
-                ),
-            ],
-            if (listingGroups.isNotEmpty) ...[
-              sectionTitle(l10nCart.cartIncomingSectionListings),
-              for (final g in listingGroups)
-                _buildIncomingDealGroupCard(
-                  parentId: g.key,
-                  listing: true,
-                  rows: g.value,
-                ),
-            ],
-          ],
-        ];
-
-        final activeChildren = <Widget>[
-          _dealsSharedFilterBar(),
-        ];
 
         var myActiveRequests = _myPendingMarketOffersForCart
             .where((m) => !_dealRowIsInactive(m))
-            .toList();
+            .where((m) {
+          final offerer = (m['offerer_id'] ?? '').toString().trim();
+          final requester =
+              (m['requester_id'] ?? m['_requester_id'] ?? '').toString().trim();
+          if (offerer.isNotEmpty && offerer != _uid) return false;
+          if (requester.isNotEmpty && requester == _uid) return false;
+          if (requester.isNotEmpty && requester == offerer) return false;
+          return true;
+        }).toList();
         var myActiveListings =
-            _cart.where((r) => !_dealRowIsInactive(r)).toList();
-        if (_dealsTypeFilter == 'listings') {
-          myActiveRequests = const [];
-        } else if (_dealsTypeFilter == 'requests') {
-          myActiveListings = const [];
-        }
-
+            _cart.where((r) => !_dealRowIsInactive(r)).where((r) {
+          final owner = (r['owner_id'] ?? r['property_owner_id'] ?? '')
+              .toString()
+              .trim();
+          final buyer = (r['user_id'] ?? '').toString().trim();
+          if (owner.isNotEmpty && owner == _uid) return false;
+          if (owner.isNotEmpty && buyer.isNotEmpty && owner == buyer) {
+            return false;
+          }
+          return true;
+        }).toList();
         if (_dealsOngoingStatusFilter == 'pending') {
           myActiveRequests = myActiveRequests.where((m) {
             final st = (m['status'] ?? '').toString().toLowerCase().trim();
@@ -12672,49 +12984,6 @@ class _UserDashboardState extends State<UserDashboard>
             (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
         myActiveListings.sort(
             (a, b) => _compareDealDates(_dealCreatedAt(a), _dealCreatedAt(b)));
-
-        if (myActiveRequests.isNotEmpty) {
-          activeChildren.add(sectionTitle(l10n.cartMarketOffersSectionTitle));
-          activeChildren.addAll(
-            _smartDashboardCardRows(
-              cards: [
-                for (final o in myActiveRequests)
-                  _buildCartPendingMarketOfferCard(o),
-              ],
-              maxWidth: w,
-              context: context,
-            ),
-          );
-        }
-        if (myActiveListings.isNotEmpty) {
-          activeChildren.add(sectionTitle(l10nCart.cartMyListingOffersSection));
-          activeChildren.addAll(
-            _smartDashboardCardRows(
-              cards: [
-                for (final r in myActiveListings)
-                  _buildCartActiveReservationCard(r),
-              ],
-              maxWidth: w,
-              context: context,
-            ),
-          );
-        }
-        if (activeChildren.length == 1) {
-          activeChildren.add(
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 8),
-              child: Text(
-                l10nCart.cartOutgoingEmptyHint,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurfaceVariant,
-                    ),
-              ),
-            ),
-          );
-        }
-        final activeCount = myActiveRequests.length + myActiveListings.length;
 
         var completedReqs = _completedOwnedMarketRequests;
         var completedOffers = _completedMarketOffersForCart;
@@ -12752,59 +13021,6 @@ class _UserDashboardState extends State<UserDashboard>
             .where((r) => !completedOfferReqIds.contains(r.id))
             .toList();
 
-        final completedCount = completedProps.length +
-            completedOffers.length +
-            completedReqs.length;
-        final completedChildren = <Widget>[
-          _dealsSharedFilterBar(),
-          if (completedCount == 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Text(
-                l10nCart.cartCompletedEmpty,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            )
-          else ...[
-            if (completedReqs.isNotEmpty) ...[
-              sectionTitle(l10nCart.cartCompletedMyRequests),
-              ..._smartDashboardCardRows(
-                cards: [
-                  for (final r in completedReqs)
-                    _buildCompletedOwnedMarketRequestCard(r),
-                ],
-                maxWidth: w,
-                context: context,
-              ),
-            ],
-            if (completedOffers.isNotEmpty) ...[
-              sectionTitle(l10nCart.cartCompletedMarketOffers),
-              ..._smartDashboardCardRows(
-                cards: [
-                  for (final o in completedOffers)
-                    _buildCompletedMarketOfferCard(o),
-                ],
-                maxWidth: w,
-                context: context,
-              ),
-            ],
-            if (completedProps.isNotEmpty) ...[
-              sectionTitle(l10nCart.cartCompletedDeals),
-              ..._smartDashboardCardRows(
-                cards: [
-                  for (final r in completedProps)
-                    _buildCompletedPurchaseCard(r),
-                ],
-                maxWidth: w,
-                context: context,
-              ),
-            ],
-          ],
-        ];
-
         // --- Exclusions tab items ---
         final excludedOffersOnMine = _incomingMarketOffersOnMine.where((o) {
           final st = (o['status'] ?? '').toString().toLowerCase().trim();
@@ -12838,67 +13054,228 @@ class _UserDashboardState extends State<UserDashboard>
             excludedMyOffers.length +
             excludedMyReservations.length;
 
-        final excludedCards = <Widget>[];
-        if (_dealsExclusionRoleFilter == 'all' ||
-            _dealsExclusionRoleFilter == 'excluded_by_me') {
-          if (_dealsTypeFilter != 'listings') {
-            for (final o in excludedOffersOnMine) {
-              excludedCards.add(_buildExcludedDealCard(o,
-                  isListing: false, isOwnerExcluding: true));
-            }
+        final pane = _cartPaneIndex.clamp(0, 3);
+        final side = _dealSide == dealSideSubmitted
+            ? dealSideSubmitted
+            : dealSideMine;
+        final asset = _dealAsset == dealAssetListings
+            ? dealAssetListings
+            : dealAssetRequests;
+        final ownedProps = _propertiesOwnedOrPublishedByMe();
+        final soldMine = _dealsTypeFilter == 'requests'
+            ? <Property>[]
+            : ownedProps.where((p) {
+                final st = p.normalizedStatus;
+                if (st != 'sold' && st != 'completed') return false;
+                return !_hiddenCompletedDealPropertyIds.contains(p.id);
+              }).toList();
+        final groupedReqIds = requestGroups.map((g) => g.key).toSet();
+        final ownedOpenReqs = _myMarketSubmissions.where((r) {
+          final st = r.status.trim().toLowerCase();
+          if (const {
+            'completed',
+            'closed',
+            'cancelled',
+            'canceled',
+            'deleted',
+            'archived',
+          }.contains(st)) {
+            return false;
           }
-          if (_dealsTypeFilter != 'requests') {
-            for (final r in excludedReservationsOnMine) {
-              excludedCards.add(_buildExcludedDealCard(r,
-                  isListing: true, isOwnerExcluding: true));
-            }
+          if (r.completedAt != null) return false;
+          return !groupedReqIds.contains(r.id);
+        }).toList();
+        final groupedListingIds = listingGroups.map((g) => g.key).toSet();
+        final ownedOpenListings = ownedProps.where((p) {
+          if (p.isDeletedLike) return false;
+          final st = p.normalizedStatus;
+          if (st == 'sold' || st == 'completed') return false;
+          final stage = p.effectiveWorkflowStage;
+          if (stage != ListingWorkflowStage.published &&
+              stage != ListingWorkflowStage.reserved) {
+            return false;
           }
-        }
-        if (_dealsExclusionRoleFilter == 'all' ||
-            _dealsExclusionRoleFilter == 'excluded_me') {
-          if (_dealsTypeFilter != 'listings') {
-            for (final o in excludedMyOffers) {
-              excludedCards.add(_buildExcludedDealCard(o,
-                  isListing: false, isOwnerExcluding: false));
-            }
-          }
-          if (_dealsTypeFilter != 'requests') {
-            for (final r in excludedMyReservations) {
-              excludedCards.add(_buildExcludedDealCard(r,
-                  isListing: true, isOwnerExcluding: false));
-            }
-          }
-        }
-
-        final exclusionsChildren = <Widget>[
-          _dealsSharedFilterBar(),
-          if (excludedCards.isEmpty)
-            Padding(
+          return !groupedListingIds.contains(p.id);
+        }).toList();
+        Widget laneEmpty(String text) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 8),
               child: Text(
-                l10nCart.cartExcludedEmpty,
+                text,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
               ),
-            )
+            );
+        final incomingRequestChildren = <Widget>[
+          _dealsSharedFilterBar(),
+          if (requestGroups.isEmpty && ownedOpenReqs.isEmpty)
+            laneEmpty(l10nCart.cartLaneOnMyRequestsEmpty)
           else ...[
-            ..._smartDashboardCardRows(
-              cards: excludedCards,
-              maxWidth: w,
-              context: context,
-            ),
+            for (final g in requestGroups)
+              _buildOwnedDealParentCard(
+                parentId: g.key,
+                listing: false,
+                rows: g.value,
+              ),
+            for (final r in ownedOpenReqs)
+              _buildOwnedDealParentCard(
+                parentId: r.id,
+                listing: false,
+                rows: const [],
+              ),
           ],
         ];
-
-        final pane = _cartPaneIndex.clamp(0, 3);
+        final incomingListingChildren = <Widget>[
+          _dealsSharedFilterBar(),
+          if (listingGroups.isEmpty && ownedOpenListings.isEmpty)
+            laneEmpty(l10nCart.cartLaneOnMyListingsEmpty)
+          else ...[
+            for (final g in listingGroups)
+              _buildOwnedDealParentCard(
+                parentId: g.key,
+                listing: true,
+                rows: g.value,
+              ),
+            for (final p in ownedOpenListings)
+              _buildOwnedDealParentCard(
+                parentId: p.id,
+                listing: true,
+                rows: const [],
+              ),
+          ],
+        ];
+        final visibleCompletedReqs = completedReqs
+            .where((r) => !_hiddenCompletedDealPropertyIds.contains(r.id))
+            .toList();
+        final visibleCompletedOffers = completedOffers.where((o) {
+          return !_hiddenCompletedDealPropertyIds
+              .contains((o['id'] ?? '').toString());
+        }).toList();
+        final visibleCompletedProps = completedProps.where((r) {
+          return !_hiddenCompletedDealPropertyIds
+              .contains((r['property_id'] ?? r['id'] ?? '').toString());
+        }).toList();
+        List<Widget> typedLane({
+          required List<Widget> cards,
+          required String empty,
+        }) {
+          return [
+            _dealsSharedFilterBar(),
+            if (cards.isEmpty) laneEmpty(empty) else ...cards,
+          ];
+        }
+        final completedMineRequests = typedLane(
+          empty: l10nCart.cartCompletedEmpty,
+          cards: [
+            for (final r in visibleCompletedReqs)
+              _buildCompletedOwnedMarketRequestCard(r),
+          ],
+        );
+        final completedMineListings = typedLane(
+          empty: l10nCart.cartCompletedEmpty,
+          cards: [for (final p in soldMine) _buildSoldListingMineCard(p)],
+        );
+        final completedSubmittedRequests = typedLane(
+          empty: l10nCart.cartCompletedEmpty,
+          cards: [
+            for (final o in visibleCompletedOffers)
+              _buildCompletedMarketOfferCard(o),
+          ],
+        );
+        final completedSubmittedListings = typedLane(
+          empty: l10nCart.cartCompletedEmpty,
+          cards: [
+            for (final r in visibleCompletedProps) _buildCompletedPurchaseCard(r),
+          ],
+        );
+        final excludedMineRequests = typedLane(
+          empty: l10nCart.cartExcludedEmpty,
+          cards: [
+            for (final o in excludedOffersOnMine)
+              _buildExcludedDealCard(o, isListing: false, isOwnerExcluding: true),
+          ],
+        );
+        final excludedMineListings = typedLane(
+          empty: l10nCart.cartExcludedEmpty,
+          cards: [
+            for (final r in excludedReservationsOnMine)
+              _buildExcludedDealCard(r, isListing: true, isOwnerExcluding: true),
+          ],
+        );
+        final excludedSubmittedRequests = typedLane(
+          empty: l10nCart.cartExcludedEmpty,
+          cards: [
+            for (final o in excludedMyOffers)
+              _buildExcludedDealCard(
+                o,
+                isListing: false,
+                isOwnerExcluding: false,
+              ),
+          ],
+        );
+        final excludedSubmittedListings = typedLane(
+          empty: l10nCart.cartExcludedEmpty,
+          cards: [
+            for (final r in excludedMyReservations)
+              _buildExcludedDealCard(
+                r,
+                isListing: true,
+                isOwnerExcluding: false,
+              ),
+          ],
+        );
+        final generalRequestChildren = <Widget>[
+          _dealsSharedFilterBar(),
+          if (myActiveRequests.isEmpty)
+            laneEmpty(l10nCart.cartLaneMyRequestOffersEmpty)
+          else
+            for (final o in myActiveRequests)
+              _buildCartPendingMarketOfferCard(o),
+        ];
+        final generalListingChildren = <Widget>[
+          _dealsSharedFilterBar(),
+          if (myActiveListings.isEmpty)
+            laneEmpty(l10nCart.cartLaneMyListingOffersEmpty)
+          else
+            for (final r in myActiveListings)
+              _buildCartActiveReservationCard(r),
+        ];
+        final crossListingLeaf = <Widget>[
+          _dealsSharedFilterBar(),
+          laneEmpty(l10nCart.cartCrossListingLeaf),
+        ];
+        final crossRequestLeaf = <Widget>[
+          _dealsSharedFilterBar(),
+          laneEmpty(l10nCart.cartCrossRequestLeaf),
+        ];
         final paneChildren = switch (pane) {
-          0 => incomingChildren,
-          1 => activeChildren,
-          2 => completedChildren,
-          3 => exclusionsChildren,
-          _ => activeChildren,
+          0 => switch ((side, asset)) {
+              (dealSideMine, dealAssetRequests) => incomingRequestChildren,
+              (dealSideMine, _) => crossListingLeaf,
+              (dealSideSubmitted, dealAssetRequests) => generalRequestChildren,
+              _ => crossListingLeaf,
+            },
+          1 => switch ((side, asset)) {
+              (dealSideMine, dealAssetListings) => incomingListingChildren,
+              (dealSideMine, _) => crossRequestLeaf,
+              (dealSideSubmitted, dealAssetListings) => generalListingChildren,
+              _ => crossRequestLeaf,
+            },
+          2 => switch ((side, asset)) {
+              (dealSideMine, dealAssetRequests) => completedMineRequests,
+              (dealSideMine, _) => completedMineListings,
+              (dealSideSubmitted, dealAssetRequests) =>
+                completedSubmittedRequests,
+              _ => completedSubmittedListings,
+            },
+          _ => switch ((side, asset)) {
+              (dealSideMine, dealAssetRequests) => excludedMineRequests,
+              (dealSideMine, _) => excludedMineListings,
+              (dealSideSubmitted, dealAssetRequests) =>
+                excludedSubmittedRequests,
+              _ => excludedSubmittedListings,
+            },
         };
 
         return Column(
@@ -12922,8 +13299,11 @@ class _UserDashboardState extends State<UserDashboard>
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onSelected: (_) =>
-                            setState(() => _cartPaneIndex = value),
+                        onSelected: (_) => setState(() {
+                          _cartPaneIndex = value;
+                          _dealSide = dealSideMine;
+                          _dealAsset = dealAssetListings;
+                        }),
                       ),
                     );
                   }
@@ -12931,14 +13311,17 @@ class _UserDashboardState extends State<UserDashboard>
                   final tabs = Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      tabChip(1, '${l10nCart.cartTabActive} ($activeCount)'),
+                      tabChip(
+                        1,
+                        '${l10nCart.cartTabListings} (${incomingListingCount + ownedOpenListings.length + myActiveListings.length})',
+                      ),
                       tabChip(
                         0,
-                        '${l10nCart.cartTabIncoming} ($incomingCount)',
+                        '${l10nCart.cartTabRequests} (${incomingRequestCount + ownedOpenReqs.length + myActiveRequests.length})',
                       ),
                       tabChip(
                         2,
-                        '${l10nCart.cartTabCompleted} ($completedCount)',
+                        '${l10nCart.cartTabDone} (${completedReqs.length + soldMine.length + completedOffers.length + completedProps.length})',
                       ),
                       tabChip(
                         3,
@@ -12946,24 +13329,124 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                     ],
                   );
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minWidth: paneBox.maxWidth),
-                      child: tabs,
-                    ),
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(minWidth: paneBox.maxWidth),
+                          child: tabs,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const SizedBox(
+                        height: 2,
+                        width: double.infinity,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0x000F766E),
+                                Color(0xFF0F766E),
+                                Color(0xFFC4A35A),
+                                Color(0xFF0F766E),
+                                Color(0x000F766E),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
             ),
-            if (pane == 0 || pane == 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                child: Text(
-                  pane == 1
-                      ? l10nCart.cartPaneOffersHint
-                      : l10nCart.cartPaneMineHint,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      selected: side == dealSideMine,
+                      showCheckmark: false,
+                      label: Text(
+                        l10nCart.cartSideMine,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onSelected: (_) => setState(() {
+                        _dealSide = dealSideMine;
+                        _dealAsset = dealAssetListings;
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      selected: side == dealSideSubmitted,
+                      showCheckmark: false,
+                      label: Text(
+                        l10nCart.cartSideSubmitted,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _dealSide = dealSideSubmitted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      selected: asset == dealAssetListings,
+                      showCheckmark: false,
+                      label: Text(
+                        l10nCart.cartLeafListing,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _dealAsset = dealAssetListings),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      selected: asset == dealAssetRequests,
+                      showCheckmark: false,
+                      label: Text(
+                        l10nCart.cartLeafRequest,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _dealAsset = dealAssetRequests),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: Text(
+                switch ((pane, side)) {
+                  (0, 0) => l10nCart.cartLaneOnMyRequestsHint,
+                  (0, _) => l10nCart.cartLaneMyRequestOffersHint,
+                  (1, 0) => l10nCart.cartLaneOnMyListingsHint,
+                  (1, _) => l10nCart.cartLaneMyListingOffersHint,
+                  (2, 0) => l10nCart.cartLaneDoneMineHint,
+                  (2, _) => l10nCart.cartLaneDoneSubmittedHint,
+                  (_, 0) => l10nCart.cartLaneExcludedMineHint,
+                  _ => l10nCart.cartLaneExcludedSubmittedHint,
+                },
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -12974,7 +13457,7 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                 ),
               ),
-            if (pane == 1)
+            if ((pane == 0 || pane == 1) && side == dealSideSubmitted)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                 child: Text(
@@ -13279,7 +13762,7 @@ class _UserDashboardState extends State<UserDashboard>
     }
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: appGlyph(Icons.handshake_outlined),
+      icon: Icons.handshake_outlined,
       title: titleHint.isNotEmpty
           ? titleHint
           : (owned?.title ?? (_isArabic ? 'طلب عقاري' : 'Request')),
@@ -13472,7 +13955,7 @@ class _UserDashboardState extends State<UserDashboard>
         ),
         if (oid.isNotEmpty)
           _MiniChip(
-            icon: appGlyph(Icons.handshake_outlined),
+            icon: Icons.handshake_outlined,
             text: _isArabic ? 'صفقة رقم: $dealNo' : 'Deal no. $dealNo',
             color: _brandPrimary,
             onTap: () => _copyPlainToClipboard(
@@ -13516,27 +13999,26 @@ class _UserDashboardState extends State<UserDashboard>
           ? _ReservationAction(
               kind: _ReservationActionKind.outlined,
               icon: Icons.verified_outlined,
-              label: _isArabic ? 'إتمام الصفقة' : 'Complete deal',
+              label: AppLocalizations.of(context)!.cartMyOfferComplete,
               onPressed: () => unawaited(_completeMarketDealFromCart(o)),
             )
           : _ReservationAction(
-              kind: _ReservationActionKind.outlined,
-              icon: Icons.open_in_new,
-              label: _isArabic ? 'تفاصيل الطلب' : 'Request details',
-              onPressed: rid.isEmpty
-                  ? null
-                  : () => unawaited(_openMarketRequestDetailById(rid)),
+              kind: _ReservationActionKind.filledDanger,
+              icon: Icons.close,
+              label: AppLocalizations.of(context)!.cartMyOfferCancel,
+              onPressed: () {
+                final oid2 = (o['id'] ?? '').toString().trim();
+                unawaited(_withdrawCartMarketOffer(rid, oid2));
+              },
             ),
-      secondaryAction: canMessage
-          ? _ReservationAction(
-              kind: _ReservationActionKind.outlined,
-              icon: Icons.open_in_new,
-              label: _isArabic ? 'تفاصيل الطلب' : 'Request details',
-              onPressed: rid.isEmpty
-                  ? null
-                  : () => unawaited(_openMarketRequestDetailById(rid)),
-            )
-          : null,
+      secondaryAction: _ReservationAction(
+        kind: _ReservationActionKind.outlined,
+        icon: Icons.open_in_new,
+        label: _isArabic ? 'تفاصيل الطلب' : 'Request details',
+        onPressed: rid.isEmpty
+            ? null
+            : () => unawaited(_openMarketRequestDetailById(rid)),
+      ),
       thirdAction: canMessage
           ? _ReservationAction(
               kind: _ReservationActionKind.outlined,
@@ -13562,27 +14044,18 @@ class _UserDashboardState extends State<UserDashboard>
                         seedComposerOnly: true,
                       ),
             )
-          : _ReservationAction(
-              kind: _ReservationActionKind.filledDanger,
-              icon: Icons.close,
-              label: _isArabic ? 'إلغاء العرض' : 'Cancel offer',
-              onPressed: () {
-                final oid2 = (o['id'] ?? '').toString().trim();
-                unawaited(_withdrawCartMarketOffer(rid, oid2));
-              },
-            ),
+          : null,
       bodyExtra: DealApplicantTransparencyBoard(
         isAr: _isArabic,
-        applicantName: _ownerDisplayNameForDeals(),
+        applicantName: ownerName,
         requestedAt: requestedAt,
         expiresAt: requestedAt?.add(const Duration(hours: 72)),
-        applicantNote: msg.isEmpty ? null : msg,
-        applicantUserId: _uid,
         ownerName: ownerName,
         ownerUserId: ownerId,
         approvedAt: _incomingApprovedAt(o),
         ownerApproved: canMessage,
         showSecretQueueHint: false,
+        counterpartIsOwner: true,
       ),
       frozenWatermark: selectedOther,
       frozenWatermarkText: _isArabic
@@ -13598,7 +14071,7 @@ class _UserDashboardState extends State<UserDashboard>
     final cs = Theme.of(context).colorScheme;
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: appGlyph(Icons.handshake_outlined),
+      icon: Icons.handshake_outlined,
       title: r.title,
       subtitle: Text(
         _isArabic
@@ -13644,6 +14117,88 @@ class _UserDashboardState extends State<UserDashboard>
     );
   }
 
+  Widget _completedDealKeepBar(String id) {
+    final l10n = AppLocalizations.of(context)!;
+    if (id.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => unawaited(_hideCompletedDealFromOwnerHub(id)),
+              icon: const Icon(Icons.archive_outlined, size: 18),
+              label: Text(
+                l10n.cartArchive,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => unawaited(_deleteCompletedDeal(id)),
+              icon: Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              label: Text(
+                l10n.cartDeleteCompleted,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteCompletedDeal(String id) async {
+    final ok = await showCompletedDealDeletePledgeDialog(context: context);
+    if (!ok || !mounted) return;
+    await _hideCompletedDealFromOwnerHub(id);
+  }
+
+  Widget _buildSoldListingMineCard(Property p) {
+    final title = LocaleContent.forUi(p.title, isAr: _isArabic);
+    return _ReservationCard(
+      bankColor: _brandPrimary,
+      icon: Icons.verified_outlined,
+      title: title.trim().isEmpty
+          ? (_isArabic ? 'إعلان مكتمل' : 'Completed listing')
+          : title,
+      subtitle: Text(
+        _isArabic ? 'صفقة منتهية على إعلانك' : 'Completed deal on your listing',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+      ),
+      chips: [
+        _MiniChip(
+          icon: Icons.check_circle_outline,
+          text: _isArabic ? 'مكتمل' : 'Completed',
+          color: Colors.green.shade700,
+        ),
+      ],
+      priceTable: const SizedBox.shrink(),
+      bodyExtra: _completedDealKeepBar(p.id),
+      primaryAction: _ReservationAction(
+        kind: _ReservationActionKind.outlined,
+        icon: Icons.open_in_new,
+        label: _isArabic ? 'التفاصيل' : 'Details',
+        onPressed: () => _openDetails(p),
+      ),
+      secondaryAction: null,
+      thirdAction: null,
+      tryParseDt: _tryParseDt,
+      timeAgo: _timeAgo,
+      fmtDateTime: _fmtDateTime,
+    );
+  }
+
   Widget _buildCompletedOwnedMarketRequestCard(MarketPropertyRequestRow r) {
     final cs = Theme.of(context).colorScheme;
     final completedText =
@@ -13671,6 +14226,7 @@ class _UserDashboardState extends State<UserDashboard>
         ),
       ],
       priceTable: const SizedBox.shrink(),
+      bodyExtra: _completedDealKeepBar(r.id),
       primaryAction: _ReservationAction(
         kind: _ReservationActionKind.outlined,
         icon: Icons.open_in_new,
@@ -13688,6 +14244,7 @@ class _UserDashboardState extends State<UserDashboard>
   Widget _buildCompletedMarketOfferCard(Map<String, dynamic> o) {
     final cs = Theme.of(context).colorScheme;
     final rid = (o['market_request_id'] ?? '').toString();
+    final oid = (o['id'] ?? '').toString();
     final titleHint = (o['_request_title'] ?? '').toString().trim();
     final note = (o['_deal_completion_note'] ?? '').toString().trim();
     final completedAt = _tryParseDt(o['_request_completed_at']);
@@ -13714,6 +14271,7 @@ class _UserDashboardState extends State<UserDashboard>
       ),
       chips: const [],
       priceTable: const SizedBox.shrink(),
+      bodyExtra: _completedDealKeepBar(oid),
       primaryAction: _ReservationAction(
         kind: _ReservationActionKind.outlined,
         icon: Icons.open_in_new,
@@ -13826,7 +14384,7 @@ class _UserDashboardState extends State<UserDashboard>
 
     return _ReservationCard(
       bankColor: _brandPrimary,
-      icon: appGlyph(Icons.handshake_outlined),
+      icon: Icons.handshake_outlined,
       title: p?.title ?? (_isArabic ? 'عقار' : 'Property'),
       subtitle: canMessage
           ? Column(
@@ -13891,7 +14449,7 @@ class _UserDashboardState extends State<UserDashboard>
               icon: Icons.verified_outlined,
               label: ownerSide
                   ? (_isArabic ? 'إتمام الصفقة' : 'Complete deal')
-                  : (_isArabic ? 'إتمام الشراء' : 'Complete purchase'),
+                  : AppLocalizations.of(context)!.cartMyOfferComplete,
               onPressed: p == null
                   ? null
                   : () => ownerSide
@@ -13963,17 +14521,17 @@ class _UserDashboardState extends State<UserDashboard>
               : _ReservationAction(
                   kind: _ReservationActionKind.filledDanger,
                   icon: Icons.close,
-                  label: _isArabic ? 'إلغاء' : 'Cancel',
-                  onPressed: () => _cancelReservationFromCart(r),
+              label: AppLocalizations.of(context)!.cartMyOfferCancel,
+              onPressed: () => _cancelReservationFromCart(r),
                 ),
       bodyExtra: DealApplicantTransparencyBoard(
         isAr: _isArabic,
-        applicantName: ownerSide ? applicantName : _ownerDisplayNameForDeals(),
+        applicantName: ownerSide ? applicantName : ownerName,
         requestedAt: createdAt,
         expiresAt: expiresAt,
-        applicantAddress: addr.isEmpty ? null : addr,
-        applicantNote: note.isEmpty ? null : note,
-        applicantUserId: ownerSide ? applicantId : _uid,
+        applicantAddress: ownerSide && addr.isNotEmpty ? addr : null,
+        applicantNote: ownerSide && note.isNotEmpty ? note : null,
+        applicantUserId: ownerSide ? applicantId : null,
         ownerName: ownerName,
         ownerUserId: ownerId,
         approvedAt: _incomingApprovedAt(r),
@@ -13981,6 +14539,7 @@ class _UserDashboardState extends State<UserDashboard>
         queueIndex: ownerSide ? rank.index : null,
         queueTotal: ownerSide ? rank.total : null,
         showSecretQueueHint: ownerSide && !canMessage,
+        counterpartIsOwner: !ownerSide,
       ),
       tryParseDt: _tryParseDt,
       timeAgo: _timeAgo,
@@ -14044,6 +14603,9 @@ class _UserDashboardState extends State<UserDashboard>
           ),
       ],
       priceTable: _smartDealInvoice(p, fallbackBase: invoiceFallback),
+      bodyExtra: _completedDealKeepBar(
+        propertyId.trim().isNotEmpty ? propertyId : reservationId,
+      ),
       primaryAction: _ReservationAction(
         kind: _ReservationActionKind.outlined,
         icon: Icons.open_in_new,
@@ -14516,11 +15078,13 @@ class _DashboardTabScope extends InheritedWidget {
   const _DashboardTabScope({
     required this.tabIndex,
     required this.bodyEpoch,
+    required this.quietPaint,
     required super.child,
   });
 
   final int tabIndex;
   final int bodyEpoch;
+  final int quietPaint;
 
   static _DashboardTabScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<_DashboardTabScope>();
@@ -14532,7 +15096,9 @@ class _DashboardTabScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_DashboardTabScope oldWidget) =>
-      tabIndex != oldWidget.tabIndex || bodyEpoch != oldWidget.bodyEpoch;
+      tabIndex != oldWidget.tabIndex ||
+      bodyEpoch != oldWidget.bodyEpoch ||
+      quietPaint != oldWidget.quietPaint;
 }
 
 class _LiveDashboardBody extends StatelessWidget {
@@ -14549,6 +15115,65 @@ class _LiveDashboardBody extends StatelessWidget {
 
 /// إعادة بناء اللوحة عند تغيّر كدسة [Navigator] الداخلي لإخفاء شريط الترحيب
 /// عند وجود صفحة فوق الجذر — الصفحة الداخلية تعرض زر الإغلاق.
+/// خيط الرجوع: خط رفيع يؤكد أن الصفحة التي تحتها بقيت مكانها.
+class _ReturnBreathLine extends StatefulWidget {
+  const _ReturnBreathLine({super.key});
+
+  @override
+  State<_ReturnBreathLine> createState() => _ReturnBreathLineState();
+}
+
+class _ReturnBreathLineState extends State<_ReturnBreathLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 680),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+        final fade = t < 0.35 ? (t / 0.35) : (1 - ((t - 0.35) / 0.65));
+        return Opacity(
+          opacity: fade.clamp(0.0, 1.0),
+          child: const SizedBox(
+            height: 2,
+            width: double.infinity,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0x000F766E),
+                    Color(0xFF0F766E),
+                    Color(0xFFC4A35A),
+                    Color(0xFF0F766E),
+                    Color(0x000F766E),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _DashboardBodyNavObserver extends NavigatorObserver {
   _DashboardBodyNavObserver({required this.onChange});
   final VoidCallback onChange;

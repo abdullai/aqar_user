@@ -657,11 +657,12 @@ extension _UserDashboardStateFilters on _UserDashboardState {
           !ListingPermissionsHelper.shouldShowMarketRequestWithoutDeal(r)) {
         return false;
       }
-      if (!forMySubmissions &&
-          !_isGuest &&
-          _uid.isNotEmpty &&
-          _marketRequestIdsWithMyPendingOffer.contains(r.id)) {
-        return false;
+      if (!forMySubmissions && !_isGuest && _uid.isNotEmpty) {
+        final withdrawnNow =
+            _withdrawnRequestIdsAwaitingServer.contains(r.id);
+        final mineNow = _marketRequestIdsWithMyPendingOffer.contains(r.id) ||
+            _dealRequestIdsAwaitingServer.contains(r.id);
+        if (mineNow && !withdrawnNow) return false;
       }
       if (!forMySubmissions &&
           (_homeRequestApplicantCounts[r.id] ?? 0) >=
@@ -898,7 +899,16 @@ extension _UserDashboardStateFilters on _UserDashboardState {
           ListingPermissionsHelper.shouldShowInPublicHome(p)) {
         return true;
       }
-      if (cartPropIds != null && cartPropIds.contains(p.id)) return false;
+      if (cartPropIds != null &&
+          cartPropIds.contains(p.id) &&
+          !_cancelledListingIdsAwaitingServer.contains(p.id)) {
+        return false;
+      }
+      if (excludePropertiesInCart &&
+          _dealListingIdsAwaitingServer.contains(p.id) &&
+          !_cancelledListingIdsAwaitingServer.contains(p.id)) {
+        return false;
+      }
       if (excludePropertiesInCart &&
           !includeMyPipelineListings &&
           _activeReservationHoldCount(p.id) >=

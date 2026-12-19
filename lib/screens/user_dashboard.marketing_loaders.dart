@@ -575,7 +575,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       // يُتلف في dispose() فقط.
 
       // تبويبات المالك تشمل الآن الإعلانات المنشورة الخاصة به.
-      const int kOwnerTabsLen = 8;
+      const int kOwnerTabsLen = 7;
       if (_ownerTabsCtrl == null || _ownerTabsCtrl!.length != kOwnerTabsLen) {
         final int preserved = _ownerTabsCtrl?.index ?? _lastOwnerSubTabIndex;
         final int? oldLen = _ownerTabsCtrl?.length;
@@ -591,9 +591,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
             mappedPreserved = preserved - 1;
           }
         } else if (oldLen == 8) {
-          if (preserved >= 3) {
-            mappedPreserved = preserved - 1;
-          }
+          if (preserved >= 6) mappedPreserved = 6;
         }
         if (oldLen == 7 && preserved >= 6) {
           mappedPreserved = preserved;
@@ -802,7 +800,7 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           prefs.getInt(MarketingStateMixin._kPrefMarketerSubTabIndex);
       if (!mounted) return;
       if (owner != null) {
-        _lastOwnerSubTabIndex = owner.clamp(0, 8);
+        _lastOwnerSubTabIndex = owner >= 6 ? 6 : owner.clamp(0, 5);
         final c = _ownerTabsCtrl;
         if (c != null && c.length == 9) {
           final clamped = owner.clamp(0, 8);
@@ -918,20 +916,59 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     return false;
   }
 
-  /// صف مؤهل لتبويب «السوق العقاري» فقط: بانتظار مسوّقين وبدون مسوّق مختار.
+  /// صف مؤهل لتبويب «السوق العقاري»: ما زال يستقبل عروضاً ولم يُنشر ولم يُختر مسوّق.
+  /// وصول عرض من مسوّق آخر (`offers_received`) لا يُغلق السوق على الباقين.
   bool _isMarketerOpenMarketEligibleRow(
     Map<String, dynamic> row, {
     String? uid,
   }) {
     final id = (uid ?? _uid).trim();
-    final stage = (row['workflow_stage'] ??
-            row['request_workflow_stage'] ??
+    final requestStage = (row['request_workflow_stage'] ??
+            row['listing_request_workflow_stage'] ??
+            '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    final rowStage = (row['workflow_stage'] ??
             row['preview_workflow_stage'] ??
             '')
         .toString()
         .toLowerCase()
         .trim();
-    if (stage != 'waiting_marketers') return false;
+    final stage = requestStage.isNotEmpty ? requestStage : rowStage;
+    const closed = {
+      'marketer_selected',
+      'contract_pending',
+      'contract_sent',
+      'contract_returned',
+      'contract_signed',
+      'contract_cancelled',
+      'cancelled',
+      'terminated',
+      'permit_pending',
+      'permit_issued',
+      'published',
+      'reserved',
+      'archived',
+      'inactive_72h',
+      'inactive72h',
+      'owner_action_required',
+    };
+    if (closed.contains(stage)) return false;
+    final listingStatus = (row['listing_request_status'] ??
+            row['request_status'] ??
+            '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    final open = stage.isEmpty ||
+        stage == 'waiting_marketers' ||
+        stage == 'added_by_owner' ||
+        stage == 'offers_received' ||
+        listingStatus == 'waiting_marketers' ||
+        listingStatus == 'offers_received' ||
+        listingStatus == 'assigned';
+    if (!open) return false;
     final selected = (row['selected_marketer_id'] ??
             row['request_selected_marketer_id'] ??
             '')
@@ -1439,6 +1476,21 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           }
         } catch (_) {}
 
+        for (final r in merged) {
+          final rid = (r['request_id'] ?? r['id'] ?? '').toString().trim();
+          if (rid.isEmpty) continue;
+          r['_owner_pending_offers_count'] = pendingByReq[rid] ?? 0;
+          r['_owner_held_offers_count'] = heldByReq[rid] ?? 0;
+          r['_owner_pending_offers_preview'] = List<Map<String, dynamic>>.from(
+            pendingPreviewByReq[rid] ?? const <Map<String, dynamic>>[],
+          );
+        }
+        if (_isCurrentDashboardAccount(requestUid, accountEpoch) && mounted) {
+          _ss(() {
+            _ownerListingRequests = merged;
+          });
+        }
+
         final previewIds = merged
             .map((e) => (e['preview_property_id'] ?? '').toString().trim())
             .where((e) => e.isNotEmpty)
@@ -1555,6 +1607,8 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
         _noteAdvertiserAttention(merged);
         _ownerListingRequests = merged;
       });
+      _settleForfeitedOwnerCards();
+      _armPermitLaneClock();
 
       unawaited(_refreshExhaustedOpportunityIds(
         merged.map((r) => (r['request_id'] ?? r['id'] ?? '').toString()),
@@ -3184,6 +3238,8 @@ preview_property_id
 
         final blockedIds = idList('marketing_blocked_marketer_ids');
         if (blockedIds.contains(uid)) continue;
+        final forfeitedIds = idList('permit_forfeit_marketer_ids');
+        if (forfeitedIds.contains(uid)) continue;
         final retryIds = idList('marketing_retry_marketer_ids');
         final prevSelected =
             (req['prev_selected_marketer_id'] ?? '').toString().trim();
@@ -3195,21 +3251,32 @@ preview_property_id
         }
         final exclusive = _exclusiveReopenMarketerId(req);
         if (exclusive.isNotEmpty && exclusive != uid) continue;
-        final declinedByMe = enrichedOffers.any((o) {
+        bool offerIsMineOnRequest(Map<String, dynamic> o) {
           final oReq = (o['request_id'] ?? o['listing_request_id'] ?? '')
               .toString()
               .trim();
           if (oReq != rid) return false;
           final offerMid = (o['marketer_id'] ?? '').toString().trim();
-          if (offerMid.isNotEmpty && offerMid != uid) return false;
+          return offerMid.isEmpty || offerMid == uid;
+        }
+
+        final declinedByMe = enrichedOffers.any((o) {
+          if (!offerIsMineOnRequest(o)) return false;
           final st = (o['status'] ?? '').toString().toLowerCase().trim();
           return const {
             'declined',
             'rejected',
             'owner_declined',
+            'owner_rejected',
           }.contains(st);
         });
-        final allowedBack = retryIds.contains(uid) || exclusive == uid;
+        final apologyByMe = enrichedOffers.any((o) {
+          if (!offerIsMineOnRequest(o)) return false;
+          final kind = (o['decline_kind'] ?? '').toString().toLowerCase().trim();
+          return kind == 'apology';
+        });
+        final allowedBack =
+            retryIds.contains(uid) || exclusive == uid || apologyByMe;
         if (declinedByMe && !allowedBack) continue;
         if (allowedBack && declinedByMe) {
           req['_marketer_previously_offered'] = true;
@@ -3450,6 +3517,8 @@ preview_property_id
         _mkPublished = enrichedPublished;
         _errorMarketing = null;
       });
+      _armPermitLaneClock();
+      unawaited(_syncPermitForfeitLane());
 
       unawaited(_refreshExhaustedOpportunityIds([
         ...offersVisible.map((r) => _marketingRequestIdFromRow(r)),

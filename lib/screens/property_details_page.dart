@@ -1,6 +1,7 @@
 // ignore_for_file: unused_element, unused_element_parameter
 
 import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/deal_clasp_icon.dart';
 import 'dart:async' show Timer, unawaited;
 import 'dart:convert';
 
@@ -2277,7 +2278,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     height: 22,
                     child: AppLogoLoading(compact: true, size: 20),
                   )
-                : Icon(appGlyph(Icons.handshake_outlined)),
+                : const DealClaspIcon(),
             label: Text(widget.isAr ? 'إتمام الصفقة' : 'Complete deal'),
           ),
         ),

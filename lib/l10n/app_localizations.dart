@@ -2036,17 +2036,269 @@ abstract class AppLocalizations {
   /// **'My offers'**
   String get cartTabActive;
 
+  /// No description provided for @cartTabOnMyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'My requests'**
+  String get cartTabOnMyRequests;
+
+  /// No description provided for @cartTabOnMyListings.
+  ///
+  /// In en, this message translates to:
+  /// **'My listings'**
+  String get cartTabOnMyListings;
+
+  /// No description provided for @cartTabMyOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'My offers'**
+  String get cartTabMyOffers;
+
+  /// No description provided for @cartTabMyRequestOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'My request offers'**
+  String get cartTabMyRequestOffers;
+
+  /// No description provided for @cartTabMyListingOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'My listing offers'**
+  String get cartTabMyListingOffers;
+
+  /// No description provided for @cartLaneOnMyRequestsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your requests, shown like Home. Submitted offers opens the applicant list. Tap a name for their details and accept, reject, or exclude.'**
+  String get cartLaneOnMyRequestsHint;
+
+  /// No description provided for @cartLaneOnMyListingsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your listings, shown like Home. Submitted offers opens the applicant list. Tap a name for their details and accept, reject, or exclude.'**
+  String get cartLaneOnMyListingsHint;
+
+  /// No description provided for @cartLaneMyOffersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offers on other people’s requests and listings. Before acceptance: cancel my offer. After the owner accepts: Complete, then the pledge and send.'**
+  String get cartLaneMyOffersHint;
+
+  /// No description provided for @cartLaneMyRequestOffersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offers on other people’s requests. The card shows the requester, not your own details.'**
+  String get cartLaneMyRequestOffersHint;
+
+  /// No description provided for @cartLaneMyListingOffersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offers on other people’s listings. The card shows the owner or publisher, not your own details.'**
+  String get cartLaneMyListingOffersHint;
+
+  /// No description provided for @cartLaneMyOffersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not offered to complete someone else’s request or listing yet.'**
+  String get cartLaneMyOffersEmpty;
+
+  /// No description provided for @cartOffersReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitted offers'**
+  String get cartOffersReceived;
+
+  /// No description provided for @cartDealAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get cartDealAccept;
+
+  /// No description provided for @cartDealReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get cartDealReject;
+
+  /// No description provided for @cartMyOfferCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel my offer'**
+  String get cartMyOfferCancel;
+
+  /// No description provided for @cartMyOfferComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get cartMyOfferComplete;
+
+  /// No description provided for @dealPledgeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Release and pledge'**
+  String get dealPledgeTitle;
+
+  /// No description provided for @dealPledgeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm that completing this deal happens between me and the other party outside the platform, and that I reviewed the other party’s details, the status, and the amount. I pledge that what I send is accurate, and that I will not claim any right or compensation from the platform, its owner, or anyone in their position arising from this completion or from a difference in price, handover, or permits. Sending the pledge moves the deal to successful deals and does not erase the other party’s rights recorded before sending.'**
+  String get dealPledgeBody;
+
+  /// No description provided for @dealPledgeAgree.
+  ///
+  /// In en, this message translates to:
+  /// **'I acknowledge and pledge to the text above'**
+  String get dealPledgeAgree;
+
   /// No description provided for @cartTabCompleted.
   ///
   /// In en, this message translates to:
-  /// **'Completed'**
+  /// **'Successful'**
   String get cartTabCompleted;
+
+  /// No description provided for @cartLaneOnMyRequestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No applicants on your requests right now.'**
+  String get cartLaneOnMyRequestsEmpty;
+
+  /// No description provided for @cartLaneOnMyListingsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No applicants on your listings right now.'**
+  String get cartLaneOnMyListingsEmpty;
+
+  /// No description provided for @cartLaneMyRequestOffersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not offered on a property request yet.'**
+  String get cartLaneMyRequestOffersEmpty;
+
+  /// No description provided for @cartLaneMyListingOffersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not offered on a property listing yet.'**
+  String get cartLaneMyListingOffersEmpty;
 
   /// No description provided for @cartTabExcluded.
   ///
   /// In en, this message translates to:
   /// **'Excluded'**
   String get cartTabExcluded;
+
+  /// No description provided for @cartTabRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'My requests'**
+  String get cartTabRequests;
+
+  /// No description provided for @cartTabListings.
+  ///
+  /// In en, this message translates to:
+  /// **'My listings'**
+  String get cartTabListings;
+
+  /// No description provided for @cartTabDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get cartTabDone;
+
+  /// No description provided for @cartSideMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Owned'**
+  String get cartSideMine;
+
+  /// No description provided for @cartSideSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get cartSideSubmitted;
+
+  /// No description provided for @cartLeafListing.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing'**
+  String get cartLeafListing;
+
+  /// No description provided for @cartLeafRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
+  String get cartLeafRequest;
+
+  /// No description provided for @cartCrossListingLeaf.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing cards are under My listings, on the same side.'**
+  String get cartCrossListingLeaf;
+
+  /// No description provided for @cartCrossRequestLeaf.
+  ///
+  /// In en, this message translates to:
+  /// **'Request cards are under My requests, on the same side.'**
+  String get cartCrossRequestLeaf;
+
+  /// No description provided for @cartLaneDoneMineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed deals on what you own. My requests and My listings stay separate. Archive hides the card. Delete needs a pledge.'**
+  String get cartLaneDoneMineHint;
+
+  /// No description provided for @cartLaneDoneSubmittedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Deals you completed in General. My requests and My listings stay separate. Archive hides the card. Delete needs a pledge.'**
+  String get cartLaneDoneSubmittedHint;
+
+  /// No description provided for @cartLaneExcludedMineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'People you excluded from what you own. Requests and listings stay separate.'**
+  String get cartLaneExcludedMineHint;
+
+  /// No description provided for @cartLaneExcludedSubmittedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your excluded offers in General. Requests and listings stay separate.'**
+  String get cartLaneExcludedSubmittedHint;
+
+  /// No description provided for @cartArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get cartArchive;
+
+  /// No description provided for @cartDeleteCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get cartDeleteCompleted;
+
+  /// No description provided for @cartDeletePledgeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete pledge'**
+  String get cartDeletePledgeTitle;
+
+  /// No description provided for @cartDeletePledgeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm that deleting this completed deal hides it from Done on this device, and that I will not ask the platform to keep it visible here. Archived deals can later be linked to a paid space. Deleting does not erase the other party’s record.'**
+  String get cartDeletePledgeBody;
+
+  /// No description provided for @cartDeletePledgeAgree.
+  ///
+  /// In en, this message translates to:
+  /// **'I pledge, then delete'**
+  String get cartDeletePledgeAgree;
+
+  /// No description provided for @cartArchivedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived. It leaves Done and can be linked to a space later.'**
+  String get cartArchivedNotice;
 
   /// No description provided for @cartFilterNewest.
   ///
@@ -2561,7 +2813,7 @@ abstract class AppLocalizations {
   /// No description provided for @permissionsGateSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'We ask for permissions in a standard order: notifications (chat and updates), location (map and nearby accuracy), then photos and camera (listing images). You can skip now and enable later from Settings or when the app prompts you.'**
+  /// **'We ask now for notifications and location only. Photos and camera are requested later, when you attach or take a picture. You can skip and enable them from Settings.'**
   String get permissionsGateSubtitle;
 
   /// No description provided for @permissionsGateWebSubtitle.
@@ -2621,7 +2873,7 @@ abstract class AppLocalizations {
   /// No description provided for @permissionsGatePhotosDesc.
   ///
   /// In en, this message translates to:
-  /// **'Attach images to listings and uploads.'**
+  /// **'Not requested now. It appears when you attach a photo to a listing or chat.'**
   String get permissionsGatePhotosDesc;
 
   /// No description provided for @permissionsGateCameraTitle.
@@ -2633,7 +2885,7 @@ abstract class AppLocalizations {
   /// No description provided for @permissionsGateCameraDesc.
   ///
   /// In en, this message translates to:
-  /// **'Take photos for listings directly.'**
+  /// **'Not requested now. It appears when you take a listing photo.'**
   String get permissionsGateCameraDesc;
 
   /// No description provided for @permissionsGateDesktopNote.
@@ -8914,6 +9166,558 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Paid'**
   String get invoiceStatusPaid;
+
+  /// No description provided for @offerSheetPhotographerApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photographer approval required'**
+  String get offerSheetPhotographerApprovalTitle;
+
+  /// No description provided for @offerSheetPhotographerApprovalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This offer includes photography. Your photographer profile must be approved before you can submit it.'**
+  String get offerSheetPhotographerApprovalBody;
+
+  /// No description provided for @offerSheetLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get offerSheetLater;
+
+  /// No description provided for @offerSheetRegisterPhotographer.
+  ///
+  /// In en, this message translates to:
+  /// **'Register as photographer'**
+  String get offerSheetRegisterPhotographer;
+
+  /// No description provided for @offerSheetPhotographerPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photographer plan required'**
+  String get offerSheetPhotographerPlanTitle;
+
+  /// No description provided for @offerSheetPhotographerPlanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner requires a photographer. Choose a photographer plan to return here and submit this offer.'**
+  String get offerSheetPhotographerPlanBody;
+
+  /// No description provided for @offerSheetCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get offerSheetCancel;
+
+  /// No description provided for @offerSheetPhotographerPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'Photographer plans'**
+  String get offerSheetPhotographerPlans;
+
+  /// No description provided for @offerSheetOwnerChoseOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner has selected another marketer.'**
+  String get offerSheetOwnerChoseOther;
+
+  /// No description provided for @offerSheetReminderWait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send another reminder only 24 hours later.'**
+  String get offerSheetReminderWait;
+
+  /// No description provided for @offerSheetOfferInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'This offer is no longer active.'**
+  String get offerSheetOfferInactive;
+
+  /// No description provided for @offerSheetReminderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot send a last-call right now.'**
+  String get offerSheetReminderFailed;
+
+  /// No description provided for @offerSheetReminderSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Another reminder was sent to the owner.'**
+  String get offerSheetReminderSent;
+
+  /// No description provided for @offerSheetReminderSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send the alert. Try again later.'**
+  String get offerSheetReminderSendFailed;
+
+  /// No description provided for @offerSheetMinutesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}m'**
+  String offerSheetMinutesOnly(int count);
+
+  /// No description provided for @offerSheetHoursOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}h'**
+  String offerSheetHoursOnly(int count);
+
+  /// No description provided for @offerSheetHoursMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m'**
+  String offerSheetHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @offerSheetMarketerFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'the marketer'**
+  String get offerSheetMarketerFallback;
+
+  /// No description provided for @offerSheetAdvertiserFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'the advertiser on this request'**
+  String get offerSheetAdvertiserFallback;
+
+  /// No description provided for @offerSheetPledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I am {marketer}. I acknowledge and pledge not to claim anything from the platform owner, or anyone in that position, if my offer is not accepted by the advertiser {owner}. I release the platform from liability for not being selected among marketers, and this acknowledgment is kept for administration.'**
+  String offerSheetPledge(String marketer, String owner);
+
+  /// No description provided for @offerSheetShareLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Save my current location with this offer while the app is in use, so proximity can be shown. If this stays unchecked, location is not saved and is not tracked in the background.'**
+  String get offerSheetShareLocation;
+
+  /// No description provided for @offerSheetPropertyValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Property value'**
+  String get offerSheetPropertyValue;
+
+  /// No description provided for @offerSheetVatOnValue.
+  ///
+  /// In en, this message translates to:
+  /// **'5% VAT on property value'**
+  String get offerSheetVatOnValue;
+
+  /// No description provided for @offerSheetSubtotalVat.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtotal incl. 5% VAT'**
+  String get offerSheetSubtotalVat;
+
+  /// No description provided for @offerSheetMarketingRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Marketing rate {rate} of total due'**
+  String offerSheetMarketingRate(String rate);
+
+  /// No description provided for @offerSheetTotalDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Total due'**
+  String get offerSheetTotalDue;
+
+  /// No description provided for @offerSheetPhotoAmountRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the photography amount and details before submitting.'**
+  String get offerSheetPhotoAmountRequired;
+
+  /// No description provided for @offerSheetCommissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the commission you want before sending.'**
+  String get offerSheetCommissionRequired;
+
+  /// No description provided for @offerSheetOtherMarketerChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Another marketer has been selected for this request. Buttons and fields are hidden until the owner re-opens the request to the market after 72 hours.'**
+  String get offerSheetOtherMarketerChosen;
+
+  /// No description provided for @offerSheetOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Official'**
+  String get offerSheetOfficial;
+
+  /// No description provided for @offerSheetAlias.
+  ///
+  /// In en, this message translates to:
+  /// **'Alias'**
+  String get offerSheetAlias;
+
+  /// No description provided for @offerSheetShowsName.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows: {name}'**
+  String offerSheetShowsName(String name);
+
+  /// No description provided for @offerSheetCommissionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your commission for this listing'**
+  String get offerSheetCommissionLabel;
+
+  /// No description provided for @offerSheetCommissionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown in the price detail after you are chosen, and on the invoice through publish.'**
+  String get offerSheetCommissionHelp;
+
+  /// No description provided for @offerSheetPhotoRequiredNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Photography is required. Enter its fee and delivery details separately from the marketing offer.'**
+  String get offerSheetPhotoRequiredNote;
+
+  /// No description provided for @offerSheetPhotoFee.
+  ///
+  /// In en, this message translates to:
+  /// **'Photography fee'**
+  String get offerSheetPhotoFee;
+
+  /// No description provided for @offerSheetPhotoDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Media scope and delivery timing'**
+  String get offerSheetPhotoDetails;
+
+  /// No description provided for @offerSheetSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to complete a deal.'**
+  String get offerSheetSignIn;
+
+  /// No description provided for @offerSheetCompleteProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete profile'**
+  String get offerSheetCompleteProfileTitle;
+
+  /// No description provided for @offerSheetCompleteProfileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You need the unified national number (700…) and your official signature before completing a deal. Choose which to complete first.'**
+  String get offerSheetCompleteProfileBody;
+
+  /// No description provided for @offerSheetUnifiedNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Unified number'**
+  String get offerSheetUnifiedNumber;
+
+  /// No description provided for @offerSheetSignature.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature'**
+  String get offerSheetSignature;
+
+  /// No description provided for @payHistTabPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get payHistTabPaid;
+
+  /// No description provided for @payHistTabOneTime.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time'**
+  String get payHistTabOneTime;
+
+  /// No description provided for @payHistTabRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded'**
+  String get payHistTabRefunded;
+
+  /// No description provided for @payHistTabPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get payHistTabPending;
+
+  /// No description provided for @payHistTabFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get payHistTabFailed;
+
+  /// No description provided for @payHistEmptyPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed invoices'**
+  String get payHistEmptyPaid;
+
+  /// No description provided for @payHistEmptyOneTime.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time payments'**
+  String get payHistEmptyOneTime;
+
+  /// No description provided for @payHistEmptyRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded payments'**
+  String get payHistEmptyRefunded;
+
+  /// No description provided for @payHistEmptyPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending payments'**
+  String get payHistEmptyPending;
+
+  /// No description provided for @payHistEmptyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed payments'**
+  String get payHistEmptyFailed;
+
+  /// No description provided for @payHistNoExport.
+  ///
+  /// In en, this message translates to:
+  /// **'No data to export'**
+  String get payHistNoExport;
+
+  /// No description provided for @payHistExcelExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Excel exported'**
+  String get payHistExcelExported;
+
+  /// No description provided for @payHistCsvExported.
+  ///
+  /// In en, this message translates to:
+  /// **'CSV exported'**
+  String get payHistCsvExported;
+
+  /// No description provided for @payHistArchiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive payments'**
+  String get payHistArchiveTitle;
+
+  /// No description provided for @payHistRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from history'**
+  String get payHistRemoveTitle;
+
+  /// No description provided for @payHistHideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected payments will be hidden from this history only. Invoices and payment processing are not changed.'**
+  String get payHistHideBody;
+
+  /// No description provided for @payHistCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get payHistCancel;
+
+  /// No description provided for @payHistArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get payHistArchive;
+
+  /// No description provided for @payHistRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get payHistRemove;
+
+  /// No description provided for @payHistArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments archived.'**
+  String get payHistArchived;
+
+  /// No description provided for @payHistRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments removed from history.'**
+  String get payHistRemoved;
+
+  /// No description provided for @payHistActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed: {detail}'**
+  String payHistActionFailed(String detail);
+
+  /// No description provided for @payHistNoInvoices.
+  ///
+  /// In en, this message translates to:
+  /// **'No invoices'**
+  String get payHistNoInvoices;
+
+  /// No description provided for @payHistSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search invoice...'**
+  String get payHistSearchHint;
+
+  /// No description provided for @payHistAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get payHistAllTime;
+
+  /// No description provided for @payHistToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get payHistToday;
+
+  /// No description provided for @payHistThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get payHistThisWeek;
+
+  /// No description provided for @payHistThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get payHistThisMonth;
+
+  /// No description provided for @payHistExportPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Export and print'**
+  String get payHistExportPrint;
+
+  /// No description provided for @payHistPrintTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Print tab'**
+  String get payHistPrintTab;
+
+  /// No description provided for @payHistExportPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'Export PDF'**
+  String get payHistExportPdf;
+
+  /// No description provided for @notifUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get notifUnread;
+
+  /// No description provided for @notifRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get notifRead;
+
+  /// No description provided for @notifArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get notifArchive;
+
+  /// No description provided for @notifDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get notifDelete;
+
+  /// No description provided for @notifAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get notifAll;
+
+  /// No description provided for @notifListings.
+  ///
+  /// In en, this message translates to:
+  /// **'Listings'**
+  String get notifListings;
+
+  /// No description provided for @notifRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get notifRequests;
+
+  /// No description provided for @notifCloseSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get notifCloseSearch;
+
+  /// No description provided for @notifSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get notifSearch;
+
+  /// No description provided for @notifMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get notifMore;
+
+  /// No description provided for @notifMarkAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all read'**
+  String get notifMarkAllRead;
+
+  /// No description provided for @notifDoneSelecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get notifDoneSelecting;
+
+  /// No description provided for @notifSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get notifSelect;
+
+  /// No description provided for @notifNewestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Most recent'**
+  String get notifNewestFirst;
+
+  /// No description provided for @notifUnreadFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread first'**
+  String get notifUnreadFirst;
+
+  /// No description provided for @notifRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get notifRefresh;
+
+  /// No description provided for @notifShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String notifShowAll(int count);
+
+  /// No description provided for @notifFilterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No notifications in this filter — try All or Archive.'**
+  String get notifFilterEmpty;
+
+  /// No description provided for @notifLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load notifications. Check your connection and retry.'**
+  String get notifLoadFailed;
 }
 
 class _AppLocalizationsDelegate

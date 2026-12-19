@@ -146,7 +146,6 @@ class ListingPermissionsHelper {
     MarketPropertyRequestRow r,
   ) {
     if (!shouldShowMarketRequestInPublicHome(r.status)) return false;
-    if ((r.selectedOfferId ?? '').trim().isNotEmpty) return false;
     if (r.completedAt != null) return false;
     return true;
   }

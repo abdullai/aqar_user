@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/branding_logo_image.dart';
+import '../widgets/deal_clasp_icon.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/gestures/soft_keyboard_ensure_visible.dart';
@@ -809,7 +810,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                   if (!widget.mineIds.contains(item.id)) ...[
                                     SizedBox(height: layout.gap),
                                     _roundAction(
-                                      icon: appGlyph(Icons.handshake_outlined),
+                                      icon: Icons.handshake_outlined,
                                       label: widget.isAr ? 'صفقة' : 'Deal',
                                       pad: layout.actionPad,
                                       iconSize: layout.actionIcon,
@@ -998,7 +999,10 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                 },
                 child: Padding(
                   padding: EdgeInsets.all(pad),
-                  child: Icon(icon, color: color, size: iconSize),
+                  child: icon == Icons.handshake ||
+                          icon == Icons.handshake_outlined
+                      ? DealClaspIcon(size: iconSize, color: color)
+                      : Icon(icon, color: color, size: iconSize),
                 ),
               ),
             ),

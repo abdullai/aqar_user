@@ -40,8 +40,10 @@ final Map<int, IconData> _mobileWebGlyphs = <int, IconData>{
   0xf060d: Icons.group,
   0xf08a8: Icons.groups,
   0xf088a: Icons.groups,
-  0xf06be: Icons.pan_tool,
-  0xf06a4: Icons.pan_tool,
+  // مصافحة الخط لا تُرسم على ويب الجوال. الكف الواحدة كانت تظهر بدل الكفّين.
+  // الشريط والزر الرئيسي يستخدمان [DealClaspIcon]. هنا نبقي رمزاً يُرسم.
+  0xf06be: Icons.people_outline,
+  0xf06a4: Icons.people,
   0xf0614: Icons.star,
   0xf0616: Icons.device_hub,
   0xf83f: Icons.language,

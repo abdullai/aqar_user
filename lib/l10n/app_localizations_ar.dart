@@ -1056,10 +1056,153 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cartTabActive => 'عروضي';
 
   @override
-  String get cartTabCompleted => 'منتهية';
+  String get cartTabOnMyRequests => 'طلباتي';
+
+  @override
+  String get cartTabOnMyListings => 'إعلاناتي';
+
+  @override
+  String get cartTabMyOffers => 'عروضي';
+
+  @override
+  String get cartTabMyRequestOffers => 'عروضي على الطلبات';
+
+  @override
+  String get cartTabMyListingOffers => 'عروضي على الإعلانات';
+
+  @override
+  String get cartLaneOnMyRequestsHint =>
+      'طلباتك كما في الرئيسية. زر العروض المقدّمة يفتح قوائم المتقدمين، والنقر يعرض بياناتهم وأزرار القبول والرفض والاستبعاد.';
+
+  @override
+  String get cartLaneOnMyListingsHint =>
+      'إعلاناتك كما في الرئيسية. زر العروض المقدّمة يفتح قوائم المتقدمين، والنقر يعرض بياناتهم وأزرار القبول والرفض والاستبعاد.';
+
+  @override
+  String get cartLaneMyOffersHint =>
+      'عروضك على طلبات وإعلانات الآخرين. قبل الموافقة: إلغاء عرضي. بعد موافقة المالك: تمّم، ثم التعهد والإرسال.';
+
+  @override
+  String get cartLaneMyRequestOffersHint =>
+      'عروضك على طلبات الآخرين. البطاقة تعرض صاحب الطلب، لا بياناتك.';
+
+  @override
+  String get cartLaneMyListingOffersHint =>
+      'عروضك على إعلانات الآخرين. البطاقة تعرض المالك أو المعلن، لا بياناتك.';
+
+  @override
+  String get cartLaneMyOffersEmpty =>
+      'لم تقدّم عرض إتمام صفقة على طلب أو إعلان لغيرك بعد.';
+
+  @override
+  String get cartOffersReceived => 'العروض المقدّمة';
+
+  @override
+  String get cartDealAccept => 'قبول';
+
+  @override
+  String get cartDealReject => 'رفض';
+
+  @override
+  String get cartMyOfferCancel => 'إلغاء عرضي';
+
+  @override
+  String get cartMyOfferComplete => 'تمّم';
+
+  @override
+  String get dealPledgeTitle => 'إخلاء وتعهد';
+
+  @override
+  String get dealPledgeBody =>
+      'أقر بأن إتمام هذه الصفقة يتم بيني وبين الطرف الآخر خارج المنصة، وأنني اطلعت على بيانات الطرف المقابل والحالة والمبلغ. أتعهد بصحة ما أرسله، وبعدم مطالبة المنصة أو مالكها أو من في حكمهم بأي حق أو تعويض ينشأ عن هذا الإتمام أو عن اختلاف الثمن أو التسليم أو التراخيص. إرسال التعهد ينقل الصفقة إلى الصفقات الناجحة ولا يُلغي حقوق الطرف الآخر المسجّلة قبل الإرسال.';
+
+  @override
+  String get dealPledgeAgree => 'أقر وأتعهد بالنص أعلاه';
+
+  @override
+  String get cartTabCompleted => 'ناجحة';
+
+  @override
+  String get cartLaneOnMyRequestsEmpty => 'لا يوجد متقدمون على طلباتك الآن.';
+
+  @override
+  String get cartLaneOnMyListingsEmpty => 'لا يوجد متقدمون على إعلاناتك الآن.';
+
+  @override
+  String get cartLaneMyRequestOffersEmpty =>
+      'لم تقدّم عرضاً على طلب عقاري بعد.';
+
+  @override
+  String get cartLaneMyListingOffersEmpty =>
+      'لم تقدّم عرضاً على إعلان عقاري بعد.';
 
   @override
   String get cartTabExcluded => 'مستبعدة';
+
+  @override
+  String get cartTabRequests => 'طلباتي';
+
+  @override
+  String get cartTabListings => 'إعلاناتي';
+
+  @override
+  String get cartTabDone => 'تمت';
+
+  @override
+  String get cartSideMine => 'أملاكي';
+
+  @override
+  String get cartSideSubmitted => 'عامة';
+
+  @override
+  String get cartLeafListing => 'إعلان عقاري';
+
+  @override
+  String get cartLeafRequest => 'طلب عقاري';
+
+  @override
+  String get cartCrossListingLeaf =>
+      'بطاقات الإعلان العقاري في تبويب إعلاناتي، ضمن الجهة نفسها.';
+
+  @override
+  String get cartCrossRequestLeaf =>
+      'بطاقات الطلب العقاري في تبويب طلباتي، ضمن الجهة نفسها.';
+
+  @override
+  String get cartLaneDoneMineHint =>
+      'ما اكتمل على ملكك. طلباتي للإعلان المطلوب، وإعلاناتي للإعلان المنشور. الأرشفة تخفي البطاقة، والحذف يحتاج تعهداً.';
+
+  @override
+  String get cartLaneDoneSubmittedHint =>
+      'ما أتممته في العامة. طلباتي لعروض الطلبات، وإعلاناتي لعروض الإعلانات. الأرشفة تخفي البطاقة، والحذف يحتاج تعهداً.';
+
+  @override
+  String get cartLaneExcludedMineHint =>
+      'من استبعدتهم من أملاكك. طلباتي للطلبات، وإعلاناتي للإعلانات.';
+
+  @override
+  String get cartLaneExcludedSubmittedHint =>
+      'عروضك المستبعدة في العامة. طلباتي للطلبات، وإعلاناتي للإعلانات.';
+
+  @override
+  String get cartArchive => 'أرشفة';
+
+  @override
+  String get cartDeleteCompleted => 'حذف';
+
+  @override
+  String get cartDeletePledgeTitle => 'تعهد الحذف';
+
+  @override
+  String get cartDeletePledgeBody =>
+      'أقر أن حذف هذه الصفقة المكتملة يخفيها من تبويب تمت على هذا الجهاز، وأنني لن أطالب المنصة بإبقائها ظاهرة هنا. يمكن ربط المؤرشف لاحقاً بمساحة مدفوعة. الحذف لا يلغي سجل الصفقة عند الطرف الآخر.';
+
+  @override
+  String get cartDeletePledgeAgree => 'أقر وأتعهد، ثم احذف';
+
+  @override
+  String get cartArchivedNotice =>
+      'أُرشفت البطاقة. لن تظهر في تمت، ويمكن ربطها لاحقاً بمساحة.';
 
   @override
   String get cartFilterNewest => 'الأحدث';
@@ -1332,7 +1475,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get permissionsGateSubtitle =>
-      'نطلب الأذونات بترتيب شائع: الإشعارات (الدردشة والتحديثات)، ثم الموقع (الخريطة والدقة)، ثم الصور والكاميرا (صور الإعلانات). يمكنك التخطي الآن والتفعيل لاحقاً من الإعدادات أو عندما يطلبها التطبيق.';
+      'نطلب الآن الإشعارات والموقع فقط. الصور والكاميرا تُطلبان لاحقاً عند إرفاق صورة أو التقاطها، ويمكنك التخطي والتفعيل من الإعدادات.';
 
   @override
   String get permissionsGateWebSubtitle =>
@@ -1365,13 +1508,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get permissionsGatePhotosTitle => 'الصور / المعرض';
 
   @override
-  String get permissionsGatePhotosDesc => 'إرفاق صور للإعلانات والمرفقات.';
+  String get permissionsGatePhotosDesc =>
+      'لا يُطلب الآن. يظهر عند إرفاق صورة لإعلان أو محادثة.';
 
   @override
   String get permissionsGateCameraTitle => 'الكاميرا';
 
   @override
-  String get permissionsGateCameraDesc => 'التقاط صور للإعلان مباشرة.';
+  String get permissionsGateCameraDesc =>
+      'لا تُطلب الآن. تظهر عند التقاط صورة للإعلان.';
 
   @override
   String get permissionsGateDesktopNote =>
@@ -4794,4 +4939,312 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get invoiceStatusPaid => 'مدفوعة';
+
+  @override
+  String get offerSheetPhotographerApprovalTitle => 'اعتماد المصوّر مطلوب';
+
+  @override
+  String get offerSheetPhotographerApprovalBody =>
+      'هذا العرض يشمل التصوير. يجب اعتماد حسابك كمصوّر عقاري قبل تقديمه.';
+
+  @override
+  String get offerSheetLater => 'لاحقًا';
+
+  @override
+  String get offerSheetRegisterPhotographer => 'التسجيل كمصوّر';
+
+  @override
+  String get offerSheetPhotographerPlanTitle => 'اشتراك المصوّر مطلوب';
+
+  @override
+  String get offerSheetPhotographerPlanBody =>
+      'طلب المالك يشترط مصوّرًا عقاريًا. اشترك في باقة المصوّر للعودة إلى هذا العرض وإرساله.';
+
+  @override
+  String get offerSheetCancel => 'إلغاء';
+
+  @override
+  String get offerSheetPhotographerPlans => 'اشتراك المصوّر';
+
+  @override
+  String get offerSheetOwnerChoseOther =>
+      'تعذّر الإشعار: المالك اختار مسوّقاً آخر.';
+
+  @override
+  String get offerSheetReminderWait =>
+      'لا يمكن إرسال تنبيه آخر قبل مرور 24 ساعة.';
+
+  @override
+  String get offerSheetOfferInactive => 'هذا العرض لم يَعد نشطاً.';
+
+  @override
+  String get offerSheetReminderFailed => 'تعذّر إرسال إشعار آخر الآن.';
+
+  @override
+  String get offerSheetReminderSent => 'تم إرسال تنبيه آخر للمالك.';
+
+  @override
+  String get offerSheetReminderSendFailed =>
+      'تعذّر إرسال الإشعار. حاول لاحقاً.';
+
+  @override
+  String offerSheetMinutesOnly(int count) {
+    return '$count دقيقة';
+  }
+
+  @override
+  String offerSheetHoursOnly(int count) {
+    return '$count ساعة';
+  }
+
+  @override
+  String offerSheetHoursMinutes(int hours, int minutes) {
+    return '$hoursس $minutesد';
+  }
+
+  @override
+  String get offerSheetMarketerFallback => 'المسوق';
+
+  @override
+  String get offerSheetAdvertiserFallback => 'المعلن صاحب هذا الطلب';
+
+  @override
+  String offerSheetPledge(String marketer, String owner) {
+    return 'نعم أنا $marketer. أقر وأتعهد بعدم مطالبة مالك المنصة أو من في حكمه بأي حق إذا لم يقبل عرضي المعلن $owner. وأخلي مسؤولية المنصة عن عدم اختياري بين المسوقين، ويُحفظ هذا الإقرار لدى الإدارة.';
+  }
+
+  @override
+  String get offerSheetShareLocation =>
+      'أسمح بحفظ موقعي الحالي مع هذا العرض أثناء استخدام التطبيق فقط، ليظهر قرب العرض. بدون التأشير لا يُحفظ الموقع ولا يُتتبَّع في الخلفية.';
+
+  @override
+  String get offerSheetPropertyValue => 'قيمة العقار';
+
+  @override
+  String get offerSheetVatOnValue => 'ضريبة القيمة المضافة 5٪ على قيمة العقار';
+
+  @override
+  String get offerSheetSubtotalVat => 'المجموع شامل ضريبة القيمة المضافة 5٪';
+
+  @override
+  String offerSheetMarketingRate(String rate) {
+    return 'نسبة التسويق $rate من المجموع الإجمالي المستحق';
+  }
+
+  @override
+  String get offerSheetTotalDue => 'الإجمالي المستحق';
+
+  @override
+  String get offerSheetPhotoAmountRequired =>
+      'أدخل مبلغ التصوير وتفاصيله قبل إرسال العرض.';
+
+  @override
+  String get offerSheetCommissionRequired =>
+      'سجّل العمولة التي تريدها قبل الإرسال.';
+
+  @override
+  String get offerSheetOtherMarketerChosen =>
+      'تم اختيار مسوّق آخر لهذا الطلب. لا تظهر هنا أي أزرار أو حقول حتى يُعيد المالك الطلب للسوق ويمنحك فرصة جديدة بعد 72 ساعة.';
+
+  @override
+  String get offerSheetOfficial => 'المعتمد';
+
+  @override
+  String get offerSheetAlias => 'المستعار';
+
+  @override
+  String offerSheetShowsName(String name) {
+    return 'سيظهر: $name';
+  }
+
+  @override
+  String get offerSheetCommissionLabel => 'عمولتك لهذا الإعلان';
+
+  @override
+  String get offerSheetCommissionHelp =>
+      'تظهر ضمن تفصيل السعر بعد اختيارك، وفي الفاتورة حتى النشر.';
+
+  @override
+  String get offerSheetPhotoRequiredNote =>
+      'هذا الطلب يتضمن التصوير. أدخل أتعاب التصوير وتفاصيل تنفيذه بشكل منفصل عن عرض التسويق.';
+
+  @override
+  String get offerSheetPhotoFee => 'أتعاب التصوير';
+
+  @override
+  String get offerSheetPhotoDetails =>
+      'تفاصيل الصور والفيديو والجولة وموعد التسليم';
+
+  @override
+  String get offerSheetSignIn => 'سجّل الدخول لإتمام الصفقة.';
+
+  @override
+  String get offerSheetCompleteProfileTitle => 'اكتمال الملف';
+
+  @override
+  String get offerSheetCompleteProfileBody =>
+      'يلزم إدخال الرقم الوطني الموحّد (700…) والتوقيع الرسمي قبل إتمام الصفقة. اختر أيهما تريد إكماله أولاً.';
+
+  @override
+  String get offerSheetUnifiedNumber => 'الرقم الموحّد';
+
+  @override
+  String get offerSheetSignature => 'التوقيع';
+
+  @override
+  String get payHistTabPaid => 'مكتملة';
+
+  @override
+  String get payHistTabOneTime => 'مرة واحدة';
+
+  @override
+  String get payHistTabRefunded => 'مسترجعة';
+
+  @override
+  String get payHistTabPending => 'معلقة';
+
+  @override
+  String get payHistTabFailed => 'فاشلة';
+
+  @override
+  String get payHistEmptyPaid => 'فواتير مكتملة';
+
+  @override
+  String get payHistEmptyOneTime => 'عمليات لمرة واحدة';
+
+  @override
+  String get payHistEmptyRefunded => 'عمليات مستردة';
+
+  @override
+  String get payHistEmptyPending => 'عمليات معلقة';
+
+  @override
+  String get payHistEmptyFailed => 'عمليات فاشلة';
+
+  @override
+  String get payHistNoExport => 'لا توجد بيانات للتصدير';
+
+  @override
+  String get payHistExcelExported => 'تم تصدير Excel';
+
+  @override
+  String get payHistCsvExported => 'تم تصدير CSV';
+
+  @override
+  String get payHistArchiveTitle => 'أرشفة العمليات';
+
+  @override
+  String get payHistRemoveTitle => 'حذف من السجل';
+
+  @override
+  String get payHistHideBody =>
+      'سيتم إخفاء العمليات المحددة من السجل فقط. لن تتأثر الفواتير أو عمليات الدفع.';
+
+  @override
+  String get payHistCancel => 'إلغاء';
+
+  @override
+  String get payHistArchive => 'أرشفة';
+
+  @override
+  String get payHistRemove => 'حذف';
+
+  @override
+  String get payHistArchived => 'تمت الأرشفة.';
+
+  @override
+  String get payHistRemoved => 'تم حذفها من السجل.';
+
+  @override
+  String payHistActionFailed(String detail) {
+    return 'تعذر تنفيذ العملية: $detail';
+  }
+
+  @override
+  String get payHistNoInvoices => 'لا توجد فواتير';
+
+  @override
+  String get payHistSearchHint => 'بحث عن فاتورة...';
+
+  @override
+  String get payHistAllTime => 'كل الفترات';
+
+  @override
+  String get payHistToday => 'اليوم';
+
+  @override
+  String get payHistThisWeek => 'هذا الأسبوع';
+
+  @override
+  String get payHistThisMonth => 'هذا الشهر';
+
+  @override
+  String get payHistExportPrint => 'تصدير وطباعة';
+
+  @override
+  String get payHistPrintTab => 'طباعة التبويب';
+
+  @override
+  String get payHistExportPdf => 'تصدير PDF';
+
+  @override
+  String get notifUnread => 'غير مقروء';
+
+  @override
+  String get notifRead => 'مقروء';
+
+  @override
+  String get notifArchive => 'أرشفة';
+
+  @override
+  String get notifDelete => 'حذف';
+
+  @override
+  String get notifAll => 'الكل';
+
+  @override
+  String get notifListings => 'الإعلان العقاري';
+
+  @override
+  String get notifRequests => 'الطلبات';
+
+  @override
+  String get notifCloseSearch => 'إغلاق البحث';
+
+  @override
+  String get notifSearch => 'بحث';
+
+  @override
+  String get notifMore => 'المزيد';
+
+  @override
+  String get notifMarkAllRead => 'قراءة الكل';
+
+  @override
+  String get notifDoneSelecting => 'إنهاء التحديد';
+
+  @override
+  String get notifSelect => 'تحديد';
+
+  @override
+  String get notifNewestFirst => 'الأحدث أولاً';
+
+  @override
+  String get notifUnreadFirst => 'غير المقروء أولاً';
+
+  @override
+  String get notifRefresh => 'تحديث';
+
+  @override
+  String notifShowAll(int count) {
+    return 'عرض الكل ($count)';
+  }
+
+  @override
+  String get notifFilterEmpty =>
+      'لا توجد إشعارات في هذا التصفية — جرّب «الكل» أو «الأرشيف».';
+
+  @override
+  String get notifLoadFailed =>
+      'تعذر تحميل الإشعارات. تحقق من الاتصال ثم أعد المحاولة.';
 }

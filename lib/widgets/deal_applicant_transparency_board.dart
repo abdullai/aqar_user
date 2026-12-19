@@ -29,6 +29,7 @@ class DealApplicantTransparencyBoard extends StatefulWidget {
     this.queueIndex,
     this.queueTotal,
     this.showSecretQueueHint = true,
+    this.counterpartIsOwner = false,
   });
 
   final bool isAr;
@@ -45,6 +46,9 @@ class DealApplicantTransparencyBoard extends StatefulWidget {
   final int? queueIndex;
   final int? queueTotal;
   final bool showSecretQueueHint;
+
+  /// بطاقة مقدّم العرض: أظهر صاحب الطلب أو المعلن فقط، بلا بيانات صاحب العرض.
+  final bool counterpartIsOwner;
 
   @override
   State<DealApplicantTransparencyBoard> createState() =>
@@ -145,8 +149,16 @@ class _DealApplicantTransparencyBoardState
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth;
-        final applicantShown = _smartName(widget.applicantName, w);
+        final applicantShown = _smartName(
+          widget.counterpartIsOwner
+              ? (widget.ownerName ?? '')
+              : widget.applicantName,
+          w,
+        );
         final ownerShown = _smartName(widget.ownerName ?? '', w);
+        final partyId = widget.counterpartIsOwner
+            ? (widget.ownerUserId ?? '').trim()
+            : (widget.applicantUserId ?? '').trim();
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.all(10),
@@ -165,7 +177,9 @@ class _DealApplicantTransparencyBoardState
                   Expanded(
                     child: AqarMarqueeText(
                       text: applicantShown.isEmpty
-                          ? l10n.dealFactsApplicantParty
+                          ? (widget.counterpartIsOwner
+                              ? l10n.dealFactsOwnerParty
+                              : l10n.dealFactsApplicantParty)
                           : applicantShown,
                       height: 18,
                       style: const TextStyle(
@@ -182,6 +196,16 @@ class _DealApplicantTransparencyBoardState
                   ),
                 ],
               ),
+              if (widget.counterpartIsOwner && partyId.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                UserPresenceStrip(
+                  userId: partyId,
+                  isAr: widget.isAr,
+                  compact: true,
+                  fallbackTimestamp: widget.requestedAt,
+                  surface: PresenceDisplaySurface.listingCards,
+                ),
+              ],
               if (qIndex != null && qTotal != null && qTotal > 0) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -274,9 +298,9 @@ class _DealApplicantTransparencyBoardState
                   ),
                 ],
                 const SizedBox(height: 8),
-                if ((widget.applicantUserId ?? '').trim().isNotEmpty)
+                if (partyId.isNotEmpty && !widget.counterpartIsOwner)
                   UserPresenceStrip(
-                    userId: widget.applicantUserId!.trim(),
+                    userId: partyId,
                     isAr: widget.isAr,
                     compact: true,
                     fallbackTimestamp: widget.requestedAt,

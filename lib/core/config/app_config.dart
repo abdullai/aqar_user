@@ -125,4 +125,18 @@ abstract final class AppLayout {
   static bool useDashboardSideNavigation(BuildContext context) {
     return false;
   }
+
+  /// Wide desktop content stays centered. Phones below this width are unchanged,
+  /// and grids inside still choose their own column count.
+  static const double dashboardWideMaxWidth = 1280;
+
+  static Widget frameWideContent({required Widget child}) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: dashboardWideMaxWidth),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
+  }
 }

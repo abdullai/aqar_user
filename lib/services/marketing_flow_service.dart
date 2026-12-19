@@ -1385,9 +1385,12 @@ class MarketingFlowService {
     required String requestId,
     required double price,
     required String notes,
+    bool shareDeviceLocation = false,
   }) async {
     final uid = _uidOrThrow();
-    await _snapshotGrantedLocation(uid);
+    if (shareDeviceLocation) {
+      await _snapshotGrantedLocation(uid);
+    }
 
     await sb.from('listing_offers').insert({
       'request_id': requestId,
@@ -1415,7 +1418,7 @@ class MarketingFlowService {
     await sb.rpc('owner_nudge_offer_marketer', params: {'p_offer_id': id});
   }
 
-  /// يحفظ إحداثيات الجهاز الحالي على الملف إن كان الإذن ممنوحاً مسبقاً.
+  /// يحفظ الموقع فقط بعد تأشير المستخدم في نموذج العرض، وبإذن ممنوح مسبقاً.
   Future<void> _snapshotGrantedLocation(String uid) async {
     try {
       final perm = await Geolocator.checkPermission();
@@ -1485,9 +1488,12 @@ class MarketingFlowService {
     required String notes,
     double? photographyAmountSar,
     String? photographyDetails,
+    bool shareDeviceLocation = false,
   }) async {
     await ensureMarketerProfileRow();
-    await _snapshotGrantedLocation(_uidOrThrow());
+    if (shareDeviceLocation) {
+      await _snapshotGrantedLocation(_uidOrThrow());
+    }
     String parseRes(dynamic res) {
       if (res is String) return res;
       if (res is Map && res['id'] != null) return res['id'].toString();
@@ -1596,7 +1602,150 @@ class MarketingFlowService {
         'workflow_stage': 'permit_pending',
       }).eq('id', requestId).eq('owner_id', uid);
     }
+    await _setPermitForfeitMembership(requestId, forfeited: false);
+    final snap = await ownerListingRequestSnapshot(requestId);
+    final mid = (snap?['selected_marketer_id'] ?? '').toString().trim();
+    if (mid.isNotEmpty) {
+      try {
+        await sb
+            .from('listing_offers')
+            .update({
+              'status': 'owner_accepted',
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            })
+            .eq('request_id', requestId)
+            .eq('marketer_id', mid)
+            .inFilter('status', ['owner_rejected', 'cancelled', 'declined']);
+      } catch (_) {}
+    }
     return until.toLocal();
+  }
+
+  /// بعد 72 ساعة من انتهاء مهلة التصريح دون نشر: يُفسخ هذا المسوق ويعود الطلب للسوق.
+  /// العروض المعلقة لمسوقين آخرين تبقى، وهذا المسوق لا يعود لنفس الطلب.
+  Future<void> releaseForfeitedPermit({
+    required String requestId,
+    required bool othersWaiting,
+  }) async {
+    final uid = _uidOrThrow();
+    final req = await ownerListingRequestSnapshot(requestId);
+    if (req == null) return;
+    final stage = (req['workflow_stage'] ?? req['status'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (stage == 'published' || stage == 'reserved' || stage == 'live') {
+      return;
+    }
+    final mid = (req['selected_marketer_id'] ?? '').toString().trim();
+    await _setPermitForfeitMembership(
+      requestId,
+      forfeited: true,
+      marketerId: mid,
+      snapshot: req,
+    );
+    final patch = <String, dynamic>{
+      'workflow_stage': 'waiting_marketers',
+      'status': othersWaiting ? 'offers_received' : 'waiting_marketers',
+      'selected_offer_id': null,
+      'selected_marketer_id': null,
+      'allow_previous_marketers_retry': false,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (mid.isNotEmpty) patch['prev_selected_marketer_id'] = mid;
+    try {
+      await sb
+          .from('listing_requests')
+          .update(patch)
+          .eq('id', requestId)
+          .eq('owner_id', uid);
+    } catch (_) {
+      patch.remove('prev_selected_marketer_id');
+      patch.remove('allow_previous_marketers_retry');
+      try {
+        await sb
+            .from('listing_requests')
+            .update(patch)
+            .eq('id', requestId)
+            .eq('owner_id', uid);
+      } catch (_) {}
+    }
+    if (mid.isEmpty) return;
+    try {
+      await sb
+          .from('listing_offers')
+          .update({
+            'status': 'owner_rejected',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('request_id', requestId)
+          .eq('marketer_id', mid)
+          .inFilter('status', [
+        'owner_accepted',
+        'selected',
+        'approved',
+        'submitted',
+        'pending',
+        'converted_to_contract',
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> _setPermitForfeitMembership(
+    String requestId, {
+    required bool forfeited,
+    String? marketerId,
+    Map<String, dynamic>? snapshot,
+  }) async {
+    final uid = _uidOrThrow();
+    final req = snapshot ?? await ownerListingRequestSnapshot(requestId);
+    if (req == null) return;
+    final mid = (marketerId ?? req['selected_marketer_id'] ?? '')
+        .toString()
+        .trim();
+    final payload = <String, dynamic>{};
+    final raw = req['payload_json'] ?? req['payload'];
+    if (raw is Map) {
+      payload.addAll(Map<String, dynamic>.from(raw));
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload.addAll(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    List<String> idsOf(String key) {
+      final v = payload[key];
+      if (v is! List) return <String>[];
+      return v
+          .map((e) => '$e'.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet()
+          .toList();
+    }
+
+    final blocked = idsOf('marketing_blocked_marketer_ids');
+    final forfeitedIds = idsOf('permit_forfeit_marketer_ids');
+    final retry = idsOf('marketing_retry_marketer_ids');
+    if (mid.isNotEmpty) {
+      if (forfeited) {
+        if (!blocked.contains(mid)) blocked.add(mid);
+        if (!forfeitedIds.contains(mid)) forfeitedIds.add(mid);
+        retry.remove(mid);
+      } else {
+        blocked.remove(mid);
+        forfeitedIds.remove(mid);
+      }
+    }
+    payload
+      ..['marketing_blocked_marketer_ids'] = blocked
+      ..['permit_forfeit_marketer_ids'] = forfeitedIds
+      ..['marketing_retry_marketer_ids'] = retry;
+    try {
+      await sb.from('listing_requests').update({
+        'payload_json': payload,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', requestId).eq('owner_id', uid);
+    } catch (_) {}
   }
 
   /// يلغي تكليف المسوق الحالي ويعيد الطلب لاستقبال العروض.
@@ -2448,6 +2597,7 @@ class MarketingFlowService {
           'p_decline_kind': k,
         },
       );
+      await _stampDeclineKind(offerId, k, reason);
       return;
     } catch (_) {
       try {
@@ -2458,6 +2608,7 @@ class MarketingFlowService {
             'p_reason': reason.isEmpty ? null : reason,
           },
         );
+        await _stampDeclineKind(offerId, k, reason);
         return;
       } catch (_) {
         // تحديث مباشر + إشعار إن لم يقبل الخادم الدالة.
@@ -2488,6 +2639,22 @@ class MarketingFlowService {
           isApology: k == 'apology',
         );
       }
+    } catch (_) {}
+    await _stampDeclineKind(offerId, k, reason);
+  }
+
+  Future<void> _stampDeclineKind(
+    String offerId,
+    String kind,
+    String reason,
+  ) async {
+    try {
+      await sb.from('listing_offers').update({
+        'status': 'declined',
+        'decline_kind': kind,
+        if (reason.isNotEmpty) 'owner_decline_reason': reason,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', offerId);
     } catch (_) {}
   }
 

@@ -1065,10 +1065,155 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cartTabActive => 'My offers';
 
   @override
-  String get cartTabCompleted => 'Completed';
+  String get cartTabOnMyRequests => 'My requests';
+
+  @override
+  String get cartTabOnMyListings => 'My listings';
+
+  @override
+  String get cartTabMyOffers => 'My offers';
+
+  @override
+  String get cartTabMyRequestOffers => 'My request offers';
+
+  @override
+  String get cartTabMyListingOffers => 'My listing offers';
+
+  @override
+  String get cartLaneOnMyRequestsHint =>
+      'Your requests, shown like Home. Submitted offers opens the applicant list. Tap a name for their details and accept, reject, or exclude.';
+
+  @override
+  String get cartLaneOnMyListingsHint =>
+      'Your listings, shown like Home. Submitted offers opens the applicant list. Tap a name for their details and accept, reject, or exclude.';
+
+  @override
+  String get cartLaneMyOffersHint =>
+      'Your offers on other people’s requests and listings. Before acceptance: cancel my offer. After the owner accepts: Complete, then the pledge and send.';
+
+  @override
+  String get cartLaneMyRequestOffersHint =>
+      'Your offers on other people’s requests. The card shows the requester, not your own details.';
+
+  @override
+  String get cartLaneMyListingOffersHint =>
+      'Your offers on other people’s listings. The card shows the owner or publisher, not your own details.';
+
+  @override
+  String get cartLaneMyOffersEmpty =>
+      'You have not offered to complete someone else’s request or listing yet.';
+
+  @override
+  String get cartOffersReceived => 'Submitted offers';
+
+  @override
+  String get cartDealAccept => 'Accept';
+
+  @override
+  String get cartDealReject => 'Reject';
+
+  @override
+  String get cartMyOfferCancel => 'Cancel my offer';
+
+  @override
+  String get cartMyOfferComplete => 'Complete';
+
+  @override
+  String get dealPledgeTitle => 'Release and pledge';
+
+  @override
+  String get dealPledgeBody =>
+      'I confirm that completing this deal happens between me and the other party outside the platform, and that I reviewed the other party’s details, the status, and the amount. I pledge that what I send is accurate, and that I will not claim any right or compensation from the platform, its owner, or anyone in their position arising from this completion or from a difference in price, handover, or permits. Sending the pledge moves the deal to successful deals and does not erase the other party’s rights recorded before sending.';
+
+  @override
+  String get dealPledgeAgree => 'I acknowledge and pledge to the text above';
+
+  @override
+  String get cartTabCompleted => 'Successful';
+
+  @override
+  String get cartLaneOnMyRequestsEmpty =>
+      'No applicants on your requests right now.';
+
+  @override
+  String get cartLaneOnMyListingsEmpty =>
+      'No applicants on your listings right now.';
+
+  @override
+  String get cartLaneMyRequestOffersEmpty =>
+      'You have not offered on a property request yet.';
+
+  @override
+  String get cartLaneMyListingOffersEmpty =>
+      'You have not offered on a property listing yet.';
 
   @override
   String get cartTabExcluded => 'Excluded';
+
+  @override
+  String get cartTabRequests => 'My requests';
+
+  @override
+  String get cartTabListings => 'My listings';
+
+  @override
+  String get cartTabDone => 'Done';
+
+  @override
+  String get cartSideMine => 'Owned';
+
+  @override
+  String get cartSideSubmitted => 'General';
+
+  @override
+  String get cartLeafListing => 'Listing';
+
+  @override
+  String get cartLeafRequest => 'Request';
+
+  @override
+  String get cartCrossListingLeaf =>
+      'Listing cards are under My listings, on the same side.';
+
+  @override
+  String get cartCrossRequestLeaf =>
+      'Request cards are under My requests, on the same side.';
+
+  @override
+  String get cartLaneDoneMineHint =>
+      'Completed deals on what you own. My requests and My listings stay separate. Archive hides the card. Delete needs a pledge.';
+
+  @override
+  String get cartLaneDoneSubmittedHint =>
+      'Deals you completed in General. My requests and My listings stay separate. Archive hides the card. Delete needs a pledge.';
+
+  @override
+  String get cartLaneExcludedMineHint =>
+      'People you excluded from what you own. Requests and listings stay separate.';
+
+  @override
+  String get cartLaneExcludedSubmittedHint =>
+      'Your excluded offers in General. Requests and listings stay separate.';
+
+  @override
+  String get cartArchive => 'Archive';
+
+  @override
+  String get cartDeleteCompleted => 'Delete';
+
+  @override
+  String get cartDeletePledgeTitle => 'Delete pledge';
+
+  @override
+  String get cartDeletePledgeBody =>
+      'I confirm that deleting this completed deal hides it from Done on this device, and that I will not ask the platform to keep it visible here. Archived deals can later be linked to a paid space. Deleting does not erase the other party’s record.';
+
+  @override
+  String get cartDeletePledgeAgree => 'I pledge, then delete';
+
+  @override
+  String get cartArchivedNotice =>
+      'Archived. It leaves Done and can be linked to a space later.';
 
   @override
   String get cartFilterNewest => 'Newest';
@@ -1341,7 +1486,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionsGateSubtitle =>
-      'We ask for permissions in a standard order: notifications (chat and updates), location (map and nearby accuracy), then photos and camera (listing images). You can skip now and enable later from Settings or when the app prompts you.';
+      'We ask now for notifications and location only. Photos and camera are requested later, when you attach or take a picture. You can skip and enable them from Settings.';
 
   @override
   String get permissionsGateWebSubtitle =>
@@ -1375,13 +1520,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionsGatePhotosDesc =>
-      'Attach images to listings and uploads.';
+      'Not requested now. It appears when you attach a photo to a listing or chat.';
 
   @override
   String get permissionsGateCameraTitle => 'Camera';
 
   @override
-  String get permissionsGateCameraDesc => 'Take photos for listings directly.';
+  String get permissionsGateCameraDesc =>
+      'Not requested now. It appears when you take a listing photo.';
 
   @override
   String get permissionsGateDesktopNote =>
@@ -4844,4 +4990,313 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invoiceStatusPaid => 'Paid';
+
+  @override
+  String get offerSheetPhotographerApprovalTitle =>
+      'Photographer approval required';
+
+  @override
+  String get offerSheetPhotographerApprovalBody =>
+      'This offer includes photography. Your photographer profile must be approved before you can submit it.';
+
+  @override
+  String get offerSheetLater => 'Later';
+
+  @override
+  String get offerSheetRegisterPhotographer => 'Register as photographer';
+
+  @override
+  String get offerSheetPhotographerPlanTitle => 'Photographer plan required';
+
+  @override
+  String get offerSheetPhotographerPlanBody =>
+      'The owner requires a photographer. Choose a photographer plan to return here and submit this offer.';
+
+  @override
+  String get offerSheetCancel => 'Cancel';
+
+  @override
+  String get offerSheetPhotographerPlans => 'Photographer plans';
+
+  @override
+  String get offerSheetOwnerChoseOther =>
+      'Owner has selected another marketer.';
+
+  @override
+  String get offerSheetReminderWait =>
+      'You can send another reminder only 24 hours later.';
+
+  @override
+  String get offerSheetOfferInactive => 'This offer is no longer active.';
+
+  @override
+  String get offerSheetReminderFailed => 'Cannot send a last-call right now.';
+
+  @override
+  String get offerSheetReminderSent =>
+      'Another reminder was sent to the owner.';
+
+  @override
+  String get offerSheetReminderSendFailed =>
+      'Could not send the alert. Try again later.';
+
+  @override
+  String offerSheetMinutesOnly(int count) {
+    return '${count}m';
+  }
+
+  @override
+  String offerSheetHoursOnly(int count) {
+    return '${count}h';
+  }
+
+  @override
+  String offerSheetHoursMinutes(int hours, int minutes) {
+    return '${hours}h ${minutes}m';
+  }
+
+  @override
+  String get offerSheetMarketerFallback => 'the marketer';
+
+  @override
+  String get offerSheetAdvertiserFallback => 'the advertiser on this request';
+
+  @override
+  String offerSheetPledge(String marketer, String owner) {
+    return 'Yes, I am $marketer. I acknowledge and pledge not to claim anything from the platform owner, or anyone in that position, if my offer is not accepted by the advertiser $owner. I release the platform from liability for not being selected among marketers, and this acknowledgment is kept for administration.';
+  }
+
+  @override
+  String get offerSheetShareLocation =>
+      'Save my current location with this offer while the app is in use, so proximity can be shown. If this stays unchecked, location is not saved and is not tracked in the background.';
+
+  @override
+  String get offerSheetPropertyValue => 'Property value';
+
+  @override
+  String get offerSheetVatOnValue => '5% VAT on property value';
+
+  @override
+  String get offerSheetSubtotalVat => 'Subtotal incl. 5% VAT';
+
+  @override
+  String offerSheetMarketingRate(String rate) {
+    return 'Marketing rate $rate of total due';
+  }
+
+  @override
+  String get offerSheetTotalDue => 'Total due';
+
+  @override
+  String get offerSheetPhotoAmountRequired =>
+      'Enter the photography amount and details before submitting.';
+
+  @override
+  String get offerSheetCommissionRequired =>
+      'Enter the commission you want before sending.';
+
+  @override
+  String get offerSheetOtherMarketerChosen =>
+      'Another marketer has been selected for this request. Buttons and fields are hidden until the owner re-opens the request to the market after 72 hours.';
+
+  @override
+  String get offerSheetOfficial => 'Official';
+
+  @override
+  String get offerSheetAlias => 'Alias';
+
+  @override
+  String offerSheetShowsName(String name) {
+    return 'Shows: $name';
+  }
+
+  @override
+  String get offerSheetCommissionLabel => 'Your commission for this listing';
+
+  @override
+  String get offerSheetCommissionHelp =>
+      'Shown in the price detail after you are chosen, and on the invoice through publish.';
+
+  @override
+  String get offerSheetPhotoRequiredNote =>
+      'Photography is required. Enter its fee and delivery details separately from the marketing offer.';
+
+  @override
+  String get offerSheetPhotoFee => 'Photography fee';
+
+  @override
+  String get offerSheetPhotoDetails => 'Media scope and delivery timing';
+
+  @override
+  String get offerSheetSignIn => 'Sign in to complete a deal.';
+
+  @override
+  String get offerSheetCompleteProfileTitle => 'Complete profile';
+
+  @override
+  String get offerSheetCompleteProfileBody =>
+      'You need the unified national number (700…) and your official signature before completing a deal. Choose which to complete first.';
+
+  @override
+  String get offerSheetUnifiedNumber => 'Unified number';
+
+  @override
+  String get offerSheetSignature => 'Signature';
+
+  @override
+  String get payHistTabPaid => 'Paid';
+
+  @override
+  String get payHistTabOneTime => 'One-time';
+
+  @override
+  String get payHistTabRefunded => 'Refunded';
+
+  @override
+  String get payHistTabPending => 'Pending';
+
+  @override
+  String get payHistTabFailed => 'Failed';
+
+  @override
+  String get payHistEmptyPaid => 'Completed invoices';
+
+  @override
+  String get payHistEmptyOneTime => 'One-time payments';
+
+  @override
+  String get payHistEmptyRefunded => 'Refunded payments';
+
+  @override
+  String get payHistEmptyPending => 'Pending payments';
+
+  @override
+  String get payHistEmptyFailed => 'Failed payments';
+
+  @override
+  String get payHistNoExport => 'No data to export';
+
+  @override
+  String get payHistExcelExported => 'Excel exported';
+
+  @override
+  String get payHistCsvExported => 'CSV exported';
+
+  @override
+  String get payHistArchiveTitle => 'Archive payments';
+
+  @override
+  String get payHistRemoveTitle => 'Remove from history';
+
+  @override
+  String get payHistHideBody =>
+      'Selected payments will be hidden from this history only. Invoices and payment processing are not changed.';
+
+  @override
+  String get payHistCancel => 'Cancel';
+
+  @override
+  String get payHistArchive => 'Archive';
+
+  @override
+  String get payHistRemove => 'Remove';
+
+  @override
+  String get payHistArchived => 'Payments archived.';
+
+  @override
+  String get payHistRemoved => 'Payments removed from history.';
+
+  @override
+  String payHistActionFailed(String detail) {
+    return 'Action failed: $detail';
+  }
+
+  @override
+  String get payHistNoInvoices => 'No invoices';
+
+  @override
+  String get payHistSearchHint => 'Search invoice...';
+
+  @override
+  String get payHistAllTime => 'All time';
+
+  @override
+  String get payHistToday => 'Today';
+
+  @override
+  String get payHistThisWeek => 'This week';
+
+  @override
+  String get payHistThisMonth => 'This month';
+
+  @override
+  String get payHistExportPrint => 'Export and print';
+
+  @override
+  String get payHistPrintTab => 'Print tab';
+
+  @override
+  String get payHistExportPdf => 'Export PDF';
+
+  @override
+  String get notifUnread => 'Unread';
+
+  @override
+  String get notifRead => 'Read';
+
+  @override
+  String get notifArchive => 'Archive';
+
+  @override
+  String get notifDelete => 'Delete';
+
+  @override
+  String get notifAll => 'All';
+
+  @override
+  String get notifListings => 'Listings';
+
+  @override
+  String get notifRequests => 'Requests';
+
+  @override
+  String get notifCloseSearch => 'Close search';
+
+  @override
+  String get notifSearch => 'Search';
+
+  @override
+  String get notifMore => 'More';
+
+  @override
+  String get notifMarkAllRead => 'Mark all read';
+
+  @override
+  String get notifDoneSelecting => 'Done';
+
+  @override
+  String get notifSelect => 'Select';
+
+  @override
+  String get notifNewestFirst => 'Most recent';
+
+  @override
+  String get notifUnreadFirst => 'Unread first';
+
+  @override
+  String get notifRefresh => 'Refresh';
+
+  @override
+  String notifShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get notifFilterEmpty =>
+      'No notifications in this filter — try All or Archive.';
+
+  @override
+  String get notifLoadFailed =>
+      'Could not load notifications. Check your connection and retry.';
 }

@@ -14,6 +14,7 @@ import '../core/navigation/web_interaction_recovery.dart';
 import '../core/utils/app_money.dart';
 import '../l10n/app_localizations.dart';
 import '../services/properties_home_feed_service.dart';
+import '../widgets/deal_clasp_icon.dart';
 
 /// لوحة ويب خفيفة للضيف — بدون [UserDashboard] الثقيل (CanvasKit + بطاقات معقّدة).
 /// الحل الجذري لتجمّد اللمس بعد الدخول كضيف على Flutter Web.
@@ -384,8 +385,8 @@ class _WebGuestDashboardState extends State<WebGuestDashboard> {
                   label: _navLabel(desk),
                 ),
                 NavigationDestination(
-                  icon: Icon(appGlyph(Icons.handshake_outlined)),
-                  selectedIcon: Icon(appGlyph(Icons.handshake)),
+                  icon: const DealClaspIcon(size: 24),
+                  selectedIcon: const DealClaspIcon(size: 26),
                   label: _navLabel(cart),
                 ),
                 NavigationDestination(
