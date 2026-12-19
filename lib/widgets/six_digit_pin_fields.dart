@@ -41,8 +41,6 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
   void initState() {
     super.initState();
     _focus = FocusNode();
-    widget.controller.addListener(_repaint);
-    _focus.addListener(_repaint);
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.enabled) _focus.requestFocus();
@@ -50,17 +48,9 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
     }
   }
 
-  void _repaint() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void didUpdateWidget(covariant SixDigitPinFields oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_repaint);
-      widget.controller.addListener(_repaint);
-    }
     if (!oldWidget.autofocus && widget.autofocus && widget.enabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.enabled) _focus.requestFocus();
@@ -70,10 +60,21 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
 
   @override
   void dispose() {
-    widget.controller.removeListener(_repaint);
-    _focus.removeListener(_repaint);
     _focus.dispose();
     super.dispose();
+  }
+
+  void _onChanged(String value) {
+    widget.onChanged?.call(value);
+    final digits = arabicAndPersianDigitsToLatin(value)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length >= widget.length) {
+      if (_completedLatch) return;
+      _completedLatch = true;
+      widget.onCompleted?.call();
+    } else {
+      _completedLatch = false;
+    }
   }
 
   @override
@@ -93,8 +94,9 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Builder(
-                builder: (context) {
+              ListenableBuilder(
+                listenable: Listenable.merge([widget.controller, _focus]),
+                builder: (context, _) {
                   final digits = arabicAndPersianDigitsToLatin(
                     widget.controller.text,
                   ).replaceAll(RegExp(r'[^0-9]'), '');
@@ -102,94 +104,96 @@ class _SixDigitPinFieldsState extends State<SixDigitPinFields> {
                   return Directionality(
                     textDirection: TextDirection.ltr,
                     child: Row(
-                    children: List.generate(widget.length, (index) {
-                      final filled = index < digits.length;
-                      final focused = _focus.hasFocus && index == active &&
-                          digits.length < widget.length;
-                      return Expanded(
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            end: index == widget.length - 1 ? 0 : 6,
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(
-                                color: focused
-                                    ? scheme.primary
-                                    : scheme.outline,
-                                width: focused ? 1.6 : 1,
+                      children: List.generate(widget.length, (index) {
+                        final filled = index < digits.length;
+                        final focused = _focus.hasFocus &&
+                            index == active &&
+                            digits.length < widget.length;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              end: index == widget.length - 1 ? 0 : 6,
+                            ),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: focused
+                                      ? scheme.primary
+                                      : scheme.outline,
+                                  width: focused ? 1.6 : 1,
+                                ),
+                              ),
+                              child: SizedBox(
+                                height: 52,
+                                child: Center(
+                                  child: filled
+                                      ? Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: scheme.onSurface,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
                               ),
                             ),
-                            child: SizedBox(
-                              height: 52,
-                              child: Center(
-                                child: filled
-                                    ? Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: scheme.onSurface,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ),
                           ),
-                        ),
-                      );
-                    }),
-                  ),
+                        );
+                      }),
+                    ),
                   );
                 },
               ),
               Positioned.fill(
                 child: TextField(
-                controller: widget.controller,
-                focusNode: _focus,
-                enabled: widget.enabled,
-                readOnly: widget.hideSystemKeyboard,
-                showCursor: false,
-                cursorWidth: 0,
-                autofocus: widget.hideSystemKeyboard ? false : widget.autofocus,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.center,
-                enableSuggestions: false,
-                autocorrect: false,
-                enableInteractiveSelection: false,
-                smartDashesType: SmartDashesType.disabled,
-                smartQuotesType: SmartQuotesType.disabled,
-                style: const TextStyle(color: Colors.transparent, height: 1),
-                cursorColor: Colors.transparent,
-                inputFormatters: [
-                  LatinDigitsOnlyFormatter(maxLength: widget.length),
-                ],
-                onChanged: (value) {
-                  widget.onChanged?.call(value);
-                  final digits = arabicAndPersianDigitsToLatin(value)
-                      .replaceAll(RegExp(r'[^0-9]'), '');
-                  if (digits.length >= widget.length) {
-                    if (_completedLatch) return;
-                    _completedLatch = true;
-                    widget.onCompleted?.call();
-                  } else {
-                    _completedLatch = false;
-                  }
-                },
-                contextMenuBuilder: (_, __) => const SizedBox.shrink(),
-                decoration: const InputDecoration(
-                  counterText: '',
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  isCollapsed: true,
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  enabled: widget.enabled,
+                  readOnly: widget.hideSystemKeyboard,
+                  showCursor: false,
+                  cursorWidth: 0,
+                  autofocus:
+                      widget.hideSystemKeyboard ? false : widget.autofocus,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  enableInteractiveSelection: false,
+                  smartDashesType: SmartDashesType.disabled,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  style: const TextStyle(
+                    color: Colors.transparent,
+                    height: 1,
+                    fontSize: 16,
+                  ),
+                  cursorColor: Colors.transparent,
+                  inputFormatters: [
+                    LatinDigitsOnlyFormatter(maxLength: widget.length),
+                  ],
+                  onChanged: _onChanged,
+                  contextMenuBuilder: (_, __) => const SizedBox.shrink(),
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    hoverColor: Colors.transparent,
+                    focusColor: Colors.transparent,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                    isCollapsed: true,
+                  ),
                 ),
-              ),
               ),
             ],
           ),

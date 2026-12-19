@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/gestures/app_keyboard_inset.dart';
 import '../l10n/app_localizations.dart';
 import '../services/marketing_flow_service.dart';
 import '../widgets/app_page_close_button.dart';
@@ -299,14 +298,12 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
       return Directionality(
         textDirection: td,
         child: Scaffold(
-          body: AppKeyboardOcclusion(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _tabBarMaterial(context, hideToolsInTabBar: false),
-                Expanded(child: _hubBody(context)),
-              ],
-            ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _tabBarMaterial(context, hideToolsInTabBar: false),
+              Expanded(child: _hubBody(context)),
+            ],
           ),
         ),
       );
@@ -331,7 +328,7 @@ class _CommunicationHubPageState extends State<CommunicationHubPage>
             child: _tabBarMaterial(context, hideToolsInTabBar: true),
           ),
         ),
-        body: AppKeyboardOcclusion(child: _hubBody(context)),
+        body: _hubBody(context),
       ),
     );
   }

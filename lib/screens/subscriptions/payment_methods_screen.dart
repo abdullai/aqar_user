@@ -38,8 +38,8 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  Future<void> _load({bool silent = false}) async {
+    if (!silent && _cards.isEmpty) setState(() => _loading = true);
     await _cardManager.purgeMockCards();
     final c = await _cardManager.getSavedCards();
     if (!mounted) return;
@@ -68,7 +68,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
       page: AddPaymentCardScreen(lang: widget.lang),
     );
     if (ok == true) {
-      await _load();
+      await _load(silent: true);
       if (!mounted) return;
       AppNotice.offer(context, 
         SnackBar(

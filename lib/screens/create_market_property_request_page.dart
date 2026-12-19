@@ -55,7 +55,6 @@ import '../widgets/form_exit_confirm_dialog.dart';
 import '../widgets/adaptive_post_publish_dialog.dart';
 import '../widgets/terms_acceptance_checkbox.dart';
 import 'platform_policies_screen.dart';
-import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/budget_text_field.dart';
 import '../widgets/searchable_select_field.dart';
@@ -64,6 +63,8 @@ import '../core/navigation/post_auth_navigation.dart';
 import '../core/navigation/safe_overlay_pop.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../widgets/composer_step_constellation.dart';
+import '../widgets/market_request_wizard_gifts.dart';
+import '../widgets/wizard_under_keyboard_bar.dart';
 import '../main.dart' show suspendAutoLock;
 import 'map_picker_page.dart';
 import 'package:aqar_user/widgets/app_notice.dart';
@@ -175,7 +176,12 @@ class _CreateMarketPropertyRequestPageState
   bool _pickingCover = false;
   String? _instantCreditId;
   String? _instantBillingId;
+  double? _instantCreditAmount;
+  String? _instantCreditOwnerId;
+  int _creditLoadGen = 0;
+  StreamSubscription<AuthState>? _authSub;
   bool _loadingInstantCredit = false;
+  final Map<String, String> _fieldErrors = {};
   bool _termsAccepted = false;
   static const _draftNamespace = 'market_property_request';
   AppSession? _appSession;
@@ -279,6 +285,7 @@ class _CreateMarketPropertyRequestPageState
     _areaMinCtrl.dispose();
     _publicNameCtrl.dispose();
     _draftSaveTimer?.cancel();
+    _authSub?.cancel();
     _districtsCtrl.dispose();
     _manualRegionCtrl.dispose();
     _manualGovCtrl.dispose();
@@ -368,6 +375,10 @@ class _CreateMarketPropertyRequestPageState
     unawaited(_loadLocations());
     unawaited(_loadProfileRow());
     unawaited(_loadAvailableInstantCredit());
+    _authSub = _sb.auth.onAuthStateChange.listen((_) {
+      if (!mounted) return;
+      unawaited(_loadAvailableInstantCredit());
+    });
     if (!_isEditing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_restoreDraftIfAny());
@@ -613,21 +624,139 @@ class _CreateMarketPropertyRequestPageState
     SafeOverlayPop.pop(context, 'closed');
   }
 
+  String get _sessionUid => (_sb.auth.currentUser?.id ?? '').trim();
+
+  bool get _liveAr {
+    final code = Localizations.maybeLocaleOf(context)?.languageCode;
+    if (code == 'ar' || code == 'en') return code == 'ar';
+    return widget.isAr;
+  }
+
+  void _clearInstantCredit() {
+    _instantCreditId = null;
+    _instantBillingId = null;
+    _instantCreditAmount = null;
+    _instantCreditOwnerId = null;
+  }
+
+  double? _readPositiveSar(dynamic raw) {
+    final d = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
+    if (d == null || d.isNaN || d.isInfinite || d <= 0) return null;
+    return d;
+  }
+
+  /// الرصيد يخص الجلسة الحالية فقط. جهاز فيه أكثر من حساب لا يعرض رصيد غيره.
+  bool get _hasOwnedInstantCredit {
+    final uid = _sessionUid;
+    final id = (_instantCreditId ?? '').trim();
+    final owner = (_instantCreditOwnerId ?? '').trim();
+    final amount = _instantCreditAmount;
+    return id.isNotEmpty &&
+        uid.isNotEmpty &&
+        uid == widget.userId.trim() &&
+        owner == uid &&
+        amount != null &&
+        amount > 0;
+  }
+
   Future<void> _loadAvailableInstantCredit() async {
+    final uid = _sessionUid;
+    final pageUid = widget.userId.trim();
+    if (uid.isEmpty || pageUid.isEmpty || uid != pageUid) {
+      if (!mounted) return;
+      setState(() {
+        _clearInstantCredit();
+        _loadingInstantCredit = false;
+      });
+      return;
+    }
+    final generation = ++_creditLoadGen;
+    if (!mounted) return;
     setState(() => _loadingInstantCredit = true);
     try {
       final res =
           await InstantMarketRequestPaymentService(_sb).getAvailableCredit();
-      if (!mounted) return;
-      if (res['ok'] == true && res['has_credit'] == true) {
+      if (!mounted || generation != _creditLoadGen) return;
+      final now = _sessionUid;
+      if (now != uid || now != widget.userId.trim()) {
         setState(() {
-          _instantCreditId = res['credit_id']?.toString();
-          _instantBillingId = res['billing_transaction_id']?.toString();
+          _clearInstantCredit();
+          _loadingInstantCredit = false;
         });
+        return;
       }
+      if (res['ok'] != true) return;
+      if (res['has_credit'] != true) {
+        setState(_clearInstantCredit);
+        return;
+      }
+      final id = (res['credit_id'] ?? '').toString().trim();
+      final amount = _readPositiveSar(res['amount_sar']);
+      if (id.isEmpty || amount == null) {
+        setState(_clearInstantCredit);
+        return;
+      }
+      setState(() {
+        _instantCreditId = id;
+        _instantBillingId = res['billing_transaction_id']?.toString();
+        _instantCreditAmount = amount;
+        _instantCreditOwnerId = now;
+      });
     } finally {
-      if (mounted) setState(() => _loadingInstantCredit = false);
+      if (mounted && generation == _creditLoadGen) {
+        setState(() => _loadingInstantCredit = false);
+      }
     }
+  }
+
+  /// يعيد التحقق قبل الخصم. إن تغيّر الرصيد أو صاحبه نتوقف حتى لا يُخصم مبلغ غير المبلّغ.
+  Future<bool> _confirmInstantCreditForPublish() async {
+    final uid = _sessionUid;
+    if (uid.isEmpty || uid != widget.userId.trim()) {
+      if (mounted) setState(_clearInstantCredit);
+      return false;
+    }
+    final res =
+        await InstantMarketRequestPaymentService(_sb).getAvailableCredit();
+    if (!mounted) return false;
+    if (_sessionUid != uid) {
+      setState(_clearInstantCredit);
+      return false;
+    }
+    if (res['ok'] != true) {
+      _showSnack(
+        _liveAr
+            ? 'تعذّر التحقق من الرصيد المدوّر. لم يُنشر الطلب حتى لا يُخصم مبلغ غير مؤكد.'
+            : 'Could not verify the carried balance. Nothing was published.',
+      );
+      return false;
+    }
+    if (res['has_credit'] != true) {
+      setState(_clearInstantCredit);
+      return false;
+    }
+    final id = (res['credit_id'] ?? '').toString().trim();
+    final amount = _readPositiveSar(res['amount_sar']);
+    if (id.isEmpty || amount == null) {
+      setState(_clearInstantCredit);
+      return false;
+    }
+    final previous = (_instantCreditId ?? '').trim();
+    setState(() {
+      _instantCreditId = id;
+      _instantBillingId = res['billing_transaction_id']?.toString();
+      _instantCreditAmount = amount;
+      _instantCreditOwnerId = uid;
+    });
+    if (previous.isNotEmpty && previous != id) {
+      _showSnack(
+        _liveAr
+            ? 'تغيّر الرصيد المدوّر. راجع المبلغ ثم انشر مرة أخرى.'
+            : 'The carried balance changed. Review the amount, then publish again.',
+      );
+      return false;
+    }
+    return true;
   }
 
   Future<void> _payForInstantPriority() async {
@@ -657,11 +786,17 @@ class _CreateMarketPropertyRequestPageState
       }
       return;
     }
+    final paidAmount = paid.amountSar;
     setState(() {
       _instantCreditId = paid.creditId;
       _instantBillingId = paid.billingTransactionId;
+      _instantCreditOwnerId = _sessionUid;
+      if (paidAmount != null && paidAmount > 0) {
+        _instantCreditAmount = paidAmount;
+      }
       _requestPriority = MarketPropertyRequestPriority.immediate;
     });
+    await _loadAvailableInstantCredit();
     AppNotice.offer(context, 
       SnackBar(
         content: Text(
@@ -764,55 +899,10 @@ class _CreateMarketPropertyRequestPageState
   }
 
   Future<void> _onPriorityChanged(MarketPropertyRequestPriority v) async {
-    if (v == MarketPropertyRequestPriority.immediate) {
-      if ((_instantCreditId ?? '').isEmpty) {
-        final go = await showAppDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(_isAr ? 'دفع الطلب الفوري' : 'Pay for instant request'),
-            content: Text(
-              _isAr
-                  ? 'خيار فوري يتطلب دفعاً. تُفتح صفحة الدفع ثم تعود لإكمال الطلب.'
-                  : 'Instant requires payment. You will pay then return to finish.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(_isAr ? 'إلغاء' : 'Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(_isAr ? 'متابعة الدفع' : 'Continue to pay'),
-              ),
-            ],
-          ),
-        );
-        if (go != true || !mounted) {
-          if (mounted) {
-            setState(() {
-              _requestPriority = MarketPropertyRequestPriority.standard;
-            });
-          }
-          return;
-        }
-        await _payForInstantPriority();
-        if (!mounted) return;
-        if ((_instantCreditId ?? '').isEmpty) {
-          setState(() {
-            _requestPriority = MarketPropertyRequestPriority.standard;
-          });
-        }
-        return;
-      }
-      setState(() => _requestPriority = v);
-      _showSnack(
-        _isAr
-            ? 'سيُستخدم رصيد فوري سابق لهذا الطلب.'
-            : 'Existing instant credit will be used for this request.',
-      );
-      return;
-    }
     setState(() => _requestPriority = v);
+    if (v == MarketPropertyRequestPriority.immediate) {
+      await _loadAvailableInstantCredit();
+    }
   }
 
   void _hydrateFromInitialRequest() {
@@ -1018,12 +1108,16 @@ class _CreateMarketPropertyRequestPageState
       initialDate: _rentStart ?? DateTime.now(),
     );
     if (picked == null || !mounted) return;
-    setState(() => _rentStart = MarketRequestRentSchedule.dateOnly(picked));
+    setState(() {
+      _rentStart = MarketRequestRentSchedule.dateOnly(picked);
+      _fieldErrors.remove('rentStart');
+    });
   }
 
   void _applyRentTerm(String term) {
     setState(() {
       _rentTerm = term;
+      _fieldErrors.remove('rentTerm');
       if (term == 'monthly' && _rentMonths >= 12) {
         _rentTerm = 'yearly';
         _rentYears = 1;
@@ -1154,7 +1248,7 @@ class _CreateMarketPropertyRequestPageState
       isAr: _isAr,
     );
     if (n.isEmpty) return const SizedBox.shrink();
-    final currencyMark = _isAr
+    final currencyMark = _liveAr
         ? SaudiRiyalSymbolIcon(size: 14, color: cs.primary)
         : Text(
             AppMoney.sarUiSuffix(isAr: false),
@@ -1178,9 +1272,96 @@ class _CreateMarketPropertyRequestPageState
       mainAxisSize: MainAxisSize.min,
       textDirection: TextDirection.ltr,
       children: [
-        if (_isAr) currencyMark else amount,
+        if (_liveAr) currencyMark else amount,
         const SizedBox(width: 4),
-        if (_isAr) amount else currencyMark,
+        if (_liveAr) amount else currencyMark,
+      ],
+    );
+  }
+
+  Widget _moneyMark(double amount, Color color, {double size = 14}) {
+    final liveAr = _liveAr;
+    final n = AppMoney.formatNumber(
+      amount,
+      isAr: liveAr,
+      maxFractionDigits: amount == amount.roundToDouble() ? 0 : 2,
+    );
+    final style = TextStyle(
+      color: color,
+      fontWeight: FontWeight.w900,
+      fontSize: size,
+      fontFamily: 'Cairo',
+    );
+    final mark = liveAr
+        ? SaudiRiyalSymbolIcon(size: size, color: color)
+        : Text('SAR', style: style.copyWith(fontSize: size * 0.82));
+    final digits = Text(n, style: style);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
+      children: [
+        if (liveAr) mark else digits,
+        const SizedBox(width: 4),
+        if (liveAr) digits else mark,
+      ],
+    );
+  }
+
+  Widget _carriedCreditLine(ColorScheme cs) {
+    final amount = _instantCreditAmount;
+    final liveAr = _liveAr;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        Text(
+          liveAr
+              ? 'سيُحسم من رصيدك المدوّر السابق'
+              : 'Deducted from your unused carried balance',
+          style: TextStyle(
+            color: cs.onSurface,
+            fontWeight: FontWeight.w800,
+            height: 1.35,
+          ),
+        ),
+        if (amount != null) _moneyMark(amount, cs.primary),
+        Text(
+          liveAr
+              ? 'هذا المبلغ نفسه: غير مسترجع وغير مستخدم في طلب آخر.'
+              : 'This exact amount: not refunded and not used on another request.',
+          style: TextStyle(
+            color: cs.onSurfaceVariant,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _instantRefundLabel(ColorScheme cs) {
+    final liveAr = _liveAr;
+    final amount = _instantCreditAmount;
+    final style = TextStyle(
+      fontWeight: FontWeight.w800,
+      color: cs.onSurface,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            liveAr ? 'إلغاء الطلب الفوري (استرجاع' : 'Cancel instant request (refund',
+            style: style,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (amount != null) ...[
+          const SizedBox(width: 4),
+          _moneyMark(amount, cs.primary, size: 13),
+        ],
+        Text(')', style: style),
       ],
     );
   }
@@ -1311,6 +1492,7 @@ class _CreateMarketPropertyRequestPageState
       _selectedRegion = value;
       _selectedGovernorate = null;
       _cityKey = '';
+      _fieldErrors.remove('region');
     });
     final govList = _hierarchy?.governoratesByRegion[value] ?? const [];
     if (govList.length == 1) {
@@ -1323,6 +1505,7 @@ class _CreateMarketPropertyRequestPageState
     setState(() {
       _selectedGovernorate = value;
       _cityKey = '';
+      _fieldErrors.remove('governorate');
     });
     final cities = _hierarchy?.citiesByGovernorate[value] ?? const [];
     if (cities.length == 1) {
@@ -1410,7 +1593,10 @@ class _CreateMarketPropertyRequestPageState
       }
     }
     if (found != null) {
-      setState(() => _cityKey = found!.cityEn);
+      setState(() {
+        _cityKey = found!.cityEn;
+        _fieldErrors.remove('city');
+      });
       unawaited(_refreshDistricts());
     }
   }
@@ -1552,6 +1738,9 @@ class _CreateMarketPropertyRequestPageState
       _manualGovCtrl.text = governorate;
       _manualCityCtrl.text = city;
       if (hit == null) _manualLocation = true;
+      if (region.isNotEmpty) _fieldErrors.remove('region');
+      if (governorate.isNotEmpty) _fieldErrors.remove('governorate');
+      if (cityKey.isNotEmpty) _fieldErrors.remove('city');
       _maybeSuggestSmartTitle();
     });
     if (cityKey.isNotEmpty) unawaited(_refreshDistricts());
@@ -1613,88 +1802,98 @@ class _CreateMarketPropertyRequestPageState
     );
   }
 
-  /// تحقق قبل الانتقال من خطوة [step] الحالية إلى التالية.
+  static const _step0ErrorKeys = ['rentTerm', 'rentStart'];
+  static const _step2ErrorKeys = ['region', 'governorate', 'city'];
+  static const _step3ErrorKeys = ['budget', 'publicName', 'terms'];
+
+  List<String> _errorKeysForStep(int step) {
+    switch (step) {
+      case 0:
+        return _step0ErrorKeys;
+      case 2:
+        return _step2ErrorKeys;
+      case 3:
+        return _step3ErrorKeys;
+      default:
+        return const [];
+    }
+  }
+
+  void _revealFieldErrors(int step, Map<String, String> next) {
+    setState(() {
+      for (final key in _errorKeysForStep(step)) {
+        _fieldErrors.remove(key);
+      }
+      _fieldErrors.addAll(next);
+    });
+    if (next.isNotEmpty) AppHaptics.light();
+  }
+
+  /// تحقق قبل الانتقال من خطوة [step]. الملاحظة تظهر تحت الحقل وإطاره يحمر.
   bool _validateStepBeforeLeave(int step) {
+    final next = <String, String>{};
     switch (step) {
       case 0:
         if (!_purchase && _rentTerm.isEmpty) {
-          _showSnack(_isAr ? 'حدّد مدة الإيجار' : 'Choose a rent period');
-          return false;
+          next['rentTerm'] =
+              _isAr ? 'حدّد مدة الإيجار' : 'Choose a rent period';
         }
-        if (!_purchase && _rentTerm == 'daily' && _rentStart == null) {
-          _showSnack(_isAr ? 'حدّد التاريخ' : 'Choose a date');
-          return false;
+        if (!_purchase && _rentTerm.isNotEmpty && _rentStart == null) {
+          next['rentStart'] = _rentTerm == 'daily'
+              ? (_isAr ? 'حدّد التاريخ' : 'Choose a date')
+              : (_isAr ? 'حدّد تاريخ البداية' : 'Choose a start date');
         }
-        if (!_purchase &&
-            _rentTerm.isNotEmpty &&
-            _rentTerm != 'daily' &&
-            _rentStart == null) {
-          _showSnack(_isAr ? 'حدّد تاريخ البداية' : 'Choose a start date');
-          return false;
-        }
-        return true;
+        break;
       case 1:
-        return true;
+        break;
       case 2:
-        if (_manualLocation || (_locations.isEmpty && !_locationsLoading)) {
+        if (_locationsLoading) {
+          next['region'] = _isAr
+              ? 'انتظر اكتمال تحميل المدن'
+              : 'Wait until cities finish loading';
+          break;
+        }
+        if (_manualLocation || _locations.isEmpty) {
           _applyManualLocationFields();
-          if ((_selectedRegion ?? '').trim().isEmpty ||
-              (_selectedGovernorate ?? '').trim().isEmpty ||
-              _cityKey.trim().isEmpty) {
-            _showSnack(
-              _isAr
-                  ? 'أدخل المنطقة والمحافظة والمدينة يدوياً أو حدّد على الخريطة'
-                  : 'Enter region, governorate, and city manually or pick on the map',
-            );
-            return false;
-          }
-          return true;
         }
-        if (_locations.isEmpty && !_locationsLoading) {
-          _showSnack(
-            _isAr
-                ? 'تعذر تحميل بيانات المدن. استخدم الإدخال اليدوي.'
-                : 'Could not load city data. Use manual entry.',
-          );
-          return false;
+        if ((_selectedRegion ?? '').trim().isEmpty) {
+          next['region'] = _isAr ? 'المنطقة مطلوبة' : 'Region is required';
         }
-        if (_cityKey.isEmpty ||
-            _selectedRegion == null ||
-            _selectedRegion!.isEmpty ||
-            _selectedGovernorate == null ||
-            _selectedGovernorate!.isEmpty) {
-          _showSnack(
-            _isAr
-                ? 'اختر المنطقة والمحافظة والمدينة (أو حدّد على الخريطة)'
-                : 'Choose region, governorate, and city (or pick on the map)',
-          );
-          return false;
+        if ((_selectedGovernorate ?? '').trim().isEmpty) {
+          next['governorate'] =
+              _isAr ? 'المحافظة مطلوبة' : 'Governorate is required';
         }
-        return true;
+        if (_cityKey.trim().isEmpty) {
+          next['city'] = _isAr ? 'المدينة مطلوبة' : 'City is required';
+        }
+        break;
       case 3:
         final min = _parseMoney(_budgetMinCtrl.text);
         final max = _parseMoney(_budgetMaxCtrl.text);
         if (min != null && max != null && min > max) {
-          _showSnack(
-            _isAr
-                ? 'المبلغ «من» يجب ألا يتجاوز «إلى»'
-                : 'Min amount must not exceed max',
-          );
-          return false;
+          next['budget'] = _isAr
+              ? 'المبلغ «من» يجب ألا يتجاوز «إلى»'
+              : 'Min amount must not exceed max';
         }
         if (_publicNameCtrl.text.trim().isEmpty && _showRequesterNameOnCards) {
-          _showSnack(
-            _isAr
-                ? 'أدخل الاسم الرباعي / المعروض للمهتمين أو أوقف إظهار الاسم'
-                : 'Enter a display name or turn off showing your name',
-          );
-          _publicNameFocus.requestFocus();
-          return false;
+          next['publicName'] = _isAr
+              ? 'أدخل الاسم الظاهر أو أوقف إظهار الاسم'
+              : 'Enter the display name or turn off showing your name';
         }
-        return true;
+        if (!_termsAccepted) {
+          next['terms'] = _isAr
+              ? 'يجب الموافقة على الشروط والأحكام قبل النشر'
+              : 'You must accept the terms before publishing';
+        }
+        break;
       default:
-        return true;
+        break;
     }
+    _revealFieldErrors(step, next);
+    if (next.containsKey('publicName')) {
+      _publicNameFocus.requestFocus();
+    }
+    return next.isEmpty;
   }
 
   Future<void> _showCoverPickMenu() async {
@@ -1833,17 +2032,6 @@ class _CreateMarketPropertyRequestPageState
   }
 
   Future<void> _submit() async {
-    if (!_termsAccepted) {
-      AppNotice.offer(context, 
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(_isAr
-              ? 'يجب الموافقة على الشروط والأحكام قبل النشر.'
-              : 'You must accept the terms before publishing.'),
-        ),
-      );
-      return;
-    }
     _syncComposedTitle();
     for (var s = 0; s < _stepCount; s++) {
       if (!_validateStepBeforeLeave(s)) {
@@ -1852,10 +2040,17 @@ class _CreateMarketPropertyRequestPageState
         return;
       }
     }
-    if (_requestPriority == MarketPropertyRequestPriority.immediate &&
-        (_instantCreditId ?? '').trim().isEmpty) {
-      await _payForInstantPriority();
-      if ((_instantCreditId ?? '').trim().isEmpty) return;
+    if (_requestPriority == MarketPropertyRequestPriority.immediate) {
+      final held = await _confirmInstantCreditForPublish();
+      if (!mounted) return;
+      if (!held) {
+        if (!_hasOwnedInstantCredit) {
+          await _payForInstantPriority();
+          if (!mounted || !_hasOwnedInstantCredit) return;
+        } else {
+          return;
+        }
+      }
     }
     // — حماية من النشر المزدوج: تجاهل الضغط المتكرر بعد بدء النشر.
     if (_publishLock) return;
@@ -2234,13 +2429,13 @@ class _CreateMarketPropertyRequestPageState
       case MarketPropertyRequestPriority.flexible:
         return t.marketRequestPriorityFlexible;
       case MarketPropertyRequestPriority.standard:
-        return t.marketRequestPriorityStandard;
+        return _liveAr ? 'طلب عادي' : 'Standard request';
       case MarketPropertyRequestPriority.priority:
         return t.marketRequestPriorityPriority;
       case MarketPropertyRequestPriority.urgent:
         return t.marketRequestPriorityUrgent;
       case MarketPropertyRequestPriority.immediate:
-        return t.marketRequestPriorityImmediate;
+        return _liveAr ? 'الطلب الفوري' : 'Instant request';
     }
   }
 
@@ -2270,10 +2465,14 @@ class _CreateMarketPropertyRequestPageState
     const kTh = SaudiLocationHierarchy.kLocSearchThreshold;
     final busy = _saving || _publishLock || _pickingCover;
 
-    InputDecoration deco(String label) => InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        );
+    InputDecoration deco(String label, [String? errorKey]) {
+      final err = errorKey == null ? null : _fieldErrors[errorKey];
+      return InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        errorText: (err == null || err.isEmpty) ? null : err,
+      );
+    }
 
     final stepBody = <Widget>[
       if (_step == 0) ...[
@@ -2289,28 +2488,20 @@ class _CreateMarketPropertyRequestPageState
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<MarketPropertyRequestPriority>(
+          key: ValueKey(_requestPriority),
           initialValue: _priorityChoices.contains(_requestPriority)
               ? _requestPriority
               : MarketPropertyRequestPriority.standard,
           decoration: InputDecoration(
             labelText: t?.marketRequestUrgencyTitle ??
-                (_isAr ? 'درجة الإلحاح' : 'Request urgency'),
+                (_liveAr ? 'درجة الإلحاح' : 'Request urgency'),
             border: const OutlineInputBorder(),
           ),
           items: _priorityChoices
               .map(
                 (p) => DropdownMenuItem(
                   value: p,
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(_priorityMenuLabel(t, p))),
-                      if (p == MarketPropertyRequestPriority.immediate)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 6),
-                          child: _instantFeeChip(cs),
-                        ),
-                    ],
-                  ),
+                  child: Text(_priorityMenuLabel(t, p)),
                 ),
               )
               .toList(),
@@ -2321,42 +2512,52 @@ class _CreateMarketPropertyRequestPageState
                   unawaited(_onPriorityChanged(v));
                 },
         ),
-        if ((_instantCreditId ?? '').isNotEmpty) ...[
+        if (_requestPriority == MarketPropertyRequestPriority.immediate) ...[
           const SizedBox(height: 10),
-          Material(
-            color: cs.primaryContainer.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
+          if (_loadingInstantCredit && !_hasOwnedInstantCredit)
+            const WizardBoneStack(count: 2)
+          else if (_hasOwnedInstantCredit)
+            PalmCreditSeal(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    _isAr
-                        ? 'رصيد فوري جاهز — يُخصم لهذا الطلب عند النشر.'
-                        : 'Instant credit ready — applied when you publish.',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                  _carriedCreditLine(cs),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: busy
                         ? null
                         : () => unawaited(_cancelUnusedInstantCredit()),
                     icon: const Icon(Icons.cancel_outlined),
-                    label: Text(
-                      PlatformFeeCatalog.of(context)
-                          .cancelInstantRefund(isAr: _isAr),
-                    ),
+                    label: _instantRefundLabel(cs),
                   ),
                 ],
               ),
+            )
+          else
+            FilledButton.icon(
+              onPressed: busy ? null : () => unawaited(_payForInstantPriority()),
+              icon: const Icon(Icons.bolt_outlined),
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_liveAr ? 'الطلب الفوري' : 'Instant request'),
+                  if (PlatformFeeCatalog.of(context, listen: true).amountOf(
+                        PlatformFeeCatalog.instantMarketRequest,
+                      ) !=
+                      null) ...[
+                    const SizedBox(width: 8),
+                    _moneyMark(
+                      PlatformFeeCatalog.of(context).amountOf(
+                        PlatformFeeCatalog.instantMarketRequest,
+                      )!,
+                      cs.onPrimary,
+                      size: 13,
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ] else if (_loadingInstantCredit)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
+        ],
         const SizedBox(height: 14),
         Text(
           _isAr ? 'الغرض' : 'Purpose',
@@ -2381,7 +2582,11 @@ class _CreateMarketPropertyRequestPageState
             onSelectionChanged: (s) {
               setState(() {
                 _purchase = s.first;
-                if (_purchase) _rentTerm = '';
+                if (_purchase) {
+                  _rentTerm = '';
+                  _fieldErrors.remove('rentTerm');
+                  _fieldErrors.remove('rentStart');
+                }
                 _syncComposedTitle();
               });
             },
@@ -2404,6 +2609,8 @@ class _CreateMarketPropertyRequestPageState
             onMonths: _setRentMonths,
             onYears: (n) => setState(() => _rentYears = n),
             onPickStart: () => unawaited(_pickRentStart()),
+            termError: _fieldErrors['rentTerm'],
+            startError: _fieldErrors['rentStart'],
           ),
       ],
       if (_step == 1) ...[
@@ -2554,7 +2761,19 @@ class _CreateMarketPropertyRequestPageState
       ],
       if (_step == 2) ...[
         if (_locationsLoading) ...[
-          const LinearProgressIndicator(minHeight: 3),
+          const WizardBoneStack(count: 3),
+          if ((_fieldErrors['region'] ?? '').isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _fieldErrors['region']!,
+                style: TextStyle(
+                  color: cs.error,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
         ],
         Text(
@@ -2610,22 +2829,37 @@ class _CreateMarketPropertyRequestPageState
           AqarTextField(
             controller: _manualRegionCtrl,
             enabled: !busy,
-            decoration: deco(_isAr ? 'المنطقة *' : 'Region *'),
-            onChanged: (v) => _selectedRegion = v.trim(),
+            decoration: deco(_isAr ? 'المنطقة *' : 'Region *', 'region'),
+            onChanged: (v) {
+              _selectedRegion = v.trim();
+              if (_fieldErrors.containsKey('region')) {
+                setState(() => _fieldErrors.remove('region'));
+              }
+            },
           ),
           const SizedBox(height: 10),
           AqarTextField(
             controller: _manualGovCtrl,
             enabled: !busy,
-            decoration: deco(_isAr ? 'المحافظة *' : 'Governorate *'),
-            onChanged: (v) => _selectedGovernorate = v.trim(),
+            decoration: deco(_isAr ? 'المحافظة *' : 'Governorate *', 'governorate'),
+            onChanged: (v) {
+              _selectedGovernorate = v.trim();
+              if (_fieldErrors.containsKey('governorate')) {
+                setState(() => _fieldErrors.remove('governorate'));
+              }
+            },
           ),
           const SizedBox(height: 10),
           AqarTextField(
             controller: _manualCityCtrl,
             enabled: !busy,
-            decoration: deco(_isAr ? 'المدينة *' : 'City *'),
-            onChanged: (v) => _cityKey = v.trim(),
+            decoration: deco(_isAr ? 'المدينة *' : 'City *', 'city'),
+            onChanged: (v) {
+              _cityKey = v.trim();
+              if (_fieldErrors.containsKey('city')) {
+                setState(() => _fieldErrors.remove('city'));
+              }
+            },
           ),
         ] else if (!_locationsLoading && _locations.isNotEmpty) ...[
           if (regions.length > kTh)
@@ -2636,6 +2870,7 @@ class _CreateMarketPropertyRequestPageState
               isAr: _isAr,
               enabled: !busy,
               allowClear: false,
+              errorText: _fieldErrors['region'],
               onSelected: (v) {
                 unawaited(_onRegionSelected(v));
               },
@@ -2646,7 +2881,7 @@ class _CreateMarketPropertyRequestPageState
                   _selectedRegion != null && regions.contains(_selectedRegion!)
                       ? _selectedRegion
                       : null,
-              decoration: deco(_isAr ? 'المنطقة *' : 'Region *'),
+              decoration: deco(_isAr ? 'المنطقة *' : 'Region *', 'region'),
               hint: Text(_isAr ? 'اختر' : 'Choose'),
               isExpanded: true,
               items: regions
@@ -2666,6 +2901,7 @@ class _CreateMarketPropertyRequestPageState
                 isAr: _isAr,
                 enabled: !busy,
                 allowClear: false,
+                errorText: _fieldErrors['governorate'],
                 onSelected: (v) {
                   unawaited(_onGovernorateSelected(v));
                 },
@@ -2676,7 +2912,7 @@ class _CreateMarketPropertyRequestPageState
                         govList.contains(_selectedGovernorate!)
                     ? _selectedGovernorate
                     : null,
-                decoration: deco(_isAr ? 'المحافظة *' : 'Governorate *'),
+                decoration: deco(_isAr ? 'المحافظة *' : 'Governorate *', 'governorate'),
                 hint: Text(_isAr ? 'اختر' : 'Choose'),
                 isExpanded: true,
                 items: govList
@@ -2698,11 +2934,12 @@ class _CreateMarketPropertyRequestPageState
                     isAr: _isAr,
                     enabled: !busy,
                     allowClear: false,
+                    errorText: _fieldErrors['city'],
                     onSelected: (v) => _onCitySelected(v),
                   )
                 : DropdownButtonFormField<String>(
                     initialValue: _selectedCityLabelInList,
-                    decoration: deco(_isAr ? 'المدينة *' : 'City *'),
+                    decoration: deco(_isAr ? 'المدينة *' : 'City *', 'city'),
                     hint: Text(_isAr ? 'اختر' : 'Choose'),
                     isExpanded: true,
                     items: cityList
@@ -2782,6 +3019,12 @@ class _CreateMarketPropertyRequestPageState
                         isAr: _isAr,
                         alignOpposite: true,
                         inputFormatters: _moneyInputFormatters,
+                        errorText: _fieldErrors['budget'],
+                        onChanged: (_) {
+                          if (_fieldErrors.containsKey('budget')) {
+                            setState(() => _fieldErrors.remove('budget'));
+                          }
+                        },
                       ),
                     ],
                   )
@@ -2808,6 +3051,12 @@ class _CreateMarketPropertyRequestPageState
                           isAr: _isAr,
                           alignOpposite: true,
                           inputFormatters: _moneyInputFormatters,
+                          errorText: _fieldErrors['budget'],
+                          onChanged: (_) {
+                            if (_fieldErrors.containsKey('budget')) {
+                              setState(() => _fieldErrors.remove('budget'));
+                            }
+                          },
                         ),
                       ),
                     ],
@@ -2884,6 +3133,11 @@ class _CreateMarketPropertyRequestPageState
                   controller: _publicNameCtrl,
                   focusNode: _publicNameFocus,
                   enabled: !busy,
+                  onChanged: (_) {
+                    if (_fieldErrors.containsKey('publicName')) {
+                      setState(() => _fieldErrors.remove('publicName'));
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: _isAr
                         ? 'الاسم الظاهر للمهتمين'
@@ -2891,6 +3145,7 @@ class _CreateMarketPropertyRequestPageState
                     hintText: _isAr
                         ? 'يُقترح من هويتك (معتمد أو مستعار)'
                         : 'Suggested from your identity prefs',
+                    errorText: _fieldErrors['publicName'],
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -2929,19 +3184,43 @@ class _CreateMarketPropertyRequestPageState
           },
         ),
         const SizedBox(height: 14),
-        TermsAcceptanceCheckbox(
-          isAr: _isAr,
-          value: _termsAccepted,
-          onChanged:
-              busy ? null : (v) => setState(() => _termsAccepted = v == true),
-          onOpenTerms: () {
-            Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => PlatformPoliciesScreen(isAr: _isAr),
-              ),
-            );
-          },
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: (_fieldErrors['terms'] ?? '').isEmpty
+                ? null
+                : Border.all(color: cs.error, width: 1.4),
+          ),
+          child: TermsAcceptanceCheckbox(
+            isAr: _isAr,
+            value: _termsAccepted,
+            onChanged: busy
+                ? null
+                : (v) => setState(() {
+                      _termsAccepted = v == true;
+                      if (_termsAccepted) _fieldErrors.remove('terms');
+                    }),
+            onOpenTerms: () {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => PlatformPoliciesScreen(isAr: _isAr),
+                ),
+              );
+            },
+          ),
         ),
+        if ((_fieldErrors['terms'] ?? '').isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
+            child: Text(
+              _fieldErrors['terms']!,
+              style: TextStyle(
+                color: cs.error,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
       ],
     ];
 
@@ -2973,7 +3252,9 @@ class _CreateMarketPropertyRequestPageState
           automaticallyImplyLeading: false,
           leading: AppPageCloseButton(
             isArabic: _isAr,
-            onPressed: () => unawaited(_onComposerClosePressed()),
+            onPressed: isPublishing
+                ? null
+                : () => unawaited(_onComposerClosePressed()),
           ),
           title: Text(
             _isEditing
@@ -3002,139 +3283,128 @@ class _CreateMarketPropertyRequestPageState
           ),
         ),
         body: AppKeyboardPad(
-          extra: 8,
-          child: _saving
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppLogoLoading(),
-                      const SizedBox(height: 16),
-                      Text(
-                        _isAr
-                            ? 'جاري مراجعة التفاصيل والنشر'
-                            : 'Reviewing details & publishing',
-                        style: const TextStyle(fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final padH =
-                        min(32.0, max(12.0, constraints.maxWidth * 0.04));
-                    final maxBody = min(constraints.maxWidth, 980.0);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+          extra: 0,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final padH = min(32.0, max(12.0, constraints.maxWidth * 0.04));
+              final maxBody = min(constraints.maxWidth, 980.0);
+              final keyboardOpen = AppKeyboardInset.rawInsetOf(context) > 48;
+              final listBottom = keyboardOpen
+                  ? 16 + AppKeyboardInset.scrollContentBottomOf(context)
+                  : 88.0;
+              return Stack(
+                children: [
+                  AbsorbPointer(
+                    absorbing: isPublishing,
+                    child: ListView(
+                      controller: _stepScrollCtrl,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.manual,
+                      padding: EdgeInsets.fromLTRB(padH, 12, padH, listBottom),
                       children: [
-                        Expanded(
-                          child: ListView(
-                            controller: _stepScrollCtrl,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.manual,
-                            padding: EdgeInsets.fromLTRB(
-                              padH,
-                              12,
-                              padH,
-                              16 +
-                                  AppKeyboardInset.scrollContentBottomOf(
-                                      context),
-                            ),
-                            children: [
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: ConstrainedBox(
-                                  constraints:
-                                      BoxConstraints(maxWidth: maxBody),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        '${_step + 1} / $_stepCount · ${_wizardStepHeading(_step)}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                              color: cs.primary,
-                                            ),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxBody),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${_step + 1} / $_stepCount · ${_wizardStepHeading(_step)}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: cs.primary,
                                       ),
-                                      const SizedBox(height: 10),
-                                      ...stepBody,
+                                ),
+                                const SizedBox(height: 6),
+                                DuneStepThread(
+                                  step: _step + 1,
+                                  total: _stepCount,
+                                ),
+                                const SizedBox(height: 10),
+                                ...stepBody,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_pickingCover)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 72,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: WizardUnderKeyboardBar(
+                      child: Material(
+                        elevation: 8,
+                        color: cs.surface.withValues(
+                          alpha: isPublishing ? 0.55 : 1,
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          minimum: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: maxBody),
+                              child: Opacity(
+                                opacity: busy ? 0.45 : 1,
+                                child: IgnorePointer(
+                                  ignoring: busy,
+                                  child: Row(
+                                    children: [
+                                      if (_step > 0)
+                                        OutlinedButton(
+                                          onPressed: _goPrevStep,
+                                          child: Text(_isAr ? 'السابق' : 'Back'),
+                                        ),
+                                      const Spacer(),
+                                      if (_step < _stepCount - 1)
+                                        FilledButton(
+                                          onPressed: _goNextStep,
+                                          child: Text(_isAr ? 'التالي' : 'Next'),
+                                        )
+                                      else
+                                        FilledButton(
+                                          onPressed: _submit,
+                                          child: Text(
+                                            _isAr ? 'نشر الطلب' : 'Publish request',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        if (_pickingCover)
-                          const LinearProgressIndicator(minHeight: 2),
-                        SafeArea(
-                            minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: maxBody),
-                                child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  if (_step > 0)
-                                    OutlinedButton(
-                                      onPressed: busy ? null : _goPrevStep,
-                                      child: Text(_isAr ? 'السابق' : 'Back'),
-                                    ),
-                                  const Spacer(),
-                                  if (_step < _stepCount - 1)
-                                    FilledButton(
-                                      onPressed: busy ? null : _goNextStep,
-                                      child: Text(_isAr ? 'التالي' : 'Next'),
-                                    )
-                                  else
-                                    FilledButton(
-                                      onPressed: busy ? null : _submit,
-                                      child: (_saving || _publishLock)
-                                          ? Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: AppLogoLoading(
-                                                    compact: true,
-                                                    size: 16,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  _isAr
-                                                      ? 'جاري مراجعة التفاصيل والنشر…'
-                                                      : 'Reviewing details & publishing…',
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w900,
-                                                  ),
-                                                ),
-                                              ],
-                                            )
-                                          : Text(
-                                              _isAr
-                                                  ? 'نشر الطلب'
-                                                  : 'Publish request',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                    ),
-                                ],
-                                ),
-                              ),
                             ),
                           ),
-                      ],
-                    );
-                  },
-                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (isPublishing)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: PublishingTopBanner(isAr: _liveAr),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

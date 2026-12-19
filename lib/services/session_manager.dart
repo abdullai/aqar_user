@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/auth/auth_local_sign_out.dart';
 import '../core/config/app_config.dart';
 import '../core/session/account_role_cache.dart';
+import '../core/session/account_warm_store.dart';
 import '../core/session/web_auth_tab_guard.dart';
 import 'fast_login_service.dart';
 import 'org_permission_manager.dart';
@@ -108,6 +109,7 @@ abstract final class SessionManager {
 
     try {
       await AccountRoleCache.clear();
+      AccountWarmStore.clear();
     } catch (_) {}
 
     try {

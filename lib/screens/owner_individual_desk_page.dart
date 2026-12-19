@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
@@ -53,6 +55,7 @@ class OwnerIndividualDeskPage extends StatefulWidget {
 class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tab;
+  final _overviewKey = GlobalKey<_OverviewTabState>();
   var _activeTabIndex = 0;
   var _previousTabIndex = 0;
 
@@ -68,6 +71,9 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
     if (nextIndex == _activeTabIndex) return;
     _previousTabIndex = _activeTabIndex;
     _activeTabIndex = nextIndex;
+    if (_previousTabIndex == 0 && _activeTabIndex != 0) {
+      _overviewKey.currentState?.reload(silent: true);
+    }
   }
 
   void _closePaymentsTab() {
@@ -110,7 +116,11 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
     );
 
     final deskChildren = <Widget>[
-      _OverviewTab(lang: widget.lang, userId: widget.userId),
+      _OverviewTab(
+        key: _overviewKey,
+        lang: widget.lang,
+        userId: widget.userId,
+      ),
       MarketInsightsPage(lang: widget.lang, embedAppBar: true),
       SubscriptionsRootScreen(
         lang: widget.lang,
@@ -183,7 +193,7 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
 // ---------------------------------------------------------------------------
 
 class _OverviewTab extends StatefulWidget {
-  const _OverviewTab({required this.lang, required this.userId});
+  const _OverviewTab({super.key, required this.lang, required this.userId});
 
   final String lang;
   final String userId;
@@ -192,8 +202,23 @@ class _OverviewTab extends StatefulWidget {
   State<_OverviewTab> createState() => _OverviewTabState();
 }
 
+class _OverviewMem {
+  const _OverviewMem({
+    required this.total,
+    required this.viewsSum,
+    required this.byStatus,
+    required this.top,
+  });
+
+  final int total;
+  final int viewsSum;
+  final Map<String, int> byStatus;
+  final List<_PropMini> top;
+}
+
 class _OverviewTabState extends State<_OverviewTab>
     with AutomaticKeepAliveClientMixin {
+  static final Map<String, _OverviewMem> _memory = {};
   final _sb = Supabase.instance.client;
 
   bool _loading = true;
@@ -213,14 +238,34 @@ class _OverviewTabState extends State<_OverviewTab>
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = _memory[_memoryKey];
+    if (cached != null && _ownsThisView) {
+      _total = cached.total;
+      _viewsSum = cached.viewsSum;
+      _byStatus.addAll(cached.byStatus);
+      _topByViews.addAll(cached.top);
+      _loading = false;
+    }
+    unawaited(reload(silent: cached != null));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _err = null;
-    });
+  String get _memoryKey {
+    final uid = _sb.auth.currentUser?.id ?? '';
+    return '$uid|${widget.userId}';
+  }
+
+  bool get _ownsThisView {
+    final uid = _sb.auth.currentUser?.id ?? '';
+    return uid.isNotEmpty && uid == widget.userId;
+  }
+
+  Future<void> reload({bool silent = false}) async {
+    if (!silent && mounted && !_loading) {
+      setState(() {
+        _loading = true;
+        _err = null;
+      });
+    }
     try {
       final rows = await _sb
           .from('properties')
@@ -252,7 +297,16 @@ class _OverviewTabState extends State<_OverviewTab>
         );
       }
 
-      if (!mounted) return;
+      if (!mounted || !_ownsThisView) return;
+      final mem = _OverviewMem(
+        total: list.length,
+        viewsSum: sum,
+        byStatus: byStatus,
+        top: top,
+      );
+      final uid = _sb.auth.currentUser?.id ?? '';
+      _memory.removeWhere((key, _) => !key.startsWith('$uid|'));
+      _memory[_memoryKey] = mem;
       setState(() {
         _total = list.length;
         _viewsSum = sum;
@@ -288,7 +342,7 @@ class _OverviewTabState extends State<_OverviewTab>
     }
     return RefreshIndicator(
       notificationPredicate: ViewportScrollPolicy.deliberatePull,
-      onRefresh: _load,
+      onRefresh: () => reload(silent: true),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [

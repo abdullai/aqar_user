@@ -20,6 +20,8 @@ class BudgetTextField extends StatefulWidget {
     this.keyboardType = const TextInputType.numberWithOptions(decimal: true),
     this.validator,
     this.alignOpposite = false,
+    this.errorText,
+    this.onChanged,
   });
 
   final TextEditingController controller;
@@ -31,6 +33,8 @@ class BudgetTextField extends StatefulWidget {
   final TextInputType keyboardType;
   final String? Function(String?)? validator;
   final bool alignOpposite;
+  final String? errorText;
+  final ValueChanged<String>? onChanged;
 
   @override
   State<BudgetTextField> createState() => _BudgetTextFieldState();
@@ -61,9 +65,11 @@ class _BudgetTextFieldState extends State<BudgetTextField> {
     final h = _symbolSize(context);
     final suffixW = widget.isAr ? h * 1.35 + 16 : h * 2.1 + 12;
 
+    final err = widget.errorText?.trim();
     final decoration = InputDecoration(
       labelText: widget.label,
       border: const OutlineInputBorder(),
+      errorText: (err == null || err.isEmpty) ? null : err,
       isDense: true,
       suffixIcon: Padding(
         padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
@@ -91,6 +97,7 @@ class _BudgetTextFieldState extends State<BudgetTextField> {
             textAlign: TextAlign.end,
             textDirection: TextDirection.ltr,
             decoration: decoration,
+            onChanged: widget.onChanged,
           )
         : AqarTextFormField(
             controller: widget.controller,
@@ -102,6 +109,7 @@ class _BudgetTextFieldState extends State<BudgetTextField> {
             textDirection: TextDirection.ltr,
             decoration: decoration,
             validator: widget.validator,
+            onChanged: widget.onChanged,
           );
 
     if (!widget.alignOpposite) return field;

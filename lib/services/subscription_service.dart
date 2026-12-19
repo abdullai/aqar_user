@@ -22,6 +22,12 @@ class SubscriptionService {
   /// آخر اشتراك ناجح لكل مفتاح — يُعاد أثناء cooldown بدل null (كان يُظهر «التجربة مستنفذة» بعد التفعيل مباشرة).
   static final Map<String, Map<String, dynamic>?> _currentSubCache = {};
 
+  /// كتالوج الباقات لآخر فتح — أول دخول للاشتراكات يعرضه فوراً ثم يُحدَّث بصمت.
+  static final Map<String, List<Map<String, dynamic>>> planCatalogMemory = {};
+
+  static String planCatalogKey(String uid, String? accountType) =>
+      '${uid.trim()}|${(accountType ?? '').trim().toLowerCase()}';
+
   /// قناة Realtime وحيدة لكل user_id — تبثّ تحديثات الاشتراك على كل
   /// أجهزة المستخدم (متصفحات/تطبيقات) فوراً بعد أي عملية دفع/تعديل/إنشاء.
   static RealtimeChannel? _subscriptionsRealtimeChannel;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/org/org_team_capacity.dart';
 import '../core/session/account_role_cache.dart';
+import '../core/session/account_warm_store.dart';
 import '../core/workflow/app_role_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../services/org_team_service.dart';
@@ -84,6 +87,9 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
   bool _loading = true;
   List<_OrgDeskTab> _tabs = const [];
   TabController? _ctrl;
+  final ValueNotifier<int> _deskTick = ValueNotifier<int>(0);
+  int _orgDeskSeen = 0;
+  bool _orgIsOwner = false;
   bool _deps = false;
   bool _showInviteInAppBar = false;
   String _accountType = 'office';
@@ -91,7 +97,9 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
 
   @override
   void dispose() {
+    _ctrl?.removeListener(_onOrgDeskTab);
     _ctrl?.dispose();
+    _deskTick.dispose();
     super.dispose();
   }
 
@@ -100,20 +108,56 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
     super.didChangeDependencies();
     if (_deps) return;
     _deps = true;
-    _reload();
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final cached = AccountWarmStore.orgContextFor(uid);
+    if (cached != null && mounted) {
+      _commitOrgTabs(cached, preserve: false, keepIndex: 0);
+    }
+    unawaited(_reload());
+  }
+
+  void _bindOrgDeskTab() {
+    final c = _ctrl;
+    if (c == null) return;
+    c.removeListener(_onOrgDeskTab);
+    c.addListener(_onOrgDeskTab);
+  }
+
+  void _onOrgDeskTab() {
+    final c = _ctrl;
+    if (c == null || c.indexIsChanging) return;
+    final next = c.index;
+    final prev = _orgDeskSeen;
+    _orgDeskSeen = next;
+    if (prev == next || prev < 0 || prev >= _tabs.length) return;
+    if (_tabs[prev].key != MyOrganizationTabKey.teamDashboard) return;
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final oid = _orgId;
+    if (uid.isEmpty || oid == null || oid.isEmpty) return;
+    unawaited(refreshOrgTeamPulse(uid: uid, orgId: oid, isOwner: _orgIsOwner));
   }
 
   Future<void> _reload() async {
-    _ctrl?.dispose();
-    _ctrl = null;
+    final uidAtStart = Supabase.instance.client.auth.currentUser?.id ?? '';
+    AccountWarmStore.dropIfOtherUser(uidAtStart);
+    final preserve = _tabs.isNotEmpty && _ctrl != null;
+    final keepIndex = _ctrl?.index ?? 0;
+    if (!preserve) {
+      _ctrl?.removeListener(_onOrgDeskTab);
+      _ctrl?.dispose();
+      _ctrl = null;
+      if (!mounted) return;
+      setState(() => _loading = true);
+    }
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    setState(() => _loading = true);
 
     // 1) ضمان وجود org_unit + عضوية المالك للأدوار التسويقية
     //    (مسوّق فردي/مكتب/مؤسسة/شركة) — يُنشئها الـ RPC إن لم تكن موجودة.
     //    بهذا تظهر التبويبات السبعة/الثمانية لإدارة الفريق فور أوّل فتح.
-    final cachedAt = AccountRoleCache.snapshot?.accountType;
+    final roleSnap = AccountRoleCache.snapshot;
+    final cachedAt = (roleSnap != null && roleSnap.userId == uidAtStart)
+        ? roleSnap.accountType
+        : null;
     final isMarketingRole = AppRoleHelper.isMarketingRole(
           AppRoleHelper.fromAccountType(cachedAt),
         ) ||
@@ -126,6 +170,24 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
     // 2) قراءة سياق المنشأة بعد التأكد من وجودها.
     final ctx = await _svc.myOrgContext();
     if (!mounted) return;
+    final liveUid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (liveUid.isEmpty || liveUid != uidAtStart) return;
+    if (ctx != null) AccountWarmStore.saveOrg(uidAtStart, ctx);
+    _commitOrgTabs(ctx, preserve: preserve, keepIndex: keepIndex);
+  }
+
+  void _commitOrgTabs(
+    Map<String, dynamic>? ctx, {
+    required bool preserve,
+    required int keepIndex,
+  }) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final liveUid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final roleSnap = AccountRoleCache.snapshot;
+    final cachedAt = (roleSnap != null && roleSnap.userId == liveUid)
+        ? roleSnap.accountType
+        : null;
     final owner = ctx?['is_owner'] == true;
     final p = ctx?['permissions'];
     Map<String, dynamic>? pmap;
@@ -141,6 +203,7 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
         OrgTeamCapacity.canManageTeamMembers(accountType);
     _accountType = accountType;
     _orgId = oid;
+    _orgIsOwner = owner;
     final tabs = <_OrgDeskTab>[];
 
     void add(MyOrganizationTabKey key, Tab tab, Widget body) {
@@ -158,6 +221,7 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
           lang: widget.lang,
           orgId: oid,
           isOwner: owner,
+          refreshTick: _deskTick,
         ),
       );
     }
@@ -270,17 +334,36 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
       );
     }
 
-    var initialIndex = 0;
+    final same = preserve &&
+        _ctrl != null &&
+        tabs.length == _tabs.length &&
+        List<bool>.generate(
+          tabs.length,
+          (i) => tabs[i].key == _tabs[i].key,
+        ).every((ok) => ok);
+    if (same) {
+      setState(() {
+        _showInviteInAppBar = showInvite;
+        _loading = false;
+      });
+      _deskTick.value++;
+      return;
+    }
+
+    var initialIndex = preserve ? keepIndex : 0;
     final want = widget.initialTab;
-    if (want != null) {
+    if (!preserve && want != null) {
       final i = tabs.indexWhere((e) => e.key == want);
       if (i >= 0) initialIndex = i;
     }
 
+    _ctrl?.removeListener(_onOrgDeskTab);
+    _ctrl?.dispose();
     if (!mounted) return;
     setState(() {
       _tabs = tabs;
       _showInviteInAppBar = showInvite;
+      _orgDeskSeen = initialIndex.clamp(0, tabs.length - 1);
       _ctrl = TabController(
         length: tabs.length,
         vsync: this,
@@ -288,6 +371,7 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
       );
       _loading = false;
     });
+    _bindOrgDeskTab();
   }
 
   @override
@@ -401,23 +485,83 @@ class _MyOrganizationScreenState extends State<MyOrganizationScreen>
 // لوحة الفريق — بطاقات + عمود نشاط + ترتيب
 // ---------------------------------------------------------------------------
 
+Future<DeskPulseSnapshot?> refreshOrgTeamPulse({
+  required String uid,
+  required String orgId,
+  required bool isOwner,
+}) async {
+  if (Supabase.instance.client.auth.currentUser?.id != uid || orgId.isEmpty) {
+    return null;
+  }
+  final svc = OrgTeamService(Supabase.instance.client);
+  if (isOwner) {
+    await svc.ensureMyOrgUnit();
+  }
+  if (Supabase.instance.client.auth.currentUser?.id != uid) return null;
+  final used = await svc.memberCount(orgId);
+  final pending = isOwner ? await svc.listPendingJoinRequests() : [];
+  final members = await svc.listMembers(orgId);
+  final contrib = await svc.fetchOrgMemberContribution(orgId);
+  final log = await svc.activityLog(orgId, limit: 200);
+  if (Supabase.instance.client.auth.currentUser?.id != uid) return null;
+  var props = 0;
+  var ads = 0;
+  for (final row in contrib.values) {
+    props += row['properties'] ?? 0;
+    ads += row['ads'] ?? 0;
+  }
+  final snap = DeskPulseSnapshot(
+    uid: uid,
+    orgId: orgId,
+    members: used,
+    pendingJoin: pending.length,
+    totalProps: props,
+    totalAds: ads,
+    memberRows: members,
+    contrib: contrib,
+    weekBar: _deskSevenDayCounts(log),
+    at: DateTime.now(),
+  );
+  AccountWarmStore.savePulse(snap);
+  return snap;
+}
+
+Map<String, int> _deskSevenDayCounts(List<Map<String, dynamic>> log) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final keys = List.generate(7, (i) {
+    final d = today.subtract(Duration(days: 6 - i));
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  });
+  final map = {for (final k in keys) k: 0};
+  for (final r in log) {
+    final dt = DateTime.tryParse('${r['created_at']}')?.toLocal();
+    if (dt == null) continue;
+    final k =
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    if (map.containsKey(k)) map[k] = map[k]! + 1;
+  }
+  return map;
+}
+
 class _TeamDashboardBody extends StatefulWidget {
   const _TeamDashboardBody({
     required this.lang,
     required this.orgId,
     required this.isOwner,
+    required this.refreshTick,
   });
 
   final String lang;
   final String? orgId;
   final bool isOwner;
+  final ValueNotifier<int> refreshTick;
 
   @override
   State<_TeamDashboardBody> createState() => _TeamDashboardBodyState();
 }
 
 class _TeamDashboardBodyState extends State<_TeamDashboardBody> {
-  final _svc = OrgTeamService(Supabase.instance.client);
   bool _loading = true;
   int _members = 0;
   int _pendingJoin = 0;
@@ -432,61 +576,57 @@ class _TeamDashboardBodyState extends State<_TeamDashboardBody> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final oid = widget.orgId ?? '';
+    final cached = AccountWarmStore.pulseFor(uid, oid);
+    if (cached != null) _applyPulse(cached);
+    widget.refreshTick.addListener(_onTick);
+    unawaited(_load(silent: cached != null));
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  @override
+  void dispose() {
+    widget.refreshTick.removeListener(_onTick);
+    super.dispose();
+  }
+
+  void _onTick() {
+    unawaited(_load(silent: true));
+  }
+
+  void _applyPulse(DeskPulseSnapshot snap) {
+    _members = snap.members;
+    _pendingJoin = snap.pendingJoin;
+    _memberRows = snap.memberRows;
+    _contrib = snap.contrib;
+    _totalProps = snap.totalProps;
+    _totalAds = snap.totalAds;
+    _weekBar = snap.weekBar;
+    _loading = false;
+  }
+
+  Future<void> _load({bool silent = false}) async {
     final oid = widget.orgId;
-    if (oid == null || oid.isEmpty) {
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (oid == null || oid.isEmpty || uid.isEmpty) {
       if (mounted) setState(() => _loading = false);
       return;
     }
-    if (widget.isOwner) {
-      await _svc.ensureMyOrgUnit();
+    if (!silent && _loading) {
+      // أول فتح بلا ذاكرة: الهيكل يبقى حتى تصل الأرقام.
+    } else if (!silent) {
+      setState(() => _loading = true);
     }
-    final used = await _svc.memberCount(oid);
-    final pending = widget.isOwner ? await _svc.listPendingJoinRequests() : [];
-    final members = await _svc.listMembers(oid);
-    final contrib = await _svc.fetchOrgMemberContribution(oid);
-    final log = await _svc.activityLog(oid, limit: 200);
-    var tp = 0;
-    var ta = 0;
-    for (final c in contrib.values) {
-      tp += c['properties'] ?? 0;
-      ta += c['ads'] ?? 0;
-    }
-    final week = _sevenDayCounts(log);
-    if (!mounted) return;
-    setState(() {
-      _members = used;
-      _pendingJoin = pending.length;
-      _memberRows = members;
-      _contrib = contrib;
-      _totalProps = tp;
-      _totalAds = ta;
-      _weekBar = week;
-      _loading = false;
-    });
+    final pulse = await refreshOrgTeamPulse(
+      uid: uid,
+      orgId: oid,
+      isOwner: widget.isOwner,
+    );
+    if (!mounted || pulse == null) return;
+    if (Supabase.instance.client.auth.currentUser?.id != uid) return;
+    setState(() => _applyPulse(pulse));
   }
 
-  Map<String, int> _sevenDayCounts(List<Map<String, dynamic>> log) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final keys = List.generate(7, (i) {
-      final d = today.subtract(Duration(days: 6 - i));
-      return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    });
-    final map = {for (final k in keys) k: 0};
-    for (final r in log) {
-      final dt = DateTime.tryParse('${r['created_at']}')?.toLocal();
-      if (dt == null) continue;
-      final k =
-          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-      if (map.containsKey(k)) map[k] = map[k]! + 1;
-    }
-    return map;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +652,7 @@ class _TeamDashboardBodyState extends State<_TeamDashboardBody> {
       thumbVisibility: MediaQuery.sizeOf(context).width >= 700,
       child: RefreshIndicator(
       notificationPredicate: ViewportScrollPolicy.deliberatePull,
-        onRefresh: _load,
+        onRefresh: () => _load(silent: true),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

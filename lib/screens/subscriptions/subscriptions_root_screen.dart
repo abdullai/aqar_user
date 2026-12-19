@@ -1,12 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/subscription/marketing_subscription_resume_intent.dart';
 import '../../core/subscription/subscription_billing_context.dart';
 import '../../core/workflow/app_role_helper.dart';
 import '../../l10n/app_localizations.dart';
-import '../../services/subscription_service.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/org_fal_and_seats_panel.dart';
 import '../../widgets/app_page_close_button.dart';
@@ -60,7 +56,7 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
   List<Tab> _tabs = const [];
   List<Widget> _bodies = const [];
   SubscriptionBillingContext? _billingCtx;
-  bool _billingCtxLoading = true;
+  final bool _billingCtxLoading = true;
 
   bool _shouldUseScrollableTabs(BuildContext context) {
     final mq = MediaQuery.maybeOf(context);
@@ -110,25 +106,13 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_prefetchBillingContext());
-      _setupTabs();
-    });
-  }
+  bool _tabsReady = false;
 
-  /// فحص صامت: فردي / عضو فريق / مدير منشأة + تجربة + فال + خصم 50%.
-  Future<void> _prefetchBillingContext() async {
-    final svc = SubscriptionService(Supabase.instance.client);
-    final ctx = await svc.resolveBillingContext();
-    if (!mounted) return;
-    setState(() {
-      _billingCtx = ctx;
-      _billingCtxLoading = false;
-    });
-    // أعد بناء التبويبات لتمرير السياق لشاشة الباقات.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_tabsReady) return;
+    _tabsReady = true;
     _setupTabs();
   }
 
@@ -241,10 +225,8 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
     _ctrl?.dispose();
     final idx = widget.initialIndex.clamp(0, tabs.length - 1);
     _ctrl = TabController(length: tabs.length, vsync: this, initialIndex: idx);
-    setState(() {
-      _tabs = tabs;
-      _bodies = bodies;
-    });
+    _tabs = tabs;
+    _bodies = bodies;
   }
 
   @override

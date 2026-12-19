@@ -22,6 +22,7 @@ import '../core/forms/publish_content_fingerprint_store.dart';
 import '../core/forms/wizard_form_draft.dart';
 import '../core/forms/wizard_step_navigation.dart';
 import '../core/gestures/app_keyboard_inset.dart';
+import '../widgets/wizard_under_keyboard_bar.dart';
 import '../core/gestures/app_outside_unfocus.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/input/saudi_input_formatters.dart';
@@ -6205,7 +6206,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                               12,
                               12,
                               12,
-                              12 +
+                              88 +
                                   AppKeyboardInset.scrollContentBottomOf(
                                       context),
                             ),
@@ -6779,7 +6780,15 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             ),
                           ),
                         ),
-                        Material(
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: WizardUnderKeyboardBar(
+                      child: Material(
                             elevation: 8,
                             color: cs.surface,
                             shadowColor: Colors.black26,
@@ -6854,9 +6863,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
                   if (_saving)
                     Positioned.fill(
                       child: ColoredBox(

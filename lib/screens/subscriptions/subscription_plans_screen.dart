@@ -226,7 +226,14 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       }
     });
     SubscriptionService.invalidateSubscriptionCache();
-    _load();
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final cached = SubscriptionService
+        .planCatalogMemory[SubscriptionService.planCatalogKey(uid, widget.accountType)];
+    if (cached != null && cached.isNotEmpty) {
+      _plans = List<Map<String, dynamic>>.from(cached);
+      _loading = false;
+    }
+    _load(silent: _plans.isNotEmpty);
   }
 
   @override
@@ -235,8 +242,9 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  Future<void> _load({bool silent = false}) async {
+    final quiet = silent || _plans.isNotEmpty;
+    if (!quiet) setState(() => _loading = true);
 
     // عرض الباقات يجب ألا يتعطّل بسبب فشل جلب الاشتراك الحالي أو سياق الفوترة
     // (resolveBillingContext قد يفشل/يتأخّر بعد تخصيص الدفع حسب المستخدم).
@@ -310,6 +318,14 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
         final n = int.tryParse('${p['sort_order'] ?? 0}') ?? 0;
         return n == 11 || n == 12 || n == 13;
       }).toList();
+    }
+
+    final uidKey = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (uidKey.isNotEmpty && visible.isNotEmpty && !widget.marketOfferPlansOnly) {
+      SubscriptionService.planCatalogMemory[SubscriptionService.planCatalogKey(
+        uidKey,
+        widget.accountType,
+      )] = List<Map<String, dynamic>>.from(visible);
     }
 
     setState(() {
@@ -875,7 +891,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       Navigator.of(context).pop(resume);
       return;
     }
-    await _load();
+    await _load(silent: true);
   }
 
   @override

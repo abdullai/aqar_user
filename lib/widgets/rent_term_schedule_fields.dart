@@ -22,6 +22,8 @@ class RentTermScheduleFields extends StatelessWidget {
     required this.onMonths,
     required this.onYears,
     required this.onPickStart,
+    this.termError,
+    this.startError,
   });
 
   final bool isAr;
@@ -39,6 +41,8 @@ class RentTermScheduleFields extends StatelessWidget {
   final ValueChanged<int> onMonths;
   final ValueChanged<int> onYears;
   final VoidCallback onPickStart;
+  final String? termError;
+  final String? startError;
 
   static String gregorianLabel(DateTime d, {required bool isAr}) =>
       DateHelper.fmtCivilDate(d, isAr: isAr);
@@ -49,11 +53,14 @@ class RentTermScheduleFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final termNote = (termError ?? '').trim();
+    final startNote = (startError ?? '').trim();
     Widget dateBox({
       required String label,
       required DateTime? value,
       required VoidCallback? onTap,
       bool locked = false,
+      bool invalid = false,
     }) {
       final g = value == null ? '—' : gregorianLabel(value, isAr: isAr);
       final h = value == null ? '' : hijriLabel(value, isAr: isAr);
@@ -63,6 +70,7 @@ class RentTermScheduleFields extends StatelessWidget {
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
+            errorText: invalid ? startNote : null,
             border: const OutlineInputBorder(),
             suffixIcon: locked
                 ? Icon(Icons.lock_outline, color: cs.primary, size: 18)
@@ -90,7 +98,14 @@ class RentTermScheduleFields extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w900, fontFamily: 'Cairo'),
         ),
         const SizedBox(height: 8),
-        EqualOptionTileGrid(
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: termNote.isEmpty
+                ? null
+                : Border.all(color: cs.error, width: 1.4),
+          ),
+          child: EqualOptionTileGrid(
           children: [
             for (final e in [
               ('daily', isAr ? 'يومي' : 'Daily'),
@@ -105,7 +120,20 @@ class RentTermScheduleFields extends StatelessWidget {
                 onTap: () => onTerm(e.$1),
               ),
           ],
+          ),
         ),
+        if (termNote.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
+            child: Text(
+              termNote,
+              style: TextStyle(
+                color: cs.error,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
         if (rentTerm == 'daily') ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<int>(
@@ -131,12 +159,14 @@ class RentTermScheduleFields extends StatelessWidget {
               label: isAr ? 'التاريخ المرغوب' : 'Desired date',
               value: rentStart,
               onTap: onPickStart,
+              invalid: startNote.isNotEmpty,
             )
           else ...[
             dateBox(
               label: isAr ? 'البداية' : 'Start',
               value: rentStart,
               onTap: onPickStart,
+              invalid: startNote.isNotEmpty,
             ),
             const SizedBox(height: 8),
             dateBox(
@@ -171,6 +201,7 @@ class RentTermScheduleFields extends StatelessWidget {
             label: isAr ? 'البداية' : 'Start',
             value: rentStart,
             onTap: onPickStart,
+            invalid: startNote.isNotEmpty,
           ),
           const SizedBox(height: 8),
           dateBox(
@@ -204,6 +235,7 @@ class RentTermScheduleFields extends StatelessWidget {
             label: isAr ? 'البداية' : 'Start',
             value: rentStart,
             onTap: onPickStart,
+            invalid: startNote.isNotEmpty,
           ),
           const SizedBox(height: 8),
           dateBox(
@@ -237,6 +269,7 @@ class RentTermScheduleFields extends StatelessWidget {
             label: isAr ? 'البداية' : 'Start',
             value: rentStart,
             onTap: onPickStart,
+            invalid: startNote.isNotEmpty,
           ),
           const SizedBox(height: 8),
           dateBox(

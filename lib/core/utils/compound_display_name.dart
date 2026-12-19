@@ -257,6 +257,16 @@ abstract final class CompoundDisplayName {
   /// الاسم كاملاً بعد تطبيع المركّبات مع الإبقاء على المسافة داخل الوحدة.
   static String normalize(String fullName) => units(fullName).join(' ');
 
+  /// بطاقة الهوية: حتى أربع وحدات منطقية. المسمى التجاري يُعرض كاملاً بلا قص.
+  static String forIdentity(String fullName, {bool tradeName = false}) {
+    final raw = normalize(fullName);
+    if (raw.isEmpty) return '';
+    if (tradeName) return raw;
+    final parts = units(raw);
+    if (parts.length <= 4) return parts.join(' ');
+    return parts.take(4).join(' ');
+  }
+
   /// للشريط العلوي: ضيق = أول+آخر وحدة | متوسط = أول+ثاني+آخر | واسع = الكل.
   static String forToolbar(
     String fullName, {

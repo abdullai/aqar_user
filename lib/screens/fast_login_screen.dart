@@ -32,6 +32,7 @@ import '../widgets/nafath_login_sheet.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/six_digit_pin_fields.dart';
 import '../core/auth/login_method_policy.dart';
+import '../core/workflow/app_role_helper.dart';
 import '../core/haptics/app_haptics.dart';
 import '../core/theme/occasion_themes.dart';
 import '../core/gestures/app_keyboard_inset.dart';
@@ -402,11 +403,18 @@ class _FastLoginScreenState extends State<FastLoginScreen>
 
   Future<void> _submitPin() async {
     if (_busy || !_pinEnabled) return;
+    setState(() {
+      _busy = true;
+      _err = false;
+    });
+    SigningInOverlay.show(context, isAr: _isAr);
 
     if (await FastLoginService.isPinTemporarilyLocked()) {
       final rem = await FastLoginService.pinLockRemainingSeconds();
+      SigningInOverlay.dismiss();
       if (!mounted) return;
       setState(() {
+        _busy = false;
         _err = true;
         _pin = '';
         _pinLockSec = rem;
@@ -418,16 +426,15 @@ class _FastLoginScreenState extends State<FastLoginScreen>
 
     final pin = FastLoginService.normalizeDigits(_pin);
     if (pin.length != _pinLen) {
-      setState(() => _err = true);
+      SigningInOverlay.dismiss();
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _err = true;
+      });
       _triggerErrorFeedback();
       return;
     }
-
-    setState(() {
-      _busy = true;
-      _err = false;
-    });
-    SigningInOverlay.show(context, isAr: _isAr);
 
     final ok = await FastLoginService.verifyPin(pin);
 
@@ -651,14 +658,21 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   Widget _quickPinKeypad() {
     final enabled = !_busy && _pinLockSec == 0;
     void pushDigit(String digit) {
-      if (!enabled) return;
+      if (!enabled || _busy) return;
       final next = FastLoginService.normalizeDigits(_pin + digit);
       if (next.length > _pinLen) return;
-      setState(() {
-        _pin = next;
-        _err = false;
-      });
-      _pinController.text = next;
+      _pin = next;
+      _err = false;
+      _pinController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+      if (next.length == _pinLen) {
+        SigningInOverlay.show(context, isAr: _isAr);
+        unawaited(_submitPin());
+        return;
+      }
+      setState(() {});
     }
 
     void backspace() {
@@ -885,10 +899,8 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                         onChanged: (value) {
                           if (!mounted || _busy) return;
                           final next = FastLoginService.normalizeDigits(value);
-                          setState(() {
-                            _pin = next;
-                            _err = false;
-                          });
+                          _pin = next;
+                          _err = false;
                           if (next.length == _pinLen && _pinLockSec == 0) {
                             SigningInOverlay.show(context, isAr: _isAr);
                             unawaited(_submitPin());
@@ -1163,6 +1175,9 @@ class _FastLoginScreenState extends State<FastLoginScreen>
                                       compact: isNarrow,
                                       showPasswordPrompt: _passwordMode,
                                       welcomeText: _isAr ? 'مرحباً بك' : 'Welcome',
+                                      tradeName: AppRoleHelper.isOrgEntity(
+                                        _accountType,
+                                      ),
                                       roleLabel: _accountType.isEmpty
                                           ? null
                                           : ChatPeerService.accountTypeLabel(

@@ -21,6 +21,7 @@ class SearchableSelectField extends StatelessWidget {
     this.emptyHint,
     this.onManualEntry,
     this.manualEntryLabel,
+    this.errorText,
   });
 
   final String label;
@@ -34,6 +35,7 @@ class SearchableSelectField extends StatelessWidget {
   final String? emptyHint;
   final VoidCallback? onManualEntry;
   final String? manualEntryLabel;
+  final String? errorText;
 
   static String _norm(String s) =>
       s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -185,6 +187,9 @@ class SearchableSelectField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
+          errorText: (errorText == null || errorText!.trim().isEmpty)
+              ? null
+              : errorText,
           suffixIcon: Icon(
             Icons.arrow_drop_down_rounded,
             color: enabled ? cs.onSurfaceVariant : cs.outline,

@@ -24,6 +24,7 @@ import '../core/auth/auth_local_sign_out.dart';
 import '../services/fast_login_service.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_about_credits.dart';
+import '../widgets/entry_store_social_strip.dart';
 import '../widgets/session_identity_panel.dart';
 import '../shared/core/app_flags.dart';
 
@@ -454,6 +455,8 @@ class _EntryChoiceScreenState extends State<EntryChoiceScreen> {
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 18),
+                              EntryStoreSocialStrip(isAr: !_isEnglish),
                               if (kIsWeb) const SizedBox(height: 8),
                               Align(
                                 alignment: AlignmentDirectional.center,

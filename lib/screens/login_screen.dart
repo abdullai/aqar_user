@@ -433,6 +433,14 @@ class _LoginScreenState extends State<LoginScreen>
 
   String? _resumeAccountType;
 
+  bool get _knownUserIsTradeName {
+    final type = (_resumeAccountType ?? '').trim().toLowerCase();
+    return type == 'office' ||
+        type == 'institution' ||
+        type == 'company' ||
+        type == 'agency';
+  }
+
   String? get _knownUserRoleLabel {
     final type = (_resumeAccountType ?? '').trim().toLowerCase();
     if (type.isEmpty) return null;
@@ -1682,6 +1690,7 @@ class _LoginScreenState extends State<LoginScreen>
               compact: _isSmallUi(context),
               welcomeText: _isAr ? 'مرحباً بك' : 'Welcome',
               roleLabel: _knownUserRoleLabel,
+              tradeName: _knownUserIsTradeName,
             ),
             const SizedBox(height: 14),
           ] else ...[
@@ -2176,18 +2185,13 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            CompoundDisplayName.forToolbar(
+                          ReadableIdentityName(
+                            name: CompoundDisplayName.forIdentity(
                               _rememberDisplayName!,
-                              compact: MediaQuery.sizeOf(context).width < 420,
-                              medium: MediaQuery.sizeOf(context).width < 840,
+                              tradeName: _knownUserIsTradeName,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15.5,
-                            ),
+                            fontSize: 16,
+                            align: TextAlign.start,
                           ),
                         ],
                       ),

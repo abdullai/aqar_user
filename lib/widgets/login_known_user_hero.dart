@@ -42,6 +42,55 @@ class LoginBrandHero extends StatelessWidget {
   }
 }
 
+/// الاسم يبقى واضحاً. سطر واحد إن اتسع، وسطران إن طال، بلا تصغير يضيع القراءة.
+class ReadableIdentityName extends StatelessWidget {
+  const ReadableIdentityName({
+    super.key,
+    required this.name,
+    this.fontSize = 17,
+    this.align = TextAlign.center,
+    this.color,
+  });
+
+  final String name;
+  final double fontSize;
+  final TextAlign align;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontWeight: FontWeight.w900,
+      fontSize: fontSize,
+      height: 1.25,
+      color: color ?? Theme.of(context).colorScheme.onSurface,
+    );
+    final direction = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final painter = TextPainter(
+          text: TextSpan(text: name, style: style),
+          textDirection: direction,
+          maxLines: 1,
+        )..layout(maxWidth: maxWidth);
+        final oneLine = !painter.didExceedMaxLines;
+        painter.dispose();
+        return Text(
+          name,
+          textAlign: align,
+          maxLines: oneLine ? 1 : 2,
+          softWrap: !oneLine,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+      },
+    );
+  }
+}
+
 /// بطاقة هوية بأسلوب مصرفي: ترحيب + الاسم الرباعي.
 class LoginKnownUserHero extends StatelessWidget {
   const LoginKnownUserHero({
@@ -54,6 +103,7 @@ class LoginKnownUserHero extends StatelessWidget {
     this.welcomeText,
     this.roleLabel,
     this.belowWelcome,
+    this.tradeName = false,
   });
 
   final bool isAr;
@@ -67,14 +117,15 @@ class LoginKnownUserHero extends StatelessWidget {
   /// يوضع مباشرة تحت الترحيب وقبل الاسم (مثل شارة الدخول الآمن).
   final Widget? belowWelcome;
 
+  /// مكتب أو مؤسسة أو شركة: المسمى التجاري كاملاً بلا قص رباعي.
+  final bool tradeName;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final shaped = CompoundDisplayName.forToolbar(
+    final shaped = CompoundDisplayName.forIdentity(
       displayName,
-      compact: compact || width < 420,
-      medium: !compact && width < 840,
+      tradeName: tradeName,
     );
     final name = LocaleContent.forUi(shaped, isAr: isAr);
 
@@ -105,20 +156,12 @@ class LoginKnownUserHero extends StatelessWidget {
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              name.isEmpty ? (isAr ? 'مستخدم موثوق' : 'Mawthuq user') : name,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: compact ? 18 : 20.5,
-                fontWeight: FontWeight.w900,
-                color: cs.onSurface,
-                height: 1.15,
-              ),
-            ),
+          child: ReadableIdentityName(
+            name: name.isEmpty
+                ? (isAr ? 'مستخدم موثوق' : 'Mawthuq user')
+                : name,
+            fontSize: compact ? 17 : 20,
+            color: cs.onSurface,
           ),
         ),
         if ((roleLabel ?? '').trim().isNotEmpty) ...[
