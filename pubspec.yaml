@@ -91,7 +91,6 @@ dependencies:
 
   # لوحة مراقبة المؤسسة — رسوم بيانية
   fl_chart: ^0.69.2
-  translator: ^1.0.4+1
   hijri: ^3.0.0
   flutter_svg: ^2.2.4
 

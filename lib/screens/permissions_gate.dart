@@ -74,8 +74,6 @@ class _PermissionsGateState extends State<PermissionsGate> {
     try {
       await _requestNotifications();
       await _requestLocation();
-      await _requestPhotos();
-      await _requestCamera();
 
       await _markDone();
 
@@ -137,27 +135,6 @@ class _PermissionsGateState extends State<PermissionsGate> {
     }
     if (!_isMobile) return;
     await Permission.locationWhenInUse.request();
-  }
-
-  Future<void> _requestPhotos() async {
-    if (!_isMobile) return;
-
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
-      await Permission.photos.request();
-      return;
-    }
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      final pPhotos = await Permission.photos.request();
-      if (pPhotos.isDenied || pPhotos.isPermanentlyDenied) {
-        await Permission.storage.request();
-      }
-    }
-  }
-
-  Future<void> _requestCamera() async {
-    if (!_isMobile) return;
-    await Permission.camera.request();
   }
 
   void _openSettings() {

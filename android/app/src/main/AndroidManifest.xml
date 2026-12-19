@@ -32,8 +32,10 @@
     <!-- Photos / Storage (Android 13+ and older) -->
     <!-- ========================= -->
 
-    <!-- Android 13+ (API 33): read media images -->
+    <!-- Android 13+ images. Older devices keep READ_EXTERNAL_STORAGE below. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 14 partial photo access. Ignored on older releases. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
     <!-- Android 12- (API 32 and below): legacy read storage -->
     <uses-permission
@@ -67,7 +69,13 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustNothing">
+            <!--
+              adjustNothing stays: Flutter reads the raw view inset itself and
+              sets resizeToAvoidBottomInset to false. adjustResize would pad
+              twice and cover fields. Keyboard lift is scroll padding, not a
+              window resize, including on older Android.
+            -->
 
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
