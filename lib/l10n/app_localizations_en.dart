@@ -5299,4 +5299,94 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifLoadFailed =>
       'Could not load notifications. Check your connection and retry.';
+
+  @override
+  String get settingsAlertsMasterTitle => 'Alerts';
+
+  @override
+  String get settingsAlertsMasterSubtitle =>
+      'Turn banners and alert sounds on or off. The bell count stays visible.';
+
+  @override
+  String get settingsQuietModeTitle => 'Quiet mode';
+
+  @override
+  String get settingsQuietModeSubtitle =>
+      'Hide in-app banners and silence sounds. Device Do Not Disturb still controls system alerts.';
+
+  @override
+  String get settingsChatAlertsTitle => 'Chat alerts';
+
+  @override
+  String get settingsChatAlertsSubtitle =>
+      'When off, chat banners and message sounds stay muted. The unread count stays visible.';
+
+  @override
+  String get settingsBrowserAlertsTitle => 'Browser notifications';
+
+  @override
+  String get settingsBrowserAlertsSubtitle =>
+      'When this tab is in the background, show a short alert without the message text. The browser asks for permission once.';
+
+  @override
+  String alertGroupedSummary(int count) {
+    return '$count alerts in this thread';
+  }
+
+  @override
+  String get alertDismiss => 'Close';
+
+  @override
+  String get chatArrivalHint => 'New message in this conversation';
+
+  @override
+  String get settingsDeviceLayerTitle => 'This device';
+
+  @override
+  String get settingsDeviceLayerSubtitle =>
+      'Combines your saved choices with system permissions and what this platform can do. Sound, alerts, chat, and keyboard changes show here immediately.';
+
+  @override
+  String get settingsDeviceSurfaceWeb => 'Web browser';
+
+  @override
+  String get settingsDeviceSurfaceAndroid => 'Android';
+
+  @override
+  String get settingsDeviceSurfaceIos => 'iPhone';
+
+  @override
+  String get settingsDeviceSurfaceDesktop => 'Desktop';
+
+  @override
+  String get settingsDeviceMobileWeb => 'Touch keyboard in the browser';
+
+  @override
+  String get settingsDevicePermissionGranted =>
+      'Notification permission: allowed';
+
+  @override
+  String get settingsDevicePermissionDenied =>
+      'Notification permission: not allowed';
+
+  @override
+  String get settingsDevicePermissionUnknown =>
+      'Notification permission: unknown';
+
+  @override
+  String get settingsDevicePermissionUnsupported =>
+      'System notifications are unavailable on this platform';
+
+  @override
+  String get settingsStateOn => 'On';
+
+  @override
+  String get settingsStateOff => 'Off';
+
+  @override
+  String get settingsKeyboardDismissTitle => 'Close the keyboard on drag';
+
+  @override
+  String get settingsKeyboardDismissSubtitle =>
+      'Dragging forms and chats closes the keyboard. A tap outside a field always closes it. Android keeps adjustNothing.';
 }

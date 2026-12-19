@@ -17,6 +17,9 @@ import 'push_navigation_service.dart';
 import '../core/branding/app_branding.dart';
 import '../core/navigation/web_bootstrap_diag.dart';
 import 'chat_notification_prefs.dart';
+import '../core/haptics/app_haptics.dart';
+import '../core/notifications/alert_preferences.dart';
+import '../core/notifications/lock_screen_copy.dart';
 
 class NotificationService {
   NotificationService._();
@@ -396,10 +399,8 @@ class NotificationService {
     String? dedupeKey,
     Map<String, String>? payloadMap,
   }) async {
-    final displayTitle =
-        AppBranding.normalizeUserFacing(title, isAr: true);
-    final displayBody = AppBranding.normalizeUserFacing(body, isAr: true);
     if (kIsWeb) return;
+    if (!AlertPreferences.masterEnabled) return;
     if (!_inited) await init();
 
     if (payloadMap != null &&
@@ -407,6 +408,12 @@ class NotificationService {
         !await ChatNotificationPrefs.isEnabled()) {
       return;
     }
+
+    // شاشة القفل لا تعرض نص الرسالة ولا تفاصيل الصفقة.
+    const displayTitle = LockScreenCopy.title;
+    const displayBody = LockScreenCopy.body;
+    final threadTag = (payloadMap?['conversation_id'] ?? dedupeKey ?? 'alert')
+        .toString();
 
     final kind = (payloadMap?['kind'] ?? 'property').toString();
     final channelId = kind == 'support'
@@ -449,19 +456,25 @@ class NotificationService {
         channelDescription: channelDesc,
         importance: Importance.high,
         priority: Priority.high,
-        playSound: true,
-        enableVibration: true,
+        playSound: AlertPreferences.alertSoundAllowed,
+        enableVibration: AppHaptics.enabled &&
+            AlertPreferences.masterEnabled &&
+            !AlertPreferences.quietMode,
         icon: androidNotificationIcon,
+        visibility: NotificationVisibility.private,
+        groupKey: threadTag,
+        tag: threadTag,
       ),
-      iOS: const DarwinNotificationDetails(
+      iOS: DarwinNotificationDetails(
         presentAlert: true,
-        presentSound: true,
+        presentSound: AlertPreferences.alertSoundAllowed,
         presentBadge: true,
+        threadIdentifier: threadTag,
       ),
     );
 
     await _plugin.show(
-      _workflowNotificationId(dedupeKey),
+      _workflowNotificationId(threadTag),
       displayTitle,
       displayBody,
       details,

@@ -197,6 +197,8 @@ import '../core/utils/users_profiles_safe_select.dart';
 import '../core/payment/payment_input_utils.dart' show normalizeWesternDigits;
 import '../services/in_app_notification_hub.dart';
 import '../core/notifications/chat_message_sound.dart';
+import '../core/notifications/browser_alert.dart';
+import '../core/notifications/open_conversation_gate.dart';
 import '../core/notifications/workflow_toast_sound.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../shared/core/supabase_schema_selects.dart';

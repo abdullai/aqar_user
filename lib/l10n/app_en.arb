@@ -1963,5 +1963,36 @@
     }
   },
   "notifFilterEmpty": "No notifications in this filter — try All or Archive.",
-  "notifLoadFailed": "Could not load notifications. Check your connection and retry."
+  "notifLoadFailed": "Could not load notifications. Check your connection and retry.",
+  "settingsAlertsMasterTitle": "Alerts",
+  "settingsAlertsMasterSubtitle": "Turn banners and alert sounds on or off. The bell count stays visible.",
+  "settingsQuietModeTitle": "Quiet mode",
+  "settingsQuietModeSubtitle": "Hide in-app banners and silence sounds. Device Do Not Disturb still controls system alerts.",
+  "settingsChatAlertsTitle": "Chat alerts",
+  "settingsChatAlertsSubtitle": "When off, chat banners and message sounds stay muted. The unread count stays visible.",
+  "settingsBrowserAlertsTitle": "Browser notifications",
+  "settingsBrowserAlertsSubtitle": "When this tab is in the background, show a short alert without the message text. The browser asks for permission once.",
+  "alertGroupedSummary": "{count} alerts in this thread",
+  "@alertGroupedSummary": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "alertDismiss": "Close",
+  "chatArrivalHint": "New message in this conversation",
+  "settingsDeviceLayerTitle": "This device",
+  "settingsDeviceLayerSubtitle": "Combines your saved choices with system permissions and what this platform can do. Sound, alerts, chat, and keyboard changes show here immediately.",
+  "settingsDeviceSurfaceWeb": "Web browser",
+  "settingsDeviceSurfaceAndroid": "Android",
+  "settingsDeviceSurfaceIos": "iPhone",
+  "settingsDeviceSurfaceDesktop": "Desktop",
+  "settingsDeviceMobileWeb": "Touch keyboard in the browser",
+  "settingsDevicePermissionGranted": "Notification permission: allowed",
+  "settingsDevicePermissionDenied": "Notification permission: not allowed",
+  "settingsDevicePermissionUnknown": "Notification permission: unknown",
+  "settingsDevicePermissionUnsupported": "System notifications are unavailable on this platform",
+  "settingsStateOn": "On",
+  "settingsStateOff": "Off",
+  "settingsKeyboardDismissTitle": "Close the keyboard on drag",
+  "settingsKeyboardDismissSubtitle": "Dragging forms and chats closes the keyboard. A tap outside a field always closes it. Android keeps adjustNothing."
 }

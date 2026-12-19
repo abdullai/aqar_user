@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'app_sound_coordinator.dart';
+import 'alert_audio.dart';
 
 /// تفضيل صوت التنبيه عند وصول إشعار داخل الجلسة (Realtime → شريط علوي).
 abstract final class InAppNotificationSoundPrefs {
@@ -30,31 +28,9 @@ abstract final class InAppNotificationSoundPrefs {
 
 /// نغمة مميزة لكل نوع، على الويب والجوال وسطح المكتب.
 void playInAppNotificationChime({String kind = 'notice'}) {
-  if (!InAppNotificationSoundPrefs.isEnabled) return;
-  final asset = switch (kind) {
-    'support' => 'sounds/support_tone.wav',
-    'alert' => 'sounds/alert_tone.wav',
-    'success' => 'sounds/success_tone.wav',
-    'chat' => 'sounds/chat_tone.wav',
-    _ => 'sounds/notice_tone.wav',
+  final sound = switch (kind) {
+    'alert' || 'chat' => AlertSoundKind.deal,
+    _ => AlertSoundKind.system,
   };
-  unawaited(
-    AppSoundCoordinator.playUiEffect(
-      assetPath: asset,
-      volume: 0.72,
-    ),
-  );
-  if (!kIsWeb) unawaited(_nativeInAppBannerFeedback());
-}
-
-Future<void> _nativeInAppBannerFeedback() async {
-  try {
-    if (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS) {
-      await HapticFeedback.mediumImpact();
-    }
-  } catch (_) {}
-  try {
-    SystemSound.play(SystemSoundType.click);
-  } catch (_) {}
+  unawaited(AlertAudio.play(sound));
 }

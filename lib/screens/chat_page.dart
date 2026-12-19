@@ -24,6 +24,7 @@ import '../core/gestures/app_keyboard_inset.dart';
 import '../core/navigation/safe_overlay_pop.dart';
 import '../core/marketing/marketer_owner_chat_intro_ar.dart';
 import '../core/notifications/chat_message_sound.dart';
+import '../core/notifications/open_conversation_gate.dart';
 import '../core/notifications/in_app_notifications.dart';
 import '../core/session/app_session.dart';
 import '../core/utils/date_helper.dart';
@@ -393,6 +394,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String? _bootError;
 
   String? _activeConversationId;
+  bool _threadArrivalHint = false;
   ConversationKind? _activeKind;
   String? _activeTitle;
 
@@ -479,6 +481,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _tc.removeListener(_onComposerTyping);
     _tc.dispose();
     unawaited(_typing?.dispose());
+    OpenConversationGate.clearIf(_activeConversationId);
     super.dispose();
   }
 
@@ -1577,9 +1580,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         return;
       }
     }
+    OpenConversationGate.clearIf(_activeConversationId);
     setState(() {
       _optimisticMessages.clear();
       _activeConversationId = null;
+      _threadArrivalHint = false;
       _activeKind = null;
       _activeConversationKindRaw = null;
       _activeOrgId = null;
@@ -2237,7 +2242,34 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       InAppNotificationHub.onInboxInvalidate?.call();
                     },
                   )
-                : _ChatThread(
+                : Column(
+                    children: [
+                      if (_threadArrivalHint)
+                        Material(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          child: InkWell(
+                            onTap: () => setState(() => _threadArrivalHint = false),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                AppLocalizations.of(context)?.chatArrivalHint ??
+                                    (widget.isAr
+                                        ? 'رسالة جديدة في هذه المحادثة'
+                                        : 'New message in this conversation'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: _ChatThread(
                     isAr: widget.isAr,
                     sb: _sb,
                     conversationId: _activeConversationId!,
@@ -2266,6 +2298,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     introPartnerName: _peerDisplayName,
                     introListingCode: _resolvedListingCode,
                     peerTyping: _typing?.peerTyping,
+                    onQuietArrival: () {
+                      if (mounted) setState(() => _threadArrivalHint = true);
+                    },
+                        ),
+                      ),
+                    ],
                   );
   }
 
@@ -2306,10 +2344,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
     }
 
+    OpenConversationGate.setOpen(_activeConversationId);
     return Directionality(
       textDirection: widget.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        resizeToAvoidBottomInset: true,
+        resizeToAvoidBottomInset: false,
         appBar: _buildOuterAppBar(),
         body: _buildChatMainContent(),
       ),
@@ -3757,6 +3796,7 @@ class _ChatThread extends StatefulWidget {
   final String? introPartnerName;
   final String? introListingCode;
   final ValueListenable<bool>? peerTyping;
+  final VoidCallback? onQuietArrival;
 
   const _ChatThread({
     required this.isAr,
@@ -3775,6 +3815,7 @@ class _ChatThread extends StatefulWidget {
     this.introPartnerName,
     this.introListingCode,
     this.peerTyping,
+    this.onQuietArrival,
   });
 
   @override
@@ -4493,6 +4534,7 @@ class _ChatThreadState extends State<_ChatThread> {
     _threadPollTimer?.cancel();
     _threadChannel?.unsubscribe();
     _scroll.dispose();
+    OpenConversationGate.clearIf(widget.conversationId);
     super.dispose();
   }
 
@@ -4523,12 +4565,18 @@ class _ChatThreadState extends State<_ChatThread> {
     if (id == _lastTopMessageId) return;
     _lastTopMessageId = id;
     if (sender != widget.currentUserId) {
-      playChatIncomingMessageSound();
+      // المحادثة مفتوحة: الرسالة تظهر في الخيط، بلا صوت ولا بانر.
+      if (!OpenConversationGate.isOpen(widget.conversationId)) {
+        playChatIncomingMessageSound();
+      } else {
+        widget.onQuietArrival?.call();
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    OpenConversationGate.setOpen(widget.conversationId);
     final cs = Theme.of(context).colorScheme;
     final hasInternet =
         context.select<AppSession, bool>((s) => s.hasInternet);
@@ -4608,6 +4656,8 @@ class _ChatThreadState extends State<_ChatThread> {
                 return ListView.builder(
                   controller: _scroll,
                   reverse: true,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   itemCount: visible.length,
@@ -5001,6 +5051,8 @@ class _ChatThreadState extends State<_ChatThread> {
                       ),
                     ),
                     textInputAction: TextInputAction.send,
+                    keyboardType: TextInputType.multiline,
+                    autofillHints: const <String>[],
                     onSubmitted: (_) => widget.onSend(),
                   ),
                 ),

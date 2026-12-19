@@ -267,6 +267,9 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
           _unreadNotificationsCount = n;
         } catch (_) {}
+        if (kIsWeb) {
+          setBrowserUnreadBadge(_unreadNotificationsCount + _chatUnreadTotal);
+        }
 
         if (kDebugMode) {
           print('[DBG][NOTIF] rows=${_notifications.length}');
@@ -302,19 +305,26 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       _notificationWatchReady = true;
       return;
     }
-    Map<String, dynamic>? fresh;
+    final freshRows = <Map<String, dynamic>>[];
     for (final row in rows) {
       final id = '${row['id'] ?? ''}'.trim();
       if (id.isEmpty || _seenNotificationIds.contains(id)) continue;
       if (!MarketingFlowService.isUnreadNotificationRow(row)) continue;
-      fresh = row;
-      break;
+      freshRows.add(row);
     }
     _seenNotificationIds
       ..clear()
       ..addAll(ids);
-    if (fresh == null) return;
-    playWorkflowToastSound('${fresh['type'] ?? ''}');
+    if (freshRows.isEmpty) return;
+    if (kIsWeb) {
+      // الويب بلا Realtime. الاستطلاع يعرض الشريط عبر مركز الإشعارات.
+      // الصفوف مرتبة من الأحدث. اعرض الأقدم أولاً حتى يبقى الأحدث ظاهراً.
+      for (final row in freshRows.reversed) {
+        InAppNotificationHub.onInsertRecord(row);
+      }
+      return;
+    }
+    playWorkflowToastSound('${freshRows.first['type'] ?? ''}');
   }
 
   Future<void> _refreshChatUnreadTotal() async {
@@ -348,7 +358,12 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
       if (mounted && sum != _chatUnreadTotal) {
         _ss(() => _chatUnreadTotal = sum);
       }
-      if (rose) playChatIncomingMessageSound();
+      if (kIsWeb) {
+        setBrowserUnreadBadge(_unreadNotificationsCount + sum);
+      }
+      if (rose && !OpenConversationGate.hasOpen) {
+        playChatIncomingMessageSound();
+      }
     } catch (_) {}
   }
 

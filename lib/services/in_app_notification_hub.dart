@@ -3,10 +3,16 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/branding/app_branding.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import '../core/notifications/alert_preferences.dart';
+import '../core/notifications/browser_alert.dart';
 import '../core/notifications/chat_message_sound.dart';
 import '../core/notifications/hub_workflow_sound.dart';
 import '../core/notifications/in_app_notification_catalog.dart';
 import '../core/notifications/in_app_notification_sound.dart';
+import '../core/notifications/lock_screen_copy.dart';
+import '../core/notifications/open_conversation_gate.dart';
 import '../core/notifications/workflow_toast_sound.dart';
 
 /// صف واحد من `in_app_notifications` جاهز للعرض والتوجيه.
@@ -18,6 +24,7 @@ class InAppNotificationPayload {
   final String bodyAr;
   final String bodyEn;
   final Map<String, dynamic> rawRow;
+  final int groupCount;
 
   const InAppNotificationPayload({
     required this.id,
@@ -27,7 +34,21 @@ class InAppNotificationPayload {
     required this.bodyAr,
     required this.bodyEn,
     required this.rawRow,
+    this.groupCount = 1,
   });
+
+  InAppNotificationPayload groupedWith(InAppNotificationPayload newer) {
+    return InAppNotificationPayload(
+      id: newer.id,
+      type: newer.type,
+      titleAr: newer.titleAr,
+      titleEn: newer.titleEn,
+      bodyAr: newer.bodyAr,
+      bodyEn: newer.bodyEn,
+      rawRow: newer.rawRow,
+      groupCount: groupCount + newer.groupCount,
+    );
+  }
 
   String titleForLang(String lang) {
     final isAr = lang.toLowerCase() != 'en';
@@ -169,12 +190,10 @@ class InAppNotificationHub {
       bodyEn: bodyEn,
       rawRow: rawRow ?? const <String, dynamic>{},
     );
-    if (toast.value != null && _queue.length < kMaxQueuedToasts) {
-      _queue.add(payload);
-      return;
+    if (!_acceptBanner(payload)) return;
+    if (_showOrGroup(payload)) {
+      playChatIncomingMessageSound();
     }
-    toast.value = payload;
-    playChatIncomingMessageSound();
   }
 
   static String? _debounceId;
@@ -253,17 +272,79 @@ class InAppNotificationHub {
     _debounceAt = now;
 
     final payload = InAppNotificationPayload.fromRecord(row);
-
-    if (toast.value != null) {
-      if (_queue.length < kMaxQueuedToasts) {
-        _queue.add(payload);
-      }
-    } else {
-      toast.value = payload;
-      // v8: إشعارات «last_call»/«expired_72h» تُشغّل نغمة تنبيه أقوى.
-      _playSoundForPayload(payload);
-    }
     _invalidateInbox();
+    if (!_acceptBanner(payload)) return;
+    if (_showOrGroup(payload)) _playSoundForPayload(payload);
+    _maybeBrowserAlert(payload);
+  }
+
+  static bool _isChatPayload(InAppNotificationPayload payload) {
+    final t = payload.type.toLowerCase();
+    return t.contains('chat') || t.contains('message');
+  }
+
+  static String conversationIdOf(InAppNotificationPayload payload) {
+    final data = InAppNotificationCatalog.parseDataColumn(payload.rawRow);
+    return (data[InAppDataKeys.conversationId] ??
+            payload.rawRow['conversation_id'] ??
+            '')
+        .toString()
+        .trim();
+  }
+
+  static String threadKey(InAppNotificationPayload payload) {
+    final cid = conversationIdOf(payload);
+    if (cid.isNotEmpty) return 'chat:$cid';
+    final data = InAppNotificationCatalog.parseDataColumn(payload.rawRow);
+    final entity = (payload.rawRow['entity_id'] ?? data['entity_id'] ?? '')
+        .toString()
+        .trim();
+    if (entity.isNotEmpty) return '${payload.type}:$entity';
+    return payload.type;
+  }
+
+  static bool _acceptBanner(InAppNotificationPayload payload) {
+    if (!AlertPreferences.bannersAllowed) return false;
+    if (_isChatPayload(payload) && !AlertPreferences.chatBannersAllowed) {
+      return false;
+    }
+    final cid = conversationIdOf(payload);
+    if (_isChatPayload(payload) && OpenConversationGate.isOpen(cid)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// يعيد true إذا عُرض إشعار جديد يستحق صوتاً. التجميع لا يعيد الصوت.
+  static bool _showOrGroup(InAppNotificationPayload payload) {
+    final key = threadKey(payload);
+    final current = toast.value;
+    if (current != null && threadKey(current) == key) {
+      toast.value = current.groupedWith(payload);
+      return false;
+    }
+    final queued = _queue.indexWhere((item) => threadKey(item) == key);
+    if (queued >= 0) {
+      _queue[queued] = _queue[queued].groupedWith(payload);
+      return false;
+    }
+    if (toast.value != null) {
+      if (_queue.length < kMaxQueuedToasts) _queue.add(payload);
+      return false;
+    }
+    toast.value = payload;
+    return true;
+  }
+
+  static void _maybeBrowserAlert(InAppNotificationPayload payload) {
+    if (!kIsWeb) return;
+    if (!AlertPreferences.browserAlertsEnabled) return;
+    if (!browserTabHidden()) return;
+    showBrowserAlert(
+      title: LockScreenCopy.title,
+      body: LockScreenCopy.body,
+      tag: threadKey(payload),
+    );
   }
 
   static void _playSoundForPayload(InAppNotificationPayload payload) {

@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'app_sound_coordinator.dart';
-import 'in_app_notification_sound.dart';
+import 'alert_audio.dart';
 
 /// أصوات موحّدة لتبويبات «صفحتي / إدارتي» وسير العقود (أصول WAV الحالية).
 enum HubWorkflowSoundKind {
@@ -16,31 +15,11 @@ enum HubWorkflowSoundKind {
 }
 
 void playHubWorkflowSound(HubWorkflowSoundKind kind) {
-  if (!InAppNotificationSoundPrefs.isEnabled) return;
-  switch (kind) {
-    case HubWorkflowSoundKind.newOffer:
-      unawaited(
-        AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/chat_tone.wav',
-          volume: 0.58,
-        ),
-      );
-      break;
-    case HubWorkflowSoundKind.contractSuccess:
-      unawaited(
-        AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/success_tone.wav',
-          volume: 0.68,
-        ),
-      );
-      break;
-    case HubWorkflowSoundKind.permitWarning:
-      unawaited(
-        AppSoundCoordinator.playUiEffect(
-          assetPath: 'sounds/alert_tone.wav',
-          volume: 0.52,
-        ),
-      );
-      break;
-  }
+  final sound = switch (kind) {
+    HubWorkflowSoundKind.newOffer ||
+    HubWorkflowSoundKind.permitWarning =>
+      AlertSoundKind.deal,
+    HubWorkflowSoundKind.contractSuccess => AlertSoundKind.system,
+  };
+  unawaited(AlertAudio.play(sound));
 }

@@ -5247,4 +5247,91 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifLoadFailed =>
       'تعذر تحميل الإشعارات. تحقق من الاتصال ثم أعد المحاولة.';
+
+  @override
+  String get settingsAlertsMasterTitle => 'التنبيهات';
+
+  @override
+  String get settingsAlertsMasterSubtitle =>
+      'تشغيل الشريط وصوت التنبيه أو إيقافهما. عدّاد الجرس يبقى ظاهراً.';
+
+  @override
+  String get settingsQuietModeTitle => 'وضع الهدوء';
+
+  @override
+  String get settingsQuietModeSubtitle =>
+      'إخفاء الشريط وكتم الصوت داخل التطبيق. وضع عدم الإزعاج في الجهاز يبقى هو المتحكم بإشعارات النظام.';
+
+  @override
+  String get settingsChatAlertsTitle => 'تنبيهات الدردشة';
+
+  @override
+  String get settingsChatAlertsSubtitle =>
+      'عند الإيقاف تُكتم شرائط الدردشة وصوت الرسائل. عدّاد غير المقروء يبقى ظاهراً.';
+
+  @override
+  String get settingsBrowserAlertsTitle => 'إشعارات المتصفح';
+
+  @override
+  String get settingsBrowserAlertsSubtitle =>
+      'عندما يكون التبويب في الخلفية يظهر تنبيه قصير بلا نص الرسالة. المتصفح يطلب الإذن مرة واحدة.';
+
+  @override
+  String alertGroupedSummary(int count) {
+    return '$count تنبيهات في هذا الخيط';
+  }
+
+  @override
+  String get alertDismiss => 'إغلاق';
+
+  @override
+  String get chatArrivalHint => 'رسالة جديدة في هذه المحادثة';
+
+  @override
+  String get settingsDeviceLayerTitle => 'إعدادات هذا الجهاز';
+
+  @override
+  String get settingsDeviceLayerSubtitle =>
+      'تجمع تفضيلاتك مع أذونات النظام وقدرات المنصة. أي تغيير في الصوت أو التنبيه أو الدردشة أو لوحة المفاتيح يظهر هنا فوراً.';
+
+  @override
+  String get settingsDeviceSurfaceWeb => 'متصفح ويب';
+
+  @override
+  String get settingsDeviceSurfaceAndroid => 'أندرويد';
+
+  @override
+  String get settingsDeviceSurfaceIos => 'آيفون';
+
+  @override
+  String get settingsDeviceSurfaceDesktop => 'سطح مكتب';
+
+  @override
+  String get settingsDeviceMobileWeb => 'لوحة مفاتيح لمسية في المتصفح';
+
+  @override
+  String get settingsDevicePermissionGranted => 'إذن الإشعارات: مسموح';
+
+  @override
+  String get settingsDevicePermissionDenied => 'إذن الإشعارات: غير مسموح';
+
+  @override
+  String get settingsDevicePermissionUnknown => 'إذن الإشعارات: غير معروف';
+
+  @override
+  String get settingsDevicePermissionUnsupported =>
+      'إشعارات النظام غير متاحة على هذه المنصة';
+
+  @override
+  String get settingsStateOn => 'تشغيل';
+
+  @override
+  String get settingsStateOff => 'إيقاف';
+
+  @override
+  String get settingsKeyboardDismissTitle => 'إغلاق لوحة المفاتيح عند السحب';
+
+  @override
+  String get settingsKeyboardDismissSubtitle =>
+      'السحب في النماذج والدردشة يغلق اللوحة. النقر خارج الحقل يغلقها دائماً. نافذة أندرويد تبقى adjustNothing.';
 }

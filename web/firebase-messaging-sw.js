@@ -24,15 +24,15 @@ messaging.onBackgroundMessage((payload) => {
     payload.data?.title_en ||
     payload.data?.title ||
     'موثوق لاين';
-  const body =
-    payload.notification?.body ||
-    payload.data?.body_ar ||
-    payload.data?.body_en ||
-    payload.data?.body ||
-    '';
-  if (!title && !body) return;
-  return self.registration.showNotification(title || 'Aqar', {
-    body: body || '',
+  if (!title) return;
+  const tag =
+    payload.data?.conversation_id ||
+    payload.data?.entity_id ||
+    payload.data?.type ||
+    'aqar-alert';
+  return self.registration.showNotification('موثوق لاين', {
+    body: 'لديك تنبيه جديد · You have a new alert',
+    tag: String(tag),
     data: payload.data || {},
   });
 });

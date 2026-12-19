@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/branding/app_branding.dart';
 import 'firebase_options.dart';
@@ -23,13 +24,25 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   final data = message.data;
   if (data.isEmpty) return;
 
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool('alerts_master_enabled') == false) return;
+  final conversationId = (data['conversation_id'] ?? '').toString().trim();
+  if (conversationId.isNotEmpty &&
+      prefs.getBool('chat_notifications_enabled') == false) {
+    return;
+  }
+
   final body = (data['body'] ?? data['body_ar'] ?? '').toString().trim();
   final title = (data['title'] ?? data['title_ar'] ?? AppBranding.brandNameAr)
       .toString()
       .trim();
   if (title.isEmpty && body.isEmpty) return;
-
+  // شاشة القفل: عنوان العلامة ونص عام فقط. التوجيه يبقى في الحمولة.
+  const lockTitle = 'موثوق لاين';
+  const lockBody = 'لديك تنبيه جديد · You have a new alert';
   final kind = (data['kind'] ?? 'property').toString();
+  final threadTag = (data['conversation_id'] ?? data['entity_id'] ?? kind)
+      .toString();
   final channelId = kind == 'support'
       ? 'chat_support'
       : kind == 'reservation'
@@ -60,10 +73,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
   await plugin.show(
     id,
-    title.isEmpty
-        ? AppBranding.brandNameAr
-        : AppBranding.normalizeUserFacing(title, isAr: true),
-    AppBranding.normalizeUserFacing(body, isAr: true),
+    lockTitle,
+    lockBody,
     NotificationDetails(
       android: AndroidNotificationDetails(
         channelId,
@@ -72,11 +83,15 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         importance: Importance.high,
         priority: Priority.high,
         icon: 'ic_stat_aqar',
+        visibility: NotificationVisibility.private,
+        groupKey: threadTag,
+        tag: threadTag,
       ),
-      iOS: const DarwinNotificationDetails(
+      iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentSound: true,
         presentBadge: true,
+        threadIdentifier: threadTag,
       ),
     ),
     payload: data.entries.map((e) => '${e.key}=${e.value}').join('&'),

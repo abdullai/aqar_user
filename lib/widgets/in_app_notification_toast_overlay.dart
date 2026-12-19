@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/in_app_notification_hub.dart';
 import '../services/in_app_notification_router.dart';
 
@@ -131,6 +132,13 @@ class _InAppToastCard extends StatelessWidget {
     final title = payload.titleForLang(lang);
     final body = payload.bodyForLang(lang);
     final isAr = lang != 'en';
+    final l10n = AppLocalizations.of(context);
+    final grouped = payload.groupCount > 1
+        ? (l10n?.alertGroupedSummary(payload.groupCount) ??
+            (isAr
+                ? '${payload.groupCount} تنبيهات في هذا الخيط'
+                : '${payload.groupCount} alerts in this thread'))
+        : '';
 
     return Material(
       color: cs.surface,
@@ -178,12 +186,23 @@ class _InAppToastCard extends StatelessWidget {
                             color: cs.onSurfaceVariant,
                           ),
                         ),
+                      if (grouped.isNotEmpty)
+                        Text(
+                          grouped,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            color: accent,
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: isAr ? 'إغلاق' : 'Close',
+                  tooltip: l10n?.alertDismiss ?? (isAr ? 'إغلاق' : 'Close'),
                   onPressed: onDismiss,
                   icon: Icon(
                     Icons.close_rounded,

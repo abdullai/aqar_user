@@ -470,7 +470,7 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
         : null;
 
     return Scaffold(
-      resizeToAvoidBottomInset: true,
+      resizeToAvoidBottomInset: false,
       appBar: widget.embedAppBar
           ? null
           : AppBar(
@@ -563,6 +563,8 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                         return ListView.builder(
                           controller: _scroll,
                           reverse: true,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 10,
@@ -732,6 +734,9 @@ class _ListingContractChatPageState extends State<ListingContractChatPage> {
                               controller: _ctrl,
                               minLines: 1,
                               maxLines: 4,
+                              keyboardType: TextInputType.multiline,
+                              textInputAction: TextInputAction.newline,
+                              autofillHints: const <String>[],
                               decoration: InputDecoration(
                                 hintText: _isAr
                                     ? 'اكتب رسالتك…'

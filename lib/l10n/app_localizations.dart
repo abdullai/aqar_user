@@ -9718,6 +9718,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load notifications. Check your connection and retry.'**
   String get notifLoadFailed;
+
+  /// No description provided for @settingsAlertsMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get settingsAlertsMasterTitle;
+
+  /// No description provided for @settingsAlertsMasterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn banners and alert sounds on or off. The bell count stays visible.'**
+  String get settingsAlertsMasterSubtitle;
+
+  /// No description provided for @settingsQuietModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet mode'**
+  String get settingsQuietModeTitle;
+
+  /// No description provided for @settingsQuietModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide in-app banners and silence sounds. Device Do Not Disturb still controls system alerts.'**
+  String get settingsQuietModeSubtitle;
+
+  /// No description provided for @settingsChatAlertsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat alerts'**
+  String get settingsChatAlertsTitle;
+
+  /// No description provided for @settingsChatAlertsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When off, chat banners and message sounds stay muted. The unread count stays visible.'**
+  String get settingsChatAlertsSubtitle;
+
+  /// No description provided for @settingsBrowserAlertsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser notifications'**
+  String get settingsBrowserAlertsTitle;
+
+  /// No description provided for @settingsBrowserAlertsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When this tab is in the background, show a short alert without the message text. The browser asks for permission once.'**
+  String get settingsBrowserAlertsSubtitle;
+
+  /// No description provided for @alertGroupedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} alerts in this thread'**
+  String alertGroupedSummary(int count);
+
+  /// No description provided for @alertDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get alertDismiss;
+
+  /// No description provided for @chatArrivalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New message in this conversation'**
+  String get chatArrivalHint;
+
+  /// No description provided for @settingsDeviceLayerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get settingsDeviceLayerTitle;
+
+  /// No description provided for @settingsDeviceLayerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Combines your saved choices with system permissions and what this platform can do. Sound, alerts, chat, and keyboard changes show here immediately.'**
+  String get settingsDeviceLayerSubtitle;
+
+  /// No description provided for @settingsDeviceSurfaceWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Web browser'**
+  String get settingsDeviceSurfaceWeb;
+
+  /// No description provided for @settingsDeviceSurfaceAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Android'**
+  String get settingsDeviceSurfaceAndroid;
+
+  /// No description provided for @settingsDeviceSurfaceIos.
+  ///
+  /// In en, this message translates to:
+  /// **'iPhone'**
+  String get settingsDeviceSurfaceIos;
+
+  /// No description provided for @settingsDeviceSurfaceDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop'**
+  String get settingsDeviceSurfaceDesktop;
+
+  /// No description provided for @settingsDeviceMobileWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch keyboard in the browser'**
+  String get settingsDeviceMobileWeb;
+
+  /// No description provided for @settingsDevicePermissionGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission: allowed'**
+  String get settingsDevicePermissionGranted;
+
+  /// No description provided for @settingsDevicePermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission: not allowed'**
+  String get settingsDevicePermissionDenied;
+
+  /// No description provided for @settingsDevicePermissionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission: unknown'**
+  String get settingsDevicePermissionUnknown;
+
+  /// No description provided for @settingsDevicePermissionUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'System notifications are unavailable on this platform'**
+  String get settingsDevicePermissionUnsupported;
+
+  /// No description provided for @settingsStateOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get settingsStateOn;
+
+  /// No description provided for @settingsStateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsStateOff;
+
+  /// No description provided for @settingsKeyboardDismissTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the keyboard on drag'**
+  String get settingsKeyboardDismissTitle;
+
+  /// No description provided for @settingsKeyboardDismissSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dragging forms and chats closes the keyboard. A tap outside a field always closes it. Android keeps adjustNothing.'**
+  String get settingsKeyboardDismissSubtitle;
 }
 
 class _AppLocalizationsDelegate

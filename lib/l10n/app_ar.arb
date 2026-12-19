@@ -1963,5 +1963,36 @@
     }
   },
   "notifFilterEmpty": "لا توجد إشعارات في هذا التصفية — جرّب «الكل» أو «الأرشيف».",
-  "notifLoadFailed": "تعذر تحميل الإشعارات. تحقق من الاتصال ثم أعد المحاولة."
+  "notifLoadFailed": "تعذر تحميل الإشعارات. تحقق من الاتصال ثم أعد المحاولة.",
+  "settingsAlertsMasterTitle": "التنبيهات",
+  "settingsAlertsMasterSubtitle": "تشغيل الشريط وصوت التنبيه أو إيقافهما. عدّاد الجرس يبقى ظاهراً.",
+  "settingsQuietModeTitle": "وضع الهدوء",
+  "settingsQuietModeSubtitle": "إخفاء الشريط وكتم الصوت داخل التطبيق. وضع عدم الإزعاج في الجهاز يبقى هو المتحكم بإشعارات النظام.",
+  "settingsChatAlertsTitle": "تنبيهات الدردشة",
+  "settingsChatAlertsSubtitle": "عند الإيقاف تُكتم شرائط الدردشة وصوت الرسائل. عدّاد غير المقروء يبقى ظاهراً.",
+  "settingsBrowserAlertsTitle": "إشعارات المتصفح",
+  "settingsBrowserAlertsSubtitle": "عندما يكون التبويب في الخلفية يظهر تنبيه قصير بلا نص الرسالة. المتصفح يطلب الإذن مرة واحدة.",
+  "alertGroupedSummary": "{count} تنبيهات في هذا الخيط",
+  "@alertGroupedSummary": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "alertDismiss": "إغلاق",
+  "chatArrivalHint": "رسالة جديدة في هذه المحادثة",
+  "settingsDeviceLayerTitle": "إعدادات هذا الجهاز",
+  "settingsDeviceLayerSubtitle": "تجمع تفضيلاتك مع أذونات النظام وقدرات المنصة. أي تغيير في الصوت أو التنبيه أو الدردشة أو لوحة المفاتيح يظهر هنا فوراً.",
+  "settingsDeviceSurfaceWeb": "متصفح ويب",
+  "settingsDeviceSurfaceAndroid": "أندرويد",
+  "settingsDeviceSurfaceIos": "آيفون",
+  "settingsDeviceSurfaceDesktop": "سطح مكتب",
+  "settingsDeviceMobileWeb": "لوحة مفاتيح لمسية في المتصفح",
+  "settingsDevicePermissionGranted": "إذن الإشعارات: مسموح",
+  "settingsDevicePermissionDenied": "إذن الإشعارات: غير مسموح",
+  "settingsDevicePermissionUnknown": "إذن الإشعارات: غير معروف",
+  "settingsDevicePermissionUnsupported": "إشعارات النظام غير متاحة على هذه المنصة",
+  "settingsStateOn": "تشغيل",
+  "settingsStateOff": "إيقاف",
+  "settingsKeyboardDismissTitle": "إغلاق لوحة المفاتيح عند السحب",
+  "settingsKeyboardDismissSubtitle": "السحب في النماذج والدردشة يغلق اللوحة. النقر خارج الحقل يغلقها دائماً. نافذة أندرويد تبقى adjustNothing."
 }
