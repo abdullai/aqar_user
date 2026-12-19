@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
 import '../core/branding/branding_logo_image.dart';
 import '../core/listing/listing_media_hydration.dart';
 import '../core/gestures/app_keyboard_inset.dart';
@@ -79,6 +80,8 @@ class MarketingOfferSubmitPanel extends StatefulWidget {
 }
 
 class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
+  AppLocalizations get _copy => AppLocalizations.of(context)!;
+
   final _notes = TextEditingController();
   final _marketerCommission = TextEditingController();
   final _photographyNotes = TextEditingController();
@@ -93,6 +96,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   bool _loading = true;
   bool _submitting = false;
   bool _liabilityAck = false;
+  bool _shareDeviceLocation = false;
   String _advertiserLegalName = '';
   bool _sendingLastCall = false;
   Map<String, dynamic>? _request;
@@ -157,21 +161,16 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       final register = await showAppDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(widget.isAr
-              ? 'اعتماد المصوّر مطلوب'
-              : 'Photographer approval required'),
-          content: Text(widget.isAr
-              ? 'هذا العرض يشمل التصوير. يجب اعتماد حسابك كمصوّر عقاري قبل تقديمه.'
-              : 'This offer includes photography. Your photographer profile must be approved before you can submit it.'),
+          title: Text(_copy.offerSheetPhotographerApprovalTitle),
+          content: Text(_copy.offerSheetPhotographerApprovalBody),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text(widget.isAr ? 'لاحقًا' : 'Later'),
+              child: Text(_copy.offerSheetLater),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(
-                  widget.isAr ? 'التسجيل كمصوّر' : 'Register as photographer'),
+              child: Text(_copy.offerSheetRegisterPhotographer),
             ),
           ],
         ),
@@ -200,21 +199,17 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final subscribe = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(widget.isAr
-            ? 'اشتراك المصوّر مطلوب'
-            : 'Photographer plan required'),
-        content: Text(widget.isAr
-            ? 'طلب المالك يشترط مصوّرًا عقاريًا. اشترك في باقة المصوّر للعودة إلى هذا العرض وإرساله.'
-            : 'The owner requires a photographer. Choose a photographer plan to return here and submit this offer.'),
+        title: Text(_copy.offerSheetPhotographerPlanTitle),
+        content: Text(_copy.offerSheetPhotographerPlanBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(widget.isAr ? 'إلغاء' : 'Cancel'),
+            child: Text(_copy.offerSheetCancel),
           ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.subscriptions_outlined),
-            label: Text(widget.isAr ? 'اشتراك المصوّر' : 'Photographer plans'),
+            label: Text(_copy.offerSheetPhotographerPlans),
           ),
         ],
       ),
@@ -331,14 +326,9 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     }
     final hours = d.inHours;
     final minutes = d.inMinutes % 60;
-    if (widget.isAr) {
-      if (hours <= 0) return '$minutes دقيقة';
-      if (minutes <= 0) return '$hours ساعة';
-      return '$hoursس $minutesد';
-    }
-    if (hours <= 0) return '${minutes}m';
-    if (minutes <= 0) return '${hours}h';
-    return '${hours}h ${minutes}m';
+    if (hours <= 0) return _copy.offerSheetMinutesOnly(minutes);
+    if (minutes <= 0) return _copy.offerSheetHoursOnly(hours);
+    return _copy.offerSheetHoursMinutes(hours, minutes);
   }
 
   Future<void> _sendLastCall() async {
@@ -351,21 +341,13 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         final reason = (pre['reason'] ?? '').toString();
         String msg;
         if (reason == 'owner_selected_other') {
-          msg = widget.isAr
-              ? 'تعذّر الإشعار: المالك اختار مسوّقاً آخر.'
-              : 'Owner has selected another marketer.';
+          msg = _copy.offerSheetOwnerChoseOther;
         } else if (reason == 'cooldown' || reason == 'before_first_window') {
-          msg = widget.isAr
-              ? 'لا يمكن إرسال تنبيه آخر قبل مرور 24 ساعة.'
-              : 'You can send another reminder only 24 hours later.';
+          msg = _copy.offerSheetReminderWait;
         } else if (reason == 'offer_not_active') {
-          msg = widget.isAr
-              ? 'هذا العرض لم يَعد نشطاً.'
-              : 'This offer is no longer active.';
+          msg = _copy.offerSheetOfferInactive;
         } else {
-          msg = widget.isAr
-              ? 'تعذّر إرسال إشعار آخر الآن.'
-              : 'Cannot send a last-call right now.';
+          msg = _copy.offerSheetReminderFailed;
         }
         if (!mounted) return;
         AppNotice.offer(context, SnackBar(content: Text(msg)));
@@ -378,9 +360,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         AppNotice.offer(context, 
           SnackBar(
             content: Text(
-              widget.isAr
-                  ? 'تم إرسال تنبيه آخر للمالك.'
-                  : 'Another reminder was sent to the owner.',
+              _copy.offerSheetReminderSent,
             ),
           ),
         );
@@ -390,9 +370,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         AppNotice.offer(context, 
           SnackBar(
             content: Text(
-              widget.isAr
-                  ? 'تعذّر إرسال الإشعار. حاول لاحقاً.'
-                  : 'Could not send the alert. Try again later.',
+              _copy.offerSheetReminderSendFailed,
             ),
           ),
         );
@@ -493,17 +471,12 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
 
   String _liabilityPledge() {
     final marketer = _offerOfficialName.trim().isEmpty
-        ? (widget.isAr ? 'المسوق' : 'the marketer')
+        ? _copy.offerSheetMarketerFallback
         : _offerOfficialName.trim();
     final owner = _advertiserLegalName.trim().isEmpty
-        ? (widget.isAr ? 'المعلن صاحب هذا الطلب' : 'the advertiser on this request')
+        ? _copy.offerSheetAdvertiserFallback
         : _advertiserLegalName.trim();
-    if (widget.isAr) {
-      return 'نعم أنا $marketer. أقر وأتعهد بعدم مطالبة مالك المنصة أو من في حكمه بأي حق إذا لم يقبل عرضي المعلن $owner. '
-          'وأخلي مسؤولية المنصة عن عدم اختياري بين المسوقين، ويُحفظ هذا الإقرار لدى الإدارة.';
-    }
-    return 'Yes, I am $marketer. I acknowledge and pledge not to claim anything from the platform owner, or anyone in that position, if my offer is not accepted by the advertiser $owner. '
-        'I release the platform from liability for not being selected among marketers, and this acknowledgment is kept for administration.';
+    return _copy.offerSheetPledge(marketer, owner);
   }
 
   Widget _submitFooter() {
@@ -517,6 +490,23 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _shareDeviceLocation,
+              onChanged: _submitting
+                  ? null
+                  : (v) => setState(() => _shareDeviceLocation = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                _copy.offerSheetShareLocation,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -608,9 +598,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         (photoAmount == null || photoAmount < 0 || photoDetails.length < 3)) {
       AppNotice.offer(context, 
         SnackBar(
-          content: Text(widget.isAr
-              ? 'أدخل مبلغ التصوير وتفاصيله قبل إرسال العرض.'
-              : 'Enter the photography amount and details before submitting.'),
+          content: Text(_copy.offerSheetPhotoAmountRequired),
         ),
       );
       return;
@@ -622,9 +610,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         AppNotice.offer(context, 
           SnackBar(
             content: Text(
-              widget.isAr
-                  ? 'سجّل العمولة التي تريدها قبل الإرسال.'
-                  : 'Enter the commission you want before sending.',
+              _copy.offerSheetCommissionRequired,
             ),
           ),
         );
@@ -654,6 +640,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         ),
         photographyAmountSar: photoAmount,
         photographyDetails: _photographyRequired ? photoDetails : null,
+        shareDeviceLocation: _shareDeviceLocation,
       );
       final iid = (widget.inviteId ?? '').trim();
       if (iid.isNotEmpty) {
@@ -828,37 +815,31 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _feeRow(
-            widget.isAr ? 'قيمة العقار' : 'Property value',
+            _copy.offerSheetPropertyValue,
             _feeAmount(base, cs),
             cs,
           ),
           const SizedBox(height: 8),
           _feeRow(
-            widget.isAr
-                ? 'ضريبة القيمة المضافة 5٪ على قيمة العقار'
-                : '5% VAT on property value',
+            _copy.offerSheetVatOnValue,
             _feeAmount(propVat, cs),
             cs,
           ),
           const SizedBox(height: 8),
           _feeRow(
-            widget.isAr
-                ? 'المجموع شامل ضريبة القيمة المضافة 5٪'
-                : 'Subtotal incl. 5% VAT',
+            _copy.offerSheetSubtotalVat,
             _feeAmount(subtotal, cs),
             cs,
           ),
           const SizedBox(height: 8),
           _feeRow(
-            widget.isAr
-                ? 'نسبة التسويق $feePctLabel من المجموع الإجمالي المستحق'
-                : 'Marketing rate $feePctLabel of total due',
+            _copy.offerSheetMarketingRate(feePctLabel),
             _feeAmount(fee, cs),
             cs,
           ),
           const Divider(height: 22),
           _feeRow(
-            widget.isAr ? 'الإجمالي المستحق' : 'Total due',
+            _copy.offerSheetTotalDue,
             _feeAmount(total, cs, emphasize: true),
             cs,
             emphasize: true,
@@ -1222,9 +1203,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
               icon: Icons.info_outline,
               background: cs.surfaceContainerHighest.withValues(alpha: 0.6),
               iconColor: cs.onSurfaceVariant,
-              text: widget.isAr
-                  ? 'تم اختيار مسوّق آخر لهذا الطلب. لا تظهر هنا أي أزرار أو حقول حتى يُعيد المالك الطلب للسوق ويمنحك فرصة جديدة بعد 72 ساعة.'
-                  : 'Another marketer has been selected for this request. Buttons and fields are hidden until the owner re-opens the request to the market after 72 hours.',
+              text: _copy.offerSheetOtherMarketerChosen,
             )
           else if (_hasLiveOffer) ...[
             _buildLiveOfferStatusCard(cs, blocked),
@@ -1294,14 +1273,14 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                           ButtonSegment(
                             value: PublicNameSource.official,
                             label: Text(
-                              widget.isAr ? 'المعتمد' : 'Official',
+                              _copy.offerSheetOfficial,
                               maxLines: 1,
                             ),
                           ),
                           ButtonSegment(
                             value: PublicNameSource.display,
                             label: Text(
-                              widget.isAr ? 'المستعار' : 'Alias',
+                              _copy.offerSheetAlias,
                               maxLines: 1,
                             ),
                           ),
@@ -1314,7 +1293,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                       )
                     else
                       Text(
-                        widget.isAr ? 'المعتمد' : 'Official',
+                        _copy.offerSheetOfficial,
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 13.5,
@@ -1322,13 +1301,13 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                       ),
                     const SizedBox(height: 6),
                     Text(
-                      source == PublicNameSource.official
-                          ? (widget.isAr
-                              ? 'سيظهر: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}'
-                              : 'Shows: ${_offerOfficialName.trim().isEmpty ? '—' : _offerOfficialName}')
-                          : (widget.isAr
-                              ? 'سيظهر: ${_offerAliasName.trim()}'
-                              : 'Shows: ${_offerAliasName.trim()}'),
+                      _copy.offerSheetShowsName(
+                        source == PublicNameSource.official
+                            ? (_offerOfficialName.trim().isEmpty
+                                ? '—'
+                                : _offerOfficialName)
+                            : _offerAliasName.trim(),
+                      ),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
@@ -1361,12 +1340,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: widget.isAr
-                      ? 'عمولتك لهذا الإعلان'
-                      : 'Your commission for this listing',
-                  helperText: widget.isAr
-                      ? 'تظهر ضمن تفصيل السعر بعد اختيارك، وفي الفاتورة حتى النشر.'
-                      : 'Shown in the price detail after you are chosen, and on the invoice through publish.',
+                  labelText: _copy.offerSheetCommissionLabel,
+                  helperText: _copy.offerSheetCommissionHelp,
                   suffixIcon: AqarCurrencyMark(
                     isAr: widget.isAr,
                     size: 18,
@@ -1406,9 +1381,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                 icon: Icons.photo_camera_outlined,
                 background: cs.tertiaryContainer.withValues(alpha: 0.55),
                 iconColor: cs.onTertiaryContainer,
-                text: widget.isAr
-                    ? 'هذا الطلب يتضمن التصوير. أدخل أتعاب التصوير وتفاصيل تنفيذه بشكل منفصل عن عرض التسويق.'
-                    : 'Photography is required. Enter its fee and delivery details separately from the marketing offer.',
+                text: _copy.offerSheetPhotoRequiredNote,
               ),
               const SizedBox(height: 10),
               AqarTextField(
@@ -1417,9 +1390,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: widget.isAr
-                      ? 'أتعاب التصوير'
-                      : 'Photography fee',
+                  labelText: _copy.offerSheetPhotoFee,
                   suffixIcon: AqarCurrencyMark(
                     isAr: widget.isAr,
                     size: 16,
@@ -1433,9 +1404,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
                 minLines: 2,
                 maxLines: 5,
                 decoration: InputDecoration(
-                  labelText: widget.isAr
-                      ? 'تفاصيل الصور والفيديو والجولة وموعد التسليم'
-                      : 'Media scope and delivery timing',
+                  labelText: _copy.offerSheetPhotoDetails,
                 ),
               ),
             ],
@@ -1624,7 +1593,7 @@ Future<void> showMarketingOfferSubmitSheet(
       AppNotice.offer(context, 
         SnackBar(
           content: Text(
-            isAr ? 'سجّل الدخول لإتمام الصفقة.' : 'Sign in to complete a deal.',
+            AppLocalizations.of(context)!.offerSheetSignIn,
           ),
         ),
       );
@@ -1696,29 +1665,24 @@ Future<void> showMarketingOfferSubmitSheet(
       ProfileComplianceService.needsSignature(profile)) {
     if (!context.mounted) return;
     final lang = isAr ? 'ar' : 'en';
+    final sheetL10n = AppLocalizations.of(context)!;
     final choice = await showAppDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(
-          isAr ? 'اكتمال الملف' : 'Complete profile',
-        ),
-        content: Text(
-          isAr
-              ? 'يلزم إدخال الرقم الوطني الموحّد (700…) والتوقيع الرسمي قبل إتمام الصفقة. اختر أيهما تريد إكماله أولاً.'
-              : 'You need the unified national number (700…) and your official signature before completing a deal. Choose which to complete first.',
-        ),
+        title: Text(sheetL10n.offerSheetCompleteProfileTitle),
+        content: Text(sheetL10n.offerSheetCompleteProfileBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'unified'),
-            child: Text(isAr ? 'الرقم الموحّد' : 'Unified number'),
+            child: Text(sheetL10n.offerSheetUnifiedNumber),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'signature'),
-            child: Text(isAr ? 'التوقيع' : 'Signature'),
+            child: Text(sheetL10n.offerSheetSignature),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+            child: Text(sheetL10n.offerSheetCancel),
           ),
         ],
       ),

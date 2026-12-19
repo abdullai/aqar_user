@@ -45,6 +45,8 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
 
   bool get _isAr => widget.lang.toLowerCase() != 'en';
 
+  AppLocalizations get _t => AppLocalizations.of(context)!;
+
   @override
   void initState() {
     super.initState();
@@ -72,7 +74,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
           value: uid,
         ),
         callback: (_) {
-          if (mounted) unawaited(_loadAll());
+          if (mounted) unawaited(_loadAll(silent: true));
         },
       );
       _billingCh!.subscribe();
@@ -94,9 +96,10 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
     super.dispose();
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadAll({bool silent = false}) async {
     if (!mounted) return;
-    setState(() => _loading = true);
+    final hasRows = _rowsByTab.values.any((rows) => rows.isNotEmpty);
+    if (!silent && !hasRows) setState(() => _loading = true);
     final search = _search.text.trim().isEmpty ? null : _search.text.trim();
     final all = await _repo.listTransactions(
       search: search,
@@ -124,14 +127,13 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
   }
 
   String _tabLabel(PaymentTab tab) {
-    final t = AppLocalizations.of(context)!;
     final n = _rowsByTab[tab]?.length ?? 0;
     final label = switch (tab) {
-      PaymentTab.success => _isAr ? 'مكتملة' : t.subscriptionsFilterSuccess,
-      PaymentTab.oneTime => _isAr ? 'مرة واحدة' : 'One-time',
-      PaymentTab.refunded => _isAr ? 'مسترجعة' : 'Refunded',
-      PaymentTab.pending => _isAr ? 'معلقة' : t.subscriptionsFilterPending,
-      PaymentTab.failed => _isAr ? 'فاشلة' : t.subscriptionsFilterFailed,
+      PaymentTab.success => _t.payHistTabPaid,
+      PaymentTab.oneTime => _t.payHistTabOneTime,
+      PaymentTab.refunded => _t.payHistTabRefunded,
+      PaymentTab.pending => _t.payHistTabPending,
+      PaymentTab.failed => _t.payHistTabFailed,
     };
     return '$label · $n';
   }
@@ -173,11 +175,11 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
   List<Map<String, dynamic>> get _currentTabRows => _rowsForTab(_currentTab);
 
   String _tabExportTitle(PaymentTab tab) => switch (tab) {
-        PaymentTab.success => _isAr ? 'فواتير مكتملة' : 'Completed invoices',
-        PaymentTab.oneTime => _isAr ? 'عمليات لمرة واحدة' : 'One-time payments',
-        PaymentTab.refunded => _isAr ? 'عمليات مستردة' : 'Refunded payments',
-        PaymentTab.pending => _isAr ? 'عمليات معلقة' : 'Pending payments',
-        PaymentTab.failed => _isAr ? 'عمليات فاشلة' : 'Failed payments',
+        PaymentTab.success => _t.payHistEmptyPaid,
+        PaymentTab.oneTime => _t.payHistEmptyOneTime,
+        PaymentTab.refunded => _t.payHistEmptyRefunded,
+        PaymentTab.pending => _t.payHistEmptyPending,
+        PaymentTab.failed => _t.payHistEmptyFailed,
       };
 
   Future<void> _exportCsv() async {
@@ -193,7 +195,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         AppNotice.offer(context, 
           SnackBar(
             content:
-                Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
+                Text(_t.payHistNoExport),
           ),
         );
         return;
@@ -215,7 +217,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       if (!mounted) return;
       AppNotice.offer(context, 
         SnackBar(
-          content: Text(_isAr ? 'تم تصدير Excel' : 'Excel exported'),
+          content: Text(_t.payHistExcelExported),
         ),
       );
     } finally {
@@ -232,7 +234,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         AppNotice.offer(context, 
           SnackBar(
             content:
-                Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
+                Text(_t.payHistNoExport),
           ),
         );
         return;
@@ -261,7 +263,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         AppNotice.offer(context, 
           SnackBar(
             content:
-                Text(_isAr ? 'لا توجد بيانات للتصدير' : 'No data to export'),
+                Text(_t.payHistNoExport),
           ),
         );
         return;
@@ -281,8 +283,8 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
         SnackBar(
           content: Text(
             excelStyle
-                ? (_isAr ? 'تم تصدير Excel' : 'Excel exported')
-                : (_isAr ? 'تم تصدير CSV' : 'CSV exported'),
+                ? _t.payHistExcelExported
+                : _t.payHistCsvExported,
           ),
         ),
       );
@@ -315,25 +317,17 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          archive
-              ? (_isAr ? 'أرشفة العمليات' : 'Archive payments')
-              : (_isAr ? 'حذف من السجل' : 'Remove from history'),
+          archive ? _t.payHistArchiveTitle : _t.payHistRemoveTitle,
         ),
-        content: Text(
-          _isAr
-              ? 'سيتم إخفاء العمليات المحددة من السجل فقط. لن تتأثر الفواتير أو عمليات الدفع.'
-              : 'Selected payments will be hidden from this history only. Invoices and payment processing are not changed.',
-        ),
+        content: Text(_t.payHistHideBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(_isAr ? 'إلغاء' : 'Cancel'),
+            child: Text(_t.payHistCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(archive
-                ? (_isAr ? 'أرشفة' : 'Archive')
-                : (_isAr ? 'حذف' : 'Remove')),
+            child: Text(archive ? _t.payHistArchive : _t.payHistRemove),
           ),
         ],
       ),
@@ -352,11 +346,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       AppNotice.offer(context, 
         SnackBar(
           content: Text(
-            archive
-                ? (_isAr ? 'تمت الأرشفة.' : 'Payments archived.')
-                : (_isAr
-                    ? 'تم حذفها من السجل.'
-                    : 'Payments removed from history.'),
+            archive ? _t.payHistArchived : _t.payHistRemoved,
           ),
         ),
       );
@@ -366,7 +356,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       AppNotice.offer(context, 
         SnackBar(
           content:
-              Text('${_isAr ? 'تعذر تنفيذ العملية' : 'Action failed'}: $e'),
+              Text(_t.payHistActionFailed('$e')),
         ),
       );
     } finally {
@@ -414,7 +404,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                   const SizedBox(height: 12),
                   Center(
                     child: Text(
-                      _isAr ? 'لا توجد فواتير' : 'No invoices',
+                      _t.payHistNoInvoices,
                       style: TextStyle(color: Theme.of(context).hintColor),
                     ),
                   ),
@@ -504,11 +494,11 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                             itemBuilder: (_) => [
                               PopupMenuItem(
                                 value: 'archive',
-                                child: Text(_isAr ? 'أرشفة' : 'Archive'),
+                                child: Text(_t.payHistArchive),
                               ),
                               PopupMenuItem(
                                 value: 'remove',
-                                child: Text(_isAr ? 'حذف من السجل' : 'Remove'),
+                                child: Text(_t.payHistRemoveTitle),
                               ),
                             ],
                           ),
@@ -530,10 +520,15 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     if (_loading) {
-      return const CartRowSkeletonList(count: 6, topPadding: 12);
+      return Directionality(
+        textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: const CartRowSkeletonList(count: 6, topPadding: 12),
+      );
     }
 
-    return Column(
+    return Directionality(
+      textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -543,7 +538,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: _isAr ? 'بحث عن فاتورة...' : 'Search invoice...',
+                  hintText: _t.payHistSearchHint,
                   labelText: t.subscriptionsSearch,
                   prefixIcon: const Icon(Icons.search),
                   border: const OutlineInputBorder(
@@ -571,14 +566,14 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                       spacing: 4,
                       children: [
                         IconButton(
-                          tooltip: _isAr ? 'أرشفة' : 'Archive',
+                          tooltip: _t.payHistArchive,
                           onPressed: _exporting
                               ? null
                               : () => _hideSelected(archive: true),
                           icon: const Icon(Icons.archive_outlined),
                         ),
                         IconButton(
-                          tooltip: _isAr ? 'حذف من السجل' : 'Remove',
+                          tooltip: _t.payHistRemoveTitle,
                           onPressed: _exporting
                               ? null
                               : () => _hideSelected(archive: false),
@@ -600,19 +595,19 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                       itemBuilder: (_) => [
                         PopupMenuItem(
                           value: 'all',
-                          child: Text(_isAr ? 'كل الفترات' : 'All time'),
+                          child: Text(_t.payHistAllTime),
                         ),
                         PopupMenuItem(
                           value: 'today',
-                          child: Text(_isAr ? 'اليوم' : 'Today'),
+                          child: Text(_t.payHistToday),
                         ),
                         PopupMenuItem(
                           value: 'week',
-                          child: Text(_isAr ? 'هذا الأسبوع' : 'This week'),
+                          child: Text(_t.payHistThisWeek),
                         ),
                         PopupMenuItem(
                           value: 'month',
-                          child: Text(_isAr ? 'هذا الشهر' : 'This month'),
+                          child: Text(_t.payHistThisMonth),
                         ),
                       ],
                       child: ListTile(
@@ -621,10 +616,10 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                         leading: const Icon(Icons.date_range_outlined),
                         title: Text(
                           switch (_dateFilter) {
-                            'today' => _isAr ? 'اليوم' : 'Today',
-                            'week' => _isAr ? 'هذا الأسبوع' : 'This week',
-                            'month' => _isAr ? 'هذا الشهر' : 'This month',
-                            _ => _isAr ? 'كل الفترات' : 'All time',
+                            'today' => _t.payHistToday,
+                            'week' => _t.payHistThisWeek,
+                            'month' => _t.payHistThisMonth,
+                            _ => _t.payHistAllTime,
                           },
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
@@ -632,7 +627,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                     ),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: _isAr ? 'تصدير وطباعة' : 'Export and print',
+                    tooltip: _t.payHistExportPrint,
                     onSelected: (v) {
                       if (v == 'csv') unawaited(_exportCsv());
                       if (v == 'xlsx') unawaited(_exportExcel());
@@ -642,11 +637,11 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                     itemBuilder: (_) => [
                       PopupMenuItem(
                         value: 'print',
-                        child: Text(_isAr ? 'طباعة التبويب' : 'Print tab'),
+                        child: Text(_t.payHistPrintTab),
                       ),
                       PopupMenuItem(
                         value: 'pdf',
-                        child: Text(_isAr ? 'تصدير PDF' : 'Export PDF'),
+                        child: Text(_t.payHistExportPdf),
                       ),
                       const PopupMenuItem(
                         value: 'xlsx',
@@ -693,6 +688,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
           ),
         ),
       ],
+      ),
     );
   }
 }

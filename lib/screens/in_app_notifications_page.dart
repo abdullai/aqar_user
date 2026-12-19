@@ -9,6 +9,7 @@ import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/config/app_config.dart';
 import '../core/branding/app_branding.dart';
 import '../core/platform/viewport_scroll_policy.dart';
 import '../widgets/app_refresh_blocking_overlay.dart';
@@ -151,10 +152,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       }
     } catch (_) {
       if (!mounted) return;
-      final en = widget.lang.toLowerCase() == 'en';
-      setState(() => _err = en
-          ? 'Could not load notifications. Check your connection and retry.'
-          : 'تعذر تحميل الإشعارات. تحقق من الاتصال ثم أعد المحاولة.');
+      setState(() => _err = AppLocalizations.of(context)!.notifLoadFailed);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -793,8 +791,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
           const SizedBox(height: 4),
           Text(
             unread
-                ? (_isAr ? 'غير مقروء' : 'Unread')
-                : (_isAr ? 'مقروء' : 'Read'),
+                ? AppLocalizations.of(context)!.notifUnread
+                : AppLocalizations.of(context)!.notifRead,
             style: TextStyle(
               color: unread ? cs.primary : cs.onSurfaceVariant,
               fontWeight: FontWeight.w800,
@@ -927,8 +925,8 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
           children: [
             Text(
               unread
-                  ? (_isAr ? 'غير مقروء' : 'Unread')
-                  : (_isAr ? 'مقروء' : 'Read'),
+                  ? AppLocalizations.of(context)!.notifUnread
+                  : AppLocalizations.of(context)!.notifRead,
               style: TextStyle(
                 color: unread ? cs.primary : cs.onSurfaceVariant,
                 fontWeight: FontWeight.w800,
@@ -999,13 +997,13 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
       actions: [
         SwipeAction(
           icon: Icons.archive_outlined,
-          label: _isAr ? 'أرشفة' : 'Archive',
+          label: AppLocalizations.of(context)!.notifArchive,
           color: cs.tertiary,
           onPressed: () => _runArchive(id),
         ),
         SwipeAction(
           icon: Icons.delete_outline,
-          label: _isAr ? 'حذف' : 'Delete',
+          label: AppLocalizations.of(context)!.notifDelete,
           color: cs.error,
           onPressed: () => _runDelete(id),
         ),
@@ -1026,11 +1024,10 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
   }
 
   List<InboxFilterTab> _filterTabs() {
+    final copy = AppLocalizations.of(context)!;
     final labels = widget.campaignsOnly
-        ? (_isAr ? const ['الكل', 'الأرشيف'] : const ['All', 'Archive'])
-        : (_isAr
-            ? const ['الكل', 'الإعلان العقاري', 'الطلبات', 'الأرشيف']
-            : const ['All', 'Listings', 'Requests', 'Archive']);
+        ? [copy.notifAll, copy.notifArchive]
+        : [copy.notifAll, copy.notifListings, copy.notifRequests, copy.notifArchive];
     return List.generate(labels.length, (i) {
       return InboxFilterTab(
         label: labels[i],
@@ -1181,7 +1178,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                 _inboxSearch.clear();
               });
             },
-            closeTooltip: _isAr ? 'إغلاق البحث' : 'Close search',
+            closeTooltip: l10n.notifCloseSearch,
             fieldBuilder: ({
               required controller,
               required hintText,
@@ -1203,20 +1200,20 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         InboxSurfaceChrome(
           filters: _filterTabs(),
           searchOpen: _searchOpen,
-          searchTooltip: _isAr ? 'بحث' : 'Search',
+          searchTooltip: l10n.notifSearch,
           onToggleSearch: () {
             setState(() {
               _searchOpen = !_searchOpen;
               if (!_searchOpen) _inboxSearch.clear();
             });
           },
-          overflowTooltip: _isAr ? 'المزيد' : 'More',
+          overflowTooltip: l10n.notifMore,
           overflowActions: [
             if (hasItems)
               InboxOverflowAction(
                 value: 'mark_all',
                 icon: Icons.mark_email_read_outlined,
-                label: _isAr ? 'قراءة الكل' : 'Mark all read',
+                label: l10n.notifMarkAllRead,
               ),
             if (hasItems)
               InboxOverflowAction(
@@ -1224,21 +1221,19 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                 icon: _selectMode
                     ? Icons.close_rounded
                     : Icons.checklist_rounded,
-                label: _selectMode
-                    ? (_isAr ? 'إنهاء التحديد' : 'Done')
-                    : (_isAr ? 'تحديد' : 'Select'),
+                label: _selectMode ? l10n.notifDoneSelecting : l10n.notifSelect,
               ),
             InboxOverflowAction(
               value: 'sort',
               icon: appGlyph(Icons.sort_rounded),
               label: _sort == _NotifSort.unreadFirst
-                  ? (_isAr ? 'الأحدث أولاً' : 'Most recent')
-                  : (_isAr ? 'غير المقروء أولاً' : 'Unread first'),
+                  ? l10n.notifNewestFirst
+                  : l10n.notifUnreadFirst,
             ),
             InboxOverflowAction(
               value: 'refresh',
               icon: appGlyph(Icons.refresh_rounded),
-              label: _isAr ? 'تحديث' : 'Refresh',
+              label: l10n.notifRefresh,
             ),
           ],
           onOverflowSelected: _onOverflow,
@@ -1297,7 +1292,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               const SizedBox(height: 16),
               FilledButton.tonal(
                 onPressed: _load,
-                child: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
+                child: Text(l10n.retryLabel),
               ),
             ],
           ),
@@ -1317,9 +1312,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _isAr
-                    ? 'لا توجد إشعارات في هذا التصفية — جرّب «الكل» أو «الأرشيف».'
-                    : 'No notifications in this filter — try All or Archive.',
+                AppLocalizations.of(context)!.notifFilterEmpty,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -1330,7 +1323,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
                   setState(() {});
                 },
                 icon: const Icon(Icons.inbox_outlined),
-                label: Text(_isAr ? 'عرض الكل ($mainCount)' : 'Show all ($mainCount)'),
+                label: Text(AppLocalizations.of(context)!.notifShowAll(mainCount)),
               ),
             ],
           ),
@@ -1402,12 +1395,14 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
               : null,
           title: Text(l10n.notificationsTitle),
         ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _surfaceHeader(l10n),
-            Expanded(child: _inboxBody(l10n)),
-          ],
+        body: AppLayout.frameWideContent(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _surfaceHeader(l10n),
+              Expanded(child: _inboxBody(l10n)),
+            ],
+          ),
         ),
       ),
     );
