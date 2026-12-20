@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'keyboard_dismiss_preferences.dart';
+
 /// يغلق التركيز خارج حقول الإدخال، أو عند السحب الزائد عند رأس التمرير.
 class AppOutsideUnfocus extends StatelessWidget {
   const AppOutsideUnfocus({super.key, required this.child});
@@ -56,9 +58,20 @@ class AppOutsideUnfocus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NotificationListener<OverscrollNotification>(
+    return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n.metrics.axis != Axis.vertical) return false;
+        if (n.context?.findAncestorStateOfType<EditableTextState>() != null) {
+          return false;
+        }
+        if (n is ScrollUpdateNotification &&
+            KeyboardDismissPreferences.dismissOnDrag &&
+            n.dragDetails != null &&
+            (n.scrollDelta ?? 0).abs() >= 10) {
+          unfocusEditable();
+          return false;
+        }
+        if (n is! OverscrollNotification) return false;
         if (n.metrics.pixels > 2) return false;
         final dy = n.dragDetails?.delta.dy ?? 0;
         if (n.overscroll < -4 || dy > 6) {

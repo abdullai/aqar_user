@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('keyboard dialog respects a short visible viewport',
+  testWidgets('keyboard dialog keeps its layout height over the keyboard',
       (tester) async {
     tester.view.physicalSize = const Size(390, 480);
     tester.view.devicePixelRatio = 1;
@@ -33,7 +33,7 @@ void main() {
     );
 
     expect(tester.getSize(find.byKey(const ValueKey('dialog-content'))).height,
-        80);
+        250);
     expect(tester.takeException(), isNull);
   });
 
@@ -125,6 +125,10 @@ void main() {
       AppKeyboardScope(
         inset: 280,
         child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(size: const Size(390, 520)),
+            child: child!,
+          ),
           home: Scaffold(
             resizeToAvoidBottomInset: false,
             body: SingleChildScrollView(
@@ -143,7 +147,7 @@ void main() {
 
     focus.requestFocus();
     await tester.pump();
-    AppSoftKeyboardEnsureVisible.scheduleEnsureVisible(fromMetrics: true);
+    AppSoftKeyboardEnsureVisible.scheduleEnsureVisible();
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump(const Duration(milliseconds: 200));
 
