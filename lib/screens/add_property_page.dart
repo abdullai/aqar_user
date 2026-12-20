@@ -1,11 +1,12 @@
 // ignore_for_file: unused_element, unused_element_parameter, unused_field, unused_local_variable
 
-// lib/screens/add_property_page.dart
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+// lib/screens/add_property_page.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +23,6 @@ import '../core/forms/publish_content_fingerprint_store.dart';
 import '../core/forms/wizard_form_draft.dart';
 import '../core/forms/wizard_step_navigation.dart';
 import '../core/gestures/app_keyboard_inset.dart';
-import '../widgets/wizard_under_keyboard_bar.dart';
 import '../core/gestures/app_outside_unfocus.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/input/saudi_input_formatters.dart';
@@ -34,7 +34,6 @@ import '../core/listing/listing_media_seal.dart';
 import '../core/listing/listing_media_urls.dart';
 import '../core/listing/listing_storage_paths.dart';
 import '../core/listing/marketing_add_property_flow_config.dart';
-import '../core/subscription/marketing_subscription_resume_intent.dart';
 import '../core/listing/post_publish_nav_result.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/listing/property_type_catalog.dart';
@@ -46,6 +45,7 @@ import '../core/permissions/runtime_permission_helper.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/session/account_role_cache.dart';
 import '../core/session/app_session.dart';
+import '../core/subscription/marketing_subscription_resume_intent.dart';
 import '../core/utils/app_money.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/display_ids.dart';
@@ -53,21 +53,19 @@ import '../core/workflow/app_role_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show suspendAutoLock;
 import '../services/fal_license_service.dart';
-import '../services/profile_compliance_service.dart';
-import '../widgets/ad_license_entry_gate.dart';
-import 'subscriptions/subscriptions_root_screen.dart';
 import '../services/listing_image_similarity_service.dart';
 import '../services/location_hierarchy_service.dart';
 import '../services/marketing_flow_service.dart';
 import '../services/org_activity_service.dart';
 import '../services/photographer_service.dart';
+import '../services/profile_compliance_service.dart';
 import '../services/rega_open_indicators_service.dart';
 import '../services/saudi_districts_service.dart';
 import '../services/saudi_locations_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/video_duration_check.dart';
+import '../widgets/ad_license_entry_gate.dart';
 import '../widgets/adaptive_post_publish_dialog.dart';
-import '../widgets/saudi_riyal_symbol_icon.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/budget_text_field.dart';
@@ -83,17 +81,19 @@ import '../widgets/property_type_hierarchy_picker.dart';
 import '../widgets/publisher_identity_options_card.dart';
 import '../widgets/rega_official_bench_card.dart';
 import '../widgets/rent_term_schedule_fields.dart';
+import '../widgets/saudi_riyal_symbol_icon.dart';
 import '../widgets/searchable_select_field.dart';
 import '../widgets/smart_count_field.dart';
 import '../widgets/stable_select_chip.dart';
 import '../widgets/terms_acceptance_checkbox.dart';
+import '../widgets/wizard_under_keyboard_bar.dart';
 import '../widgets/year_built_picker_field.dart';
 import 'listing_request_status_page.dart';
 import 'national_address_picker_screen.dart';
 import 'photo_shoot_book_page.dart';
 import 'platform_policies_screen.dart';
 import 'rega_ad_license_import_page.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
+import 'subscriptions/subscriptions_root_screen.dart';
 
 /// مصدر رخصة الإعلان (الخطوة الأولى من المعالج).
 enum _AdLicenseSource { unset, inApp, external, none }
@@ -271,6 +271,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
 
   /// بعد نجاح النشر: اسمح بـ pop للرئيسية حتى لو بقيت الحقول ممتلئة.
   bool _publishSucceeded = false;
+
   /// صف نُشئ في هذه المحاولة — أي ضغط لاحق يُكمل الربط ولا يُدخل إعلاناً جديداً.
   String? _committedRequestId;
   String? _committedPropertyId;
@@ -759,7 +760,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         (widget.userId.trim().isNotEmpty && widget.userId.trim() != uid)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -1130,7 +1132,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     if (!mounted || _hasUnsavedWizardInput()) return;
     setState(() => _applyListingDraft(draft));
     _scrollWizardStepToTop();
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(_isAr
@@ -1205,7 +1208,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   Future<void> _onComposerClosePressed() async {
     if (_publishLock || _saving) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr
@@ -1545,7 +1549,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     void warnNonNumericChars(String normalized) {
       if (RegExp(r'[a-zA-Z\u0600-\u06FF]').hasMatch(normalized)) {
         if (!mounted) return;
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -1779,7 +1784,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             ? 'الصور والفيديو والجولة التعريفية ثم النشر.'
             : 'Photos, video, the virtual tour, then publish.';
       default:
-        return _formSliceHint(_sliceForPane(_wizardPaneKind(_wizardStep)), isAr);
+        return _formSliceHint(
+            _sliceForPane(_wizardPaneKind(_wizardStep)), isAr);
     }
   }
 
@@ -1922,9 +1928,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
           return false;
         }
         if (_commissionKind == 'fixed' && _fixedCommissionValue() <= 0) {
-          setState(() => _error = _isAr
-              ? 'أدخل مبلغ العمولة'
-              : 'Enter the commission amount');
+          setState(() => _error =
+              _isAr ? 'أدخل مبلغ العمولة' : 'Enter the commission amount');
           return false;
         }
         if (_commissionKind.isEmpty) {
@@ -2582,7 +2587,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     onTap: () {
                       Navigator.pop(ctx);
                       if (_hasUploadedVideo) {
-                        AppNotice.offer(context, 
+                        AppNotice.offer(
+                          context,
                           SnackBar(
                             behavior: SnackBarBehavior.floating,
                             content: Text(
@@ -2648,7 +2654,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                   onTap: () {
                     Navigator.pop(ctx);
                     if (_hasUploadedVideo) {
-                      AppNotice.offer(context, 
+                      AppNotice.offer(
+                        context,
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(
@@ -2670,7 +2677,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     onTap: () {
                       Navigator.pop(ctx);
                       if (_hasUploadedVideo) {
-                        AppNotice.offer(context, 
+                        AppNotice.offer(
+                          context,
                           SnackBar(
                             behavior: SnackBarBehavior.floating,
                             content: Text(
@@ -2691,7 +2699,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                   onTap: () {
                     Navigator.pop(ctx);
                     if (_hasUploadedVideo) {
-                      AppNotice.offer(context, 
+                      AppNotice.offer(
+                        context,
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(
@@ -2800,7 +2809,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _picking = false;
         _error = e.toString();
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content:
@@ -2895,7 +2905,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         }),
       );
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(
@@ -3074,7 +3085,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   }) async {
     if (bytes != null && bytes.length > _kMaxVideoBytes) {
       if (mounted) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
@@ -3091,7 +3103,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       final dur = await readVideoDurationFromPath(path);
       if (dur != null && dur.inSeconds > _kMaxVideoSeconds) {
         if (mounted) {
-          AppNotice.offer(context, 
+          AppNotice.offer(
+            context,
             SnackBar(
               behavior: SnackBarBehavior.floating,
               content: Text(
@@ -3656,7 +3669,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       _boundaryEast.clear();
       _boundaryWest.clear();
       _parcelBoundariesEnabled = false;
-    _nationalAddressEnabled = false;
+      _nationalAddressEnabled = false;
       _selectedDistrict = null;
       _districtManual = false;
       for (final k in _amenities.keys) {
@@ -5049,7 +5062,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       if (media.imagePaths.isNotEmpty) 'cover_image': media.imagePaths.first,
       if ((media.videoPath ?? '').trim().isNotEmpty)
         'request_video_path': media.videoPath,
-      if ((media.videoPath ?? '').trim().isNotEmpty) 'video_url': media.videoPath,
+      if ((media.videoPath ?? '').trim().isNotEmpty)
+        'video_url': media.videoPath,
       if (tour.isNotEmpty) 'virtual_tour_url': tour,
       'listing_guidance': _listingGuidanceWithBoundMedia(media),
       'media_integrity': media.integrity,
@@ -5609,7 +5623,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             if (unknown != null && payload.containsKey(unknown)) {
               payload.remove(unknown);
             }
-            if (msg.contains('contact_phone') && msg.contains('does not exist')) {
+            if (msg.contains('contact_phone') &&
+                msg.contains('does not exist')) {
               payload.remove('contact_phone');
             }
             for (final col in [
@@ -5816,7 +5831,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _uploadingLicensePdf = false;
       });
       suspendAutoLock.value = false;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تم رفع ملف الرخصة' : 'License PDF uploaded'),
@@ -5826,7 +5842,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       if (!mounted) return;
       setState(() => _uploadingLicensePdf = false);
       suspendAutoLock.value = false;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تعذر رفع PDF' : 'PDF upload failed'),
@@ -5933,7 +5950,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _videoUrl.text = path;
         _videoUploadFailed = false;
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تم رفع الفيديو' : 'Video uploaded'),
@@ -5945,7 +5963,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
         _videoUrl.clear();
         _videoUploadFailed = true;
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_listingMediaUploadError(e)),
@@ -5971,7 +5990,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       final f = res.files.first;
       final bytes = f.bytes;
       if (bytes == null) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(_isAr ? 'تعذر قراءة الملف' : 'Could not read file'),
@@ -6023,7 +6043,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       await _uploadVideoBytes(bytes, ext);
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(_isAr ? 'تعذر اختيار الفيديو' : 'Could not pick video'),
@@ -6064,7 +6085,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       await _uploadVideoBytes(bytes, ext);
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content:
@@ -6140,7 +6162,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
             return;
           }
           if (_publishLock || _saving) {
-            AppNotice.offer(context, 
+            AppNotice.offer(
+              context,
               SnackBar(
                 behavior: SnackBarBehavior.floating,
                 content: Text(_isAr
@@ -6273,8 +6296,8 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                                 isAr: _isAr,
                                                 hasRegaAdLicense:
                                                     _hasRegaAdLicense,
-                                                onHasRegaAdLicenseChanged: (v) =>
-                                                    unawaited(
+                                                onHasRegaAdLicenseChanged:
+                                                    (v) => unawaited(
                                                   _onAdLicenseAnswer(v),
                                                 ),
                                                 licenseController:
@@ -6429,13 +6452,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                                 ),
                                                 if (pane == 3)
                                                   RegaOfficialBenchCard(
-                                                  isAr: _isAr,
-                                                  city: (_selectedCity ??
-                                                          _city.text)
-                                                      .trim(),
-                                                  typeCode: _type,
-                                                  isRent: _purposeIsRent,
-                                                ),
+                                                    isAr: _isAr,
+                                                    city: (_selectedCity ??
+                                                            _city.text)
+                                                        .trim(),
+                                                    typeCode: _type,
+                                                    isRent: _purposeIsRent,
+                                                  ),
                                               ],
                                             ),
                                           ),
@@ -6690,11 +6713,13 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                                         runSpacing: 8,
                                         children: [
                                           StableSelectChip(
-                                            label: _isAr ? 'إظهار الاسم' : 'Show name',
+                                            label: _isAr
+                                                ? 'إظهار الاسم'
+                                                : 'Show name',
                                             selected: _showOwnerNameOnCards,
                                             enabled: !(_saving || _publishLock),
-                                            onSelected: (on) => setState(
-                                                () => _showOwnerNameOnCards = on),
+                                            onSelected: (on) => setState(() =>
+                                                _showOwnerNameOnCards = on),
                                           ),
                                         ],
                                       ),
@@ -6789,82 +6814,80 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                     bottom: 0,
                     child: WizardUnderKeyboardBar(
                       child: Material(
-                            elevation: 8,
-                            color: cs.surface,
-                            shadowColor: Colors.black26,
-                            child: SafeArea(
-                              top: false,
-                              child: Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                              child: LayoutBuilder(
-                                builder: (context, _) {
-                                  final nextBtn = _wizardStep < _kWizardLastStep
-                                      ? FilledButton(
-                                          onPressed: (_saving ||
-                                                  _publishLock ||
-                                                  _picking ||
-                                                  _uploadingVideo ||
-                                                  _uploadingLicensePdf)
-                                              ? null
-                                              : _wizardNext,
-                                          child:
-                                              Text(_isAr ? 'التالي' : 'Next'),
-                                        )
-                                      : FilledButton(
-                                          onPressed: (_saving ||
-                                                  _picking ||
-                                                  _uploadingVideo ||
-                                                  _uploadingLicensePdf)
-                                              ? null
-                                              : _submit,
-                                          child: _saving
-                                              ? Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    const SizedBox(
-                                                      width: 22,
-                                                      height: 22,
-                                                      child: AppLogoLoading(
-                                                          compact: true,
-                                                          size: 20),
+                        elevation: 8,
+                        color: cs.surface,
+                        shadowColor: Colors.black26,
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            child: LayoutBuilder(
+                              builder: (context, _) {
+                                final nextBtn = _wizardStep < _kWizardLastStep
+                                    ? FilledButton(
+                                        onPressed: (_saving ||
+                                                _publishLock ||
+                                                _picking ||
+                                                _uploadingVideo ||
+                                                _uploadingLicensePdf)
+                                            ? null
+                                            : _wizardNext,
+                                        child: Text(_isAr ? 'التالي' : 'Next'),
+                                      )
+                                    : FilledButton(
+                                        onPressed: (_saving ||
+                                                _picking ||
+                                                _uploadingVideo ||
+                                                _uploadingLicensePdf)
+                                            ? null
+                                            : _submit,
+                                        child: _saving
+                                            ? Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const SizedBox(
+                                                    width: 22,
+                                                    height: 22,
+                                                    child: AppLogoLoading(
+                                                        compact: true,
+                                                        size: 20),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Text(
+                                                      _isAr
+                                                          ? 'جاري مراجعة التفاصيل والنشر…'
+                                                          : 'Reviewing details & publishing…',
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
-                                                    const SizedBox(width: 8),
-                                                    Flexible(
-                                                      child: Text(
-                                                        _isAr
-                                                            ? 'جاري مراجعة التفاصيل والنشر…'
-                                                            : 'Reviewing details & publishing…',
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                )
-                                              : Text(_isAr
-                                                  ? 'نشر الإعلان'
-                                                  : 'Publish listing'),
-                                        );
-                                  final backBtn = OutlinedButton(
-                                    onPressed: (_wizardStep > 0 && !_saving)
-                                        ? _wizardPrev
-                                        : null,
-                                    child: Text(_isAr ? 'السابق' : 'Back'),
-                                  );
-                                  return Row(
-                                    children: [
-                                      Expanded(child: backBtn),
-                                      const SizedBox(width: 12),
-                                      Expanded(flex: 2, child: nextBtn),
-                                    ],
-                                  );
-                                },
-                              ),
+                                                  ),
+                                                ],
+                                              )
+                                            : Text(_isAr
+                                                ? 'نشر الإعلان'
+                                                : 'Publish listing'),
+                                      );
+                                final backBtn = OutlinedButton(
+                                  onPressed: (_wizardStep > 0 && !_saving)
+                                      ? _wizardPrev
+                                      : null,
+                                  child: Text(_isAr ? 'السابق' : 'Back'),
+                                );
+                                return Row(
+                                  children: [
+                                    Expanded(child: backBtn),
+                                    const SizedBox(width: 12),
+                                    Expanded(flex: 2, child: nextBtn),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ),
                       ),
                     ),
+                  ),
                   if (_saving)
                     Positioned.fill(
                       child: ColoredBox(
@@ -7398,7 +7421,7 @@ class _HeaderCard extends StatelessWidget {
             ),
             child: Icon(
               appGlyph(Icons.add_home_work_outlined),
-              color: Color(0xFF0F766E),
+              color: const Color(0xFF0F766E),
             ),
           ),
           const SizedBox(width: 12),
@@ -8705,8 +8728,8 @@ class _FormCard extends StatelessWidget {
                   decoration: deco(
                     isAr ? 'تفاصيل الالتزامات' : 'Obligation details',
                   ).copyWith(
-                    errorText: (classificationFieldError ?? '').contains(
-                            isAr ? 'التزامات' : 'obligat')
+                    errorText: (classificationFieldError ?? '')
+                            .contains(isAr ? 'التزامات' : 'obligat')
                         ? classificationFieldError
                         : null,
                   ),
@@ -8755,7 +8778,8 @@ class _FormCard extends StatelessWidget {
                 controller: desc,
                 enabled: !saving,
                 maxLines: 4,
-                decoration: deco(isAr ? 'الوصف (اختياري)' : 'Description (optional)'),
+                decoration:
+                    deco(isAr ? 'الوصف (اختياري)' : 'Description (optional)'),
                 validator: (_) => null,
               ),
               const SizedBox(height: 12),
@@ -9432,387 +9456,389 @@ class _FormCard extends StatelessWidget {
             ],
             if (slice == AddPropertyFormSlice.pricing) ...[
               if (wizardPaneKind != 4) ...[
-              Text(
-                isAr ? 'بيانات الصك' : 'Deed information',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                requiresDeed
-                    ? (isAr
-                        ? 'إلزامي للبيع'
-                        : 'Required for sale, auction, and investment')
-                    : (isAr
-                        ? 'اختياري لعقود الإيجار'
-                        : 'Optional for rental listings'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              AqarTextFormField(
-                controller: deedNumber,
-                enabled: !saving,
-                keyboardType: TextInputType.number,
-                inputFormatters: latinDigitsOnlyFormatters(maxLength: 32),
-                decoration: deco(isAr ? 'رقم الصك' : 'Deed number').copyWith(
-                  suffixIcon: Tooltip(
-                    message: AppLocalizations.of(context)?.deedNumberGovHint ??
-                        (isAr
-                            ? 'يُفحص الرقم الآن داخل التطبيق. لاحقاً سيُربط بالتحقق الحكومي من بيانات الصك، ويُبلَّغ مكتب إدارة المشروع عند التعارض.'
-                            : 'The number is checked in-app during development. Later it will be verified with government deed data, and the project operations desk will be notified on conflicts.'),
-                    child: Icon(
-                      Icons.verified_user_outlined,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                validator: (v) {
-                  if (!requiresDeed) return null;
-                  if (_AddPropertyPageState.normalizeDeedNumber(v ?? '')
-                      .isEmpty) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
-              ),
-              if ((deedDuplicateWarning ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: 8),
                 Text(
-                  deedDuplicateWarning!.trim(),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.45,
+                  isAr ? 'بيانات الصك' : 'Deed information',
+                  style: const TextStyle(
+                    fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: cs.error,
                   ),
                 ),
-              ],
-              if ((deedLookupNote ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
-                  deedLookupNote!.trim(),
+                  requiresDeed
+                      ? (isAr
+                          ? 'إلزامي للبيع'
+                          : 'Required for sale, auction, and investment')
+                      : (isAr
+                          ? 'اختياري لعقود الإيجار'
+                          : 'Optional for rental listings'),
                   style: TextStyle(
                     fontSize: 12,
-                    height: 1.4,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              FormField<DateTime>(
-                key: ValueKey(
-                  deedDate?.millisecondsSinceEpoch ?? 'deed-date-empty',
-                ),
-                initialValue: deedDate,
-                validator: (_) {
-                  if (!requiresDeed) return null;
-                  if (deedDate == null) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
-                builder: (field) {
-                  return InkWell(
-                    onTap: saving ? null : onPickDeedDate,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InputDecorator(
-                      decoration:
-                          deco(isAr ? 'تاريخ الصك' : 'Deed date').copyWith(
-                        errorText: field.errorText,
-                        hintText: isAr ? 'اختر التاريخ' : 'Select date',
-                        suffixIcon: deedDate != null && !saving
-                            ? IconButton(
-                                tooltip: isAr ? 'مسح' : 'Clear',
-                                onPressed: onClearDeedDate,
-                                icon: const Icon(Icons.clear),
-                              )
-                            : Icon(
-                                Icons.calendar_today_outlined,
-                                color: cs.onSurfaceVariant,
-                              ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: deedDate == null
-                            ? Text(
-                                isAr ? 'اختر التاريخ' : 'Select date',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              )
-                            : DeedCivilHijriDateText(
-                                date: DateTime(
-                                  deedDate!.year,
-                                  deedDate!.month,
-                                  deedDate!.day,
-                                ),
-                                isAr: isAr,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: saving
-                                      ? cs.onSurfaceVariant
-                                      : cs.onSurface,
-                                ),
-                              ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              AqarTextFormField(
-                controller: deedIssuer,
-                enabled: !saving,
-                decoration:
-                    deco(isAr ? 'الجهة المصدرة للصك' : 'Issuing authority'),
-                validator: (v) {
-                  if (!requiresDeed) return null;
-                  if ((v ?? '').trim().isEmpty) {
-                    return isAr ? 'مطلوب' : 'Required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              // 10. المساحة والسعر
-              LayoutBuilder(
-                builder: (context, c) {
-                  final narrow = c.maxWidth < 700;
-
-                  final unitField = DropdownButtonFormField<ListingAreaUnit>(
-                    initialValue: areaUnit,
-                    items: [
-                      DropdownMenuItem(
-                        value: ListingAreaUnit.m2,
-                        child: Text(isAr ? 'م²' : 'm²'),
-                      ),
-                      DropdownMenuItem(
-                        value: ListingAreaUnit.cm2,
-                        child: Text(isAr ? 'سم²' : 'cm²'),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (v) {
-                            if (v != null) onAreaUnitChanged(v);
-                          },
-                    decoration: deco(isAr ? 'وحدة المساحة' : 'Area unit'),
-                  );
-
-                  final areaField = AqarTextFormField(
-                    controller: area,
-                    enabled: !saving,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: latinDecimalNumberFormatters(),
-                    decoration: deco(isAr ? 'المساحة' : 'Area'),
-                    validator: (v) {
-                      final s = _AddPropertyPageState.normalizeNumbers(v ?? '')
-                          .trim();
-                      if (s.isEmpty) return isAr ? 'مطلوب' : 'Required';
-                      if (double.tryParse(s) == null) {
-                        return isAr ? 'رقم غير صحيح' : 'Invalid number';
-                      }
-                      return null;
-                    },
-                  );
-
-                  final priceField = BudgetTextField(
-                    controller: price,
-                    enabled: !saving && !priceOnSum,
-                    isAr: isAr,
-                    alignOpposite: !narrow,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: latinDecimalNumberFormatters(),
-                    label: priceOnSum
-                        ? (isAr ? 'السعر (على السوم)' : 'Price (on sum)')
-                        : (isAr ? 'السعر الإجمالي' : 'Total price'),
-                    validator: (v) {
-                      if (priceOnSum) return null;
-                      final s = _AddPropertyPageState.normalizeNumbers(v ?? '')
-                          .trim();
-                      if (s.isEmpty) return isAr ? 'مطلوب' : 'Required';
-                      if (double.tryParse(s) == null) {
-                        return isAr ? 'رقم غير صحيح' : 'Invalid number';
-                      }
-                      return null;
-                    },
-                  );
-
-                  final ppm = computedPricePerSqm;
-                  final ppmTextStyle = TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: cs.onSurface,
-                  );
-                  final ppmField = InputDecorator(
-                    decoration: deco(
-                      isAr ? 'سعر المتر (م²)' : 'Price per m²',
-                    ),
-                    child: ppm == null
-                        ? Text('—', style: ppmTextStyle)
-                        : AppMoneyLine(
-                            amount: ppm,
-                            currencyCode: currency,
-                            isAr: isAr,
-                            style: ppmTextStyle,
-                          ),
-                  );
-
-                  final stackedHeader = narrow
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            areaField,
-                            const SizedBox(height: 12),
-                            unitField,
-                            const SizedBox(height: 12),
-                            priceField,
-                          ],
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 2, child: areaField),
-                            const SizedBox(width: 10),
-                            Expanded(child: unitField),
-                            const SizedBox(width: 10),
-                            Expanded(flex: 2, child: priceField),
-                          ],
-                        );
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      stackedHeader,
-                      const SizedBox(height: 12),
-                      ppmField,
-                    ],
-                  );
-                },
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  isAr
-                      ? 'سعر المتر = السعر الإجمالي ÷ المساحة (بالم²).'
-                      : 'Price/m² = total price ÷ area (m²).',
-                  style: TextStyle(
-                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: cs.onSurfaceVariant,
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                AqarTextFormField(
+                  controller: deedNumber,
+                  enabled: !saving,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: latinDigitsOnlyFormatters(maxLength: 32),
+                  decoration: deco(isAr ? 'رقم الصك' : 'Deed number').copyWith(
+                    suffixIcon: Tooltip(
+                      message: AppLocalizations.of(context)
+                              ?.deedNumberGovHint ??
+                          (isAr
+                              ? 'يُفحص الرقم الآن داخل التطبيق. لاحقاً سيُربط بالتحقق الحكومي من بيانات الصك، ويُبلَّغ مكتب إدارة المشروع عند التعارض.'
+                              : 'The number is checked in-app during development. Later it will be verified with government deed data, and the project operations desk will be notified on conflicts.'),
+                      child: Icon(
+                        Icons.verified_user_outlined,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  validator: (v) {
+                    if (!requiresDeed) return null;
+                    if (_AddPropertyPageState.normalizeDeedNumber(v ?? '')
+                        .isEmpty) {
+                      return isAr ? 'مطلوب' : 'Required';
+                    }
+                    return null;
+                  },
+                ),
+                if ((deedDuplicateWarning ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    deedDuplicateWarning!.trim(),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.45,
+                      fontWeight: FontWeight.w800,
+                      color: cs.error,
+                    ),
+                  ),
+                ],
+                if ((deedLookupNote ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    deedLookupNote!.trim(),
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                FormField<DateTime>(
+                  key: ValueKey(
+                    deedDate?.millisecondsSinceEpoch ?? 'deed-date-empty',
+                  ),
+                  initialValue: deedDate,
+                  validator: (_) {
+                    if (!requiresDeed) return null;
+                    if (deedDate == null) {
+                      return isAr ? 'مطلوب' : 'Required';
+                    }
+                    return null;
+                  },
+                  builder: (field) {
+                    return InkWell(
+                      onTap: saving ? null : onPickDeedDate,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InputDecorator(
+                        decoration:
+                            deco(isAr ? 'تاريخ الصك' : 'Deed date').copyWith(
+                          errorText: field.errorText,
+                          hintText: isAr ? 'اختر التاريخ' : 'Select date',
+                          suffixIcon: deedDate != null && !saving
+                              ? IconButton(
+                                  tooltip: isAr ? 'مسح' : 'Clear',
+                                  onPressed: onClearDeedDate,
+                                  icon: const Icon(Icons.clear),
+                                )
+                              : Icon(
+                                  Icons.calendar_today_outlined,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: deedDate == null
+                              ? Text(
+                                  isAr ? 'اختر التاريخ' : 'Select date',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                )
+                              : DeedCivilHijriDateText(
+                                  date: DateTime(
+                                    deedDate!.year,
+                                    deedDate!.month,
+                                    deedDate!.day,
+                                  ),
+                                  isAr: isAr,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: saving
+                                        ? cs.onSurfaceVariant
+                                        : cs.onSurface,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                AqarTextFormField(
+                  controller: deedIssuer,
+                  enabled: !saving,
+                  decoration:
+                      deco(isAr ? 'الجهة المصدرة للصك' : 'Issuing authority'),
+                  validator: (v) {
+                    if (!requiresDeed) return null;
+                    if ((v ?? '').trim().isEmpty) {
+                      return isAr ? 'مطلوب' : 'Required';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                // 10. المساحة والسعر
+                LayoutBuilder(
+                  builder: (context, c) {
+                    final narrow = c.maxWidth < 700;
+
+                    final unitField = DropdownButtonFormField<ListingAreaUnit>(
+                      initialValue: areaUnit,
+                      items: [
+                        DropdownMenuItem(
+                          value: ListingAreaUnit.m2,
+                          child: Text(isAr ? 'م²' : 'm²'),
+                        ),
+                        DropdownMenuItem(
+                          value: ListingAreaUnit.cm2,
+                          child: Text(isAr ? 'سم²' : 'cm²'),
+                        ),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (v) {
+                              if (v != null) onAreaUnitChanged(v);
+                            },
+                      decoration: deco(isAr ? 'وحدة المساحة' : 'Area unit'),
+                    );
+
+                    final areaField = AqarTextFormField(
+                      controller: area,
+                      enabled: !saving,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: latinDecimalNumberFormatters(),
+                      decoration: deco(isAr ? 'المساحة' : 'Area'),
+                      validator: (v) {
+                        final s =
+                            _AddPropertyPageState.normalizeNumbers(v ?? '')
+                                .trim();
+                        if (s.isEmpty) return isAr ? 'مطلوب' : 'Required';
+                        if (double.tryParse(s) == null) {
+                          return isAr ? 'رقم غير صحيح' : 'Invalid number';
+                        }
+                        return null;
+                      },
+                    );
+
+                    final priceField = BudgetTextField(
+                      controller: price,
+                      enabled: !saving && !priceOnSum,
+                      isAr: isAr,
+                      alignOpposite: !narrow,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: latinDecimalNumberFormatters(),
+                      label: priceOnSum
+                          ? (isAr ? 'السعر (على السوم)' : 'Price (on sum)')
+                          : (isAr ? 'السعر الإجمالي' : 'Total price'),
+                      validator: (v) {
+                        if (priceOnSum) return null;
+                        final s =
+                            _AddPropertyPageState.normalizeNumbers(v ?? '')
+                                .trim();
+                        if (s.isEmpty) return isAr ? 'مطلوب' : 'Required';
+                        if (double.tryParse(s) == null) {
+                          return isAr ? 'رقم غير صحيح' : 'Invalid number';
+                        }
+                        return null;
+                      },
+                    );
+
+                    final ppm = computedPricePerSqm;
+                    final ppmTextStyle = TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurface,
+                    );
+                    final ppmField = InputDecorator(
+                      decoration: deco(
+                        isAr ? 'سعر المتر (م²)' : 'Price per m²',
+                      ),
+                      child: ppm == null
+                          ? Text('—', style: ppmTextStyle)
+                          : AppMoneyLine(
+                              amount: ppm,
+                              currencyCode: currency,
+                              isAr: isAr,
+                              style: ppmTextStyle,
+                            ),
+                    );
+
+                    final stackedHeader = narrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              areaField,
+                              const SizedBox(height: 12),
+                              unitField,
+                              const SizedBox(height: 12),
+                              priceField,
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 2, child: areaField),
+                              const SizedBox(width: 10),
+                              Expanded(child: unitField),
+                              const SizedBox(width: 10),
+                              Expanded(flex: 2, child: priceField),
+                            ],
+                          );
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        stackedHeader,
+                        const SizedBox(height: 12),
+                        ppmField,
+                      ],
+                    );
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    isAr
+                        ? 'سعر المتر = السعر الإجمالي ÷ المساحة (بالم²).'
+                        : 'Price/m² = total price ÷ area (m²).',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               ],
               if (wizardPaneKind != 3) ...[
-              Text(
-                isAr ? 'طريقة التسعير' : 'Pricing mode',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              AbsorbPointer(
-                absorbing: saving || onPriceOnSumChanged == null,
-                child: SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text(isAr ? 'سعر محدد' : 'Fixed price'),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(isAr ? 'على السوم' : 'On sum'),
-                    ),
-                  ],
-                  selected: {priceOnSum},
-                  onSelectionChanged: (s) => onPriceOnSumChanged?.call(s.first),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _VatInclusionQuestion(
-                isAr: isAr,
-                saving: saving,
-                value: priceIncludesVat,
-                onChanged: onPriceIncludesVatChanged,
-              ),
-              const SizedBox(height: 10),
-              _CommissionKindQuestion(
-                isAr: isAr,
-                saving: saving,
-                value: commissionKind,
-                onChanged: onCommissionKindChanged,
-                fixedAmountCtrl: commissionFixedCtrl,
-                currencyCode: currency,
-              ),
-              if (price.text.trim().isNotEmpty && priceIncludesVat != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: ListingPricingBreakdown(
-                    invoice: liveInvoice,
-                    isAr: isAr,
-                    title: isAr
-                        ? 'معاينة الفاتورة (حسب اختيارك)'
-                        : 'Live invoice preview',
-                  ),
-                ),
-              const SizedBox(height: 12),
-
-              if (!purpose.toLowerCase().contains('rent')) ...[
-                _yesNoTrailingRow(
-                  label: isAr
-                      ? 'يقبل التمويل العقاري'
-                      : 'Accepts mortgage finance',
-                  yes: isAr ? 'نعم' : 'Yes',
-                  no: isAr ? 'لا' : 'No',
-                  value: acceptsMortgageFinance,
-                  enabled: !saving,
-                  onChanged: (v) => onAcceptsMortgageFinanceChanged?.call(v),
+                Text(
+                  isAr ? 'طريقة التسعير' : 'Pricing mode',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
-              ],
-              _yesNoTrailingRow(
-                label: isAr ? 'قابل للتفاوض' : 'Negotiable',
-                yes: isAr ? 'نعم' : 'Yes',
-                no: isAr ? 'لا' : 'No',
-                value: negotiable,
-                enabled: !saving,
-                onChanged: onNegotiableChanged,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: currency,
-                items: [
-                  DropdownMenuItem(
-                    value: 'SAR',
-                    child: isAr
-                        ? AqarCurrencyMark(
-                            isAr: true,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          )
-                        : const Text('SAR'),
+                AbsorbPointer(
+                  absorbing: saving || onPriceOnSumChanged == null,
+                  child: SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        label: Text(isAr ? 'سعر محدد' : 'Fixed price'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text(isAr ? 'على السوم' : 'On sum'),
+                      ),
+                    ],
+                    selected: {priceOnSum},
+                    onSelectionChanged: (s) =>
+                        onPriceOnSumChanged?.call(s.first),
                   ),
-                  const DropdownMenuItem(value: 'AED', child: Text('AED')),
-                  const DropdownMenuItem(value: 'USD', child: Text('USD')),
+                ),
+                const SizedBox(height: 12),
+                _VatInclusionQuestion(
+                  isAr: isAr,
+                  saving: saving,
+                  value: priceIncludesVat,
+                  onChanged: onPriceIncludesVatChanged,
+                ),
+                const SizedBox(height: 10),
+                _CommissionKindQuestion(
+                  isAr: isAr,
+                  saving: saving,
+                  value: commissionKind,
+                  onChanged: onCommissionKindChanged,
+                  fixedAmountCtrl: commissionFixedCtrl,
+                  currencyCode: currency,
+                ),
+                if (price.text.trim().isNotEmpty && priceIncludesVat != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ListingPricingBreakdown(
+                      invoice: liveInvoice,
+                      isAr: isAr,
+                      title: isAr
+                          ? 'معاينة الفاتورة (حسب اختيارك)'
+                          : 'Live invoice preview',
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (!purpose.toLowerCase().contains('rent')) ...[
+                  _yesNoTrailingRow(
+                    label: isAr
+                        ? 'يقبل التمويل العقاري'
+                        : 'Accepts mortgage finance',
+                    yes: isAr ? 'نعم' : 'Yes',
+                    no: isAr ? 'لا' : 'No',
+                    value: acceptsMortgageFinance,
+                    enabled: !saving,
+                    onChanged: (v) => onAcceptsMortgageFinanceChanged?.call(v),
+                  ),
+                  const SizedBox(height: 8),
                 ],
-                onChanged: saving
-                    ? null
-                    : (v) {
-                        if (v != null) onCurrencyChanged(v);
-                      },
-                decoration: deco(isAr ? 'العملة' : 'Currency'),
-              ),
-              const SizedBox(height: 12),
-
-              const SizedBox(height: 12),
+                _yesNoTrailingRow(
+                  label: isAr ? 'قابل للتفاوض' : 'Negotiable',
+                  yes: isAr ? 'نعم' : 'Yes',
+                  no: isAr ? 'لا' : 'No',
+                  value: negotiable,
+                  enabled: !saving,
+                  onChanged: onNegotiableChanged,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: currency,
+                  items: [
+                    DropdownMenuItem(
+                      value: 'SAR',
+                      child: isAr
+                          ? AqarCurrencyMark(
+                              isAr: true,
+                              size: 14,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            )
+                          : const Text('SAR'),
+                    ),
+                    const DropdownMenuItem(value: 'AED', child: Text('AED')),
+                    const DropdownMenuItem(value: 'USD', child: Text('USD')),
+                  ],
+                  onChanged: saving
+                      ? null
+                      : (v) {
+                          if (v != null) onCurrencyChanged(v);
+                        },
+                  decoration: deco(isAr ? 'العملة' : 'Currency'),
+                ),
+                const SizedBox(height: 12),
+                const SizedBox(height: 12),
               ],
             ],
             if (slice == AddPropertyFormSlice.details) ...[

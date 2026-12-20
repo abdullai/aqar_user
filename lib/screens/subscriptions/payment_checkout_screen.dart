@@ -1,6 +1,7 @@
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
@@ -10,41 +11,40 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/branding/app_branding.dart';
-import '../../core/gestures/app_keyboard_popups.dart';
 import '../../core/gestures/app_keyboard_inset.dart';
+import '../../core/gestures/app_keyboard_popups.dart';
 import '../../core/navigation/payment_overlay_route.dart';
 import '../../core/navigation/safe_overlay_pop.dart';
-import '../../core/payment/checkout_offer.dart';
 import '../../core/payment/checkout_journey.dart';
+import '../../core/payment/checkout_offer.dart';
+import '../../core/payment/invoice_document.dart';
+import '../../core/payment/moyasar_web_3ds.dart';
 import '../../core/payment/payment_checkout_platform.dart';
-import '../../core/payment/payment_recovery_coordinator.dart';
+import '../../core/payment/payment_method_manager.dart';
 import '../../core/payment/payment_plain_explain.dart';
+import '../../core/payment/payment_platform_detector.dart';
+import '../../core/payment/payment_recovery_coordinator.dart';
 import '../../core/payment/plan_price_resolver.dart';
 import '../../core/payment/platform_fee_catalog.dart';
-import '../../core/payment/payment_method_manager.dart';
-import '../../core/payment/payment_platform_detector.dart';
 import '../../core/payment/smart_payment_flow.dart';
-import '../../core/payment/moyasar_web_3ds.dart';
 import '../../core/session/app_session.dart';
 import '../../core/subscription/app_subscription_gate.dart';
 import '../../core/subscription/subscription_billing_context.dart';
-import '../../core/payment/invoice_document.dart';
 import '../../core/utils/app_money.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/billing_transaction_repository.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/aqar_text_field.dart';
 import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_page_close_button.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
+import '../../widgets/aqar_text_field.dart';
 import '../../widgets/fal_support_whatsapp_row.dart';
 import '../../widgets/subscription/checkout_promo_codes_sheet.dart';
 import '../../widgets/subscription/subscription_ui_helpers.dart';
-import '../../widgets/app_page_close_button.dart';
 import 'add_payment_card_screen.dart';
 import 'moyasar_subscription_payment_screen.dart';
 import 'payment_receipt_screen.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
 
 class PaymentCheckoutScreen extends StatefulWidget {
   const PaymentCheckoutScreen({
@@ -194,7 +194,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     if (_paying) return;
     if (PaymentService.isCardExpired(c)) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr ? 'انتهت صلاحية هذه البطاقة' : 'This card has expired',
@@ -339,7 +340,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       titleEn: '$name subscription',
     );
     if (fin['ok'] == true && mounted) {
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -356,7 +358,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final online = _session?.hasInternet ?? true;
     if (online) return true;
     if (!mounted) return false;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           _isAr
@@ -466,7 +469,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final offer = CheckoutOffer.fromRpc(raw);
     if (!offer.ok) {
       setState(() => _promoBusy = false);
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(_promoErrorText(t, offer.error))),
       );
       return;
@@ -479,7 +483,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _appliedPromoCode = null;
         _promoCtrl.clear();
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(t.checkoutAutoPayBetter)),
       );
       return;
@@ -491,14 +496,16 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _serverExpectedChargeSar = offer.finalAmount;
         _appliedPromoCode = null;
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(_promoErrorText(t, 'invalid_code'))),
       );
       return;
     }
     if (offer.finalAmount <= 0) {
       setState(() => _promoBusy = false);
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(t.checkoutPromoZero)),
       );
       return;
@@ -513,7 +520,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _promoCtrl.text = applied;
       }
     });
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(content: Text(t.checkoutPromoApplied)),
     );
   }
@@ -661,7 +669,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       codes = codes.where((c) => c.percent > minPct + 0.0001).toList();
     }
     if (codes.isEmpty) {
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(t.checkoutPromoNone)),
       );
       return;
@@ -1252,7 +1261,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final t = AppLocalizations.of(context)!;
     if (_payLockedByPromoIntent) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(t.checkoutPayLockedUntilPromo)),
       );
       return;
@@ -1262,7 +1272,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         billing.ok &&
         (billing.isTeamMember || billing.billingMode == 'team_member')) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -1276,7 +1287,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     if (!_ensureOnlineBeforePay()) return;
     if (Supabase.instance.client.auth.currentUser == null) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -1305,7 +1317,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 : 'Could not verify Moyasar configuration',
           );
         }
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             duration: const Duration(seconds: 7),
             content: Text(
@@ -1365,7 +1378,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         _mode = 'saved';
         _selectedCardId = '${_cards.first['id']}';
       });
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -1377,7 +1391,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     }
     if (!await _maybeBiometric()) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(t.subscriptionsBiometricFailed)),
       );
       return;
@@ -1473,7 +1488,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         isAr: _isAr,
         maxFractionDigits: 2,
       );
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -1678,7 +1694,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     } else {
       msg = PaymentService.userFacingError(err, isAr: _isAr);
     }
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(content: Text(msg)),
     );
     if (res['ok'] == true) {
@@ -1829,485 +1846,501 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     final body = AbsorbPointer(
       absorbing: _paying || _completionRequestInProgress,
       child: _loading
-        ? const Center(child: AppLogoLoading())
-        : AppKeyboardPad(
-            extra: 16,
-            child: AqarPrimaryScrollScope(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.manual,
-                padding: AppKeyboardInset.scrollViewPadding(
-                  context,
-                  base: const EdgeInsets.all(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SubscriptionUiHelpers.section(
-                      context: context,
-                      title: t.subscriptionsCheckoutTitle,
-                      children: [
-                        SubscriptionUiHelpers.tableRow(
-                          context: context,
-                          label: _isAr ? 'نوع العملية' : 'Payment kind',
-                          value: CheckoutJourney.title(
-                            isAr: _isAr,
-                            kind: _checkoutKind,
-                          ),
-                        ),
-                        SubscriptionUiHelpers.tableRow(
-                          context: context,
-                          label: t.subscriptionsPlanLine,
-                          value: name,
-                        ),
-                        SubscriptionUiHelpers.tableRow(
-                          context: context,
-                          label: t.subscriptionsPeriodLine,
-                          value: widget.period == 'lifetime_one_time'
-                              ? (_isAr ? 'مرة واحدة' : 'One-time')
-                              : widget.period == 'yearly'
-                                  ? t.subscriptionsYearly
-                                  : t.subscriptionsMonthly,
-                        ),
-                        if (_offer != null && _offer!.showBeforeDiscount)
-                          SubscriptionUiHelpers.priceTableRow(
+          ? const Center(child: AppLogoLoading())
+          : AppKeyboardPad(
+              extra: 16,
+              child: AqarPrimaryScrollScope(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.manual,
+                  padding: AppKeyboardInset.scrollViewPadding(
+                    context,
+                    base: const EdgeInsets.all(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SubscriptionUiHelpers.section(
+                        context: context,
+                        title: t.subscriptionsCheckoutTitle,
+                        children: [
+                          SubscriptionUiHelpers.tableRow(
                             context: context,
-                            isAr: _isAr,
-                            label: t.invoiceBreakdownSubtotal,
-                            amount: _offer!.basePrice,
-                          ),
-                        if (_offer != null && _offer!.showAutoPayRow)
-                          SubscriptionUiHelpers.priceTableRow(
-                            context: context,
-                            isAr: _isAr,
-                            label: t.checkoutAutoRenewDiscountPlain,
-                            amount: _offer!.autoPaySar,
-                            negative: true,
-                          ),
-                        if (_offer != null && _offer!.showPromoRow)
-                          SubscriptionUiHelpers.priceTableRow(
-                            context: context,
-                            isAr: _isAr,
-                            label: t.checkoutPromoCodeDiscountPlain,
-                            amount: _offer!.promoDiscountSar,
-                            negative: true,
-                          ),
-                        SubscriptionUiHelpers.priceTableRow(
-                          context: context,
-                          isAr: _isAr,
-                          label: t.subscriptionsTotalLine,
-                          amount: _effectiveChargeForPayment(),
-                          emphasize: true,
-                        ),
-                        if (_allowsAutoPay) ...[
-                          const SizedBox(height: 8),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            visualDensity: VisualDensity.compact,
-                            title: Text(
-                              t.checkoutAutoRenew,
-                              style: SubscriptionUiHelpers.denseLabel(context),
-                            ),
-                            subtitle: _planAutoPayPct > 0
-                                ? Text(
-                                    t.checkoutAutoRenewHint(
-                                      _planAutoPayPct ==
-                                              _planAutoPayPct.roundToDouble()
-                                          ? _planAutoPayPct.toStringAsFixed(0)
-                                          : _planAutoPayPct.toStringAsFixed(1),
-                                    ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  )
-                                : null,
-                            value: _autoRenew,
-                            onChanged: (v) {
-                              setState(() {
-                                _autoRenew = v;
-                                if (v) {
-                                  if (!_promoAlreadyApplied) {
-                                    _promoIntentOpen = false;
-                                    if (!_hasBetterPromoThanAutoPay) {
-                                      _promoCtrl.clear();
-                                    }
-                                  }
-                                } else {
-                                  _promoIntentOpen = false;
-                                }
-                              });
-                              unawaited(_prefetchServerCharge());
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        if (_showBetterPromoHint)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                Text(
-                                  t.checkoutBetterPromoNote,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(fontWeight: FontWeight.w800),
-                                ),
-                                TextButton(
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    visualDensity: VisualDensity.compact,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  onPressed: _openPromoIntent,
-                                  child: Text(t.checkoutWantPromoLink),
-                                ),
-                              ],
-                            ),
-                          ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOut,
-                          alignment: Alignment.topCenter,
-                          child: _showPromoField
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: _promoField(t),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        const SizedBox(height: 4),
-                        SubscriptionUiHelpers.legalNote(
-                          context: context,
-                          isAr: _isAr,
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outlineVariant
-                                .withValues(alpha: 0.7),
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            CheckoutJourney.body(
+                            label: _isAr ? 'نوع العملية' : 'Payment kind',
+                            value: CheckoutJourney.title(
                               isAr: _isAr,
                               kind: _checkoutKind,
                             ),
+                          ),
+                          SubscriptionUiHelpers.tableRow(
+                            context: context,
+                            label: t.subscriptionsPlanLine,
+                            value: name,
+                          ),
+                          SubscriptionUiHelpers.tableRow(
+                            context: context,
+                            label: t.subscriptionsPeriodLine,
+                            value: widget.period == 'lifetime_one_time'
+                                ? (_isAr ? 'مرة واحدة' : 'One-time')
+                                : widget.period == 'yearly'
+                                    ? t.subscriptionsYearly
+                                    : t.subscriptionsMonthly,
+                          ),
+                          if (_offer != null && _offer!.showBeforeDiscount)
+                            SubscriptionUiHelpers.priceTableRow(
+                              context: context,
+                              isAr: _isAr,
+                              label: t.invoiceBreakdownSubtotal,
+                              amount: _offer!.basePrice,
+                            ),
+                          if (_offer != null && _offer!.showAutoPayRow)
+                            SubscriptionUiHelpers.priceTableRow(
+                              context: context,
+                              isAr: _isAr,
+                              label: t.checkoutAutoRenewDiscountPlain,
+                              amount: _offer!.autoPaySar,
+                              negative: true,
+                            ),
+                          if (_offer != null && _offer!.showPromoRow)
+                            SubscriptionUiHelpers.priceTableRow(
+                              context: context,
+                              isAr: _isAr,
+                              label: t.checkoutPromoCodeDiscountPlain,
+                              amount: _offer!.promoDiscountSar,
+                              negative: true,
+                            ),
+                          SubscriptionUiHelpers.priceTableRow(
+                            context: context,
+                            isAr: _isAr,
+                            label: t.subscriptionsTotalLine,
+                            amount: _effectiveChargeForPayment(),
+                            emphasize: true,
+                          ),
+                          if (_allowsAutoPay) ...[
+                            const SizedBox(height: 8),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              title: Text(
+                                t.checkoutAutoRenew,
+                                style:
+                                    SubscriptionUiHelpers.denseLabel(context),
+                              ),
+                              subtitle: _planAutoPayPct > 0
+                                  ? Text(
+                                      t.checkoutAutoRenewHint(
+                                        _planAutoPayPct ==
+                                                _planAutoPayPct.roundToDouble()
+                                            ? _planAutoPayPct.toStringAsFixed(0)
+                                            : _planAutoPayPct
+                                                .toStringAsFixed(1),
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w700),
+                                    )
+                                  : null,
+                              value: _autoRenew,
+                              onChanged: (v) {
+                                setState(() {
+                                  _autoRenew = v;
+                                  if (v) {
+                                    if (!_promoAlreadyApplied) {
+                                      _promoIntentOpen = false;
+                                      if (!_hasBetterPromoThanAutoPay) {
+                                        _promoCtrl.clear();
+                                      }
+                                    }
+                                  } else {
+                                    _promoIntentOpen = false;
+                                  }
+                                });
+                                unawaited(_prefetchServerCharge());
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          if (_showBetterPromoHint)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    t.checkoutBetterPromoNote,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: _openPromoIntent,
+                                    child: Text(t.checkoutWantPromoLink),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOut,
+                            alignment: Alignment.topCenter,
+                            child: _showPromoField
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: _promoField(t),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                          const SizedBox(height: 4),
+                          SubscriptionUiHelpers.legalNote(
+                            context: context,
+                            isAr: _isAr,
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant
+                                  .withValues(alpha: 0.7),
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              CheckoutJourney.body(
+                                isAr: _isAr,
+                                kind: _checkoutKind,
+                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w700,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        t.subscriptionsPaymentMethod,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        CheckoutJourney.surfaceHint(isAr: _isAr),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (!PaymentPlatformDetector.paymentsUiEnabled)
+                        Card(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .errorContainer
+                              .withValues(alpha: 0.55),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              _isAr
+                                  ? 'الدفع غير مهيأ لهذه البيئة. فعّل إعدادات Moyasar أو بوابة الاختبار قبل المتابعة.'
+                                  : 'Payments are not configured for this environment. Configure Moyasar or the test gateway before continuing.',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onErrorContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showAppleWallet || showSamsungWallet) ...[
+                        _buildWalletQuickPayRow(
+                          showApple: showAppleWallet,
+                          showSamsung: showSamsungWallet,
+                          showMada: false,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _isAr
+                              ? 'أو ادفع ببطاقة ائتمان / مدى'
+                              : 'Or pay with a credit / mada card',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (_cards.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Material(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest
+                              .withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => setState(
+                              () => _savedCardsExpanded = !_savedCardsExpanded,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Checkbox(
+                                    value: _mode == 'saved' &&
+                                        (_selectedCardId ?? '').isNotEmpty,
+                                    onChanged: (checked) {
+                                      Map<String, dynamic>? pick;
+                                      for (final raw in _cards) {
+                                        if (PaymentService.isCardExpired(raw)) {
+                                          continue;
+                                        }
+                                        pick = raw;
+                                        break;
+                                      }
+                                      setState(() {
+                                        if (checked == true && pick != null) {
+                                          _mode = 'saved';
+                                          _selectedCardId = '${pick['id']}';
+                                        } else {
+                                          _mode = 'new';
+                                          _selectedCardId = null;
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  Icon(
+                                    Icons.credit_card,
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _isAr
+                                          ? 'بطاقاتي (${_cards.length})'
+                                          : 'My cards (${_cards.length})',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                  Icon(
+                                    _savedCardsExpanded
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_savedCardsExpanded) ...[
+                          const SizedBox(height: 8),
+                          ..._cards.map(_buildSavedCardVisual),
+                        ],
+                        const SizedBox(height: 8),
+                      ],
+                      if (_cards.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            _isAr
+                                ? 'بعد أول دفع تُحفظ بطاقتك هنا للخصم المباشر'
+                                : 'After your first payment, your card appears here for one-tap checkout',
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      height: 1.4,
-                                      fontWeight: FontWeight.w700,
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant,
                                     ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      t.subscriptionsPaymentMethod,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      CheckoutJourney.surfaceHint(isAr: _isAr),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w700,
-                            height: 1.35,
+                      for (final method in otherPaymentMethods)
+                        _paymentOptionTile(
+                          title: PaymentMethodManager.displayName(
+                            method,
+                            isAr: _isAr,
                           ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (!PaymentPlatformDetector.paymentsUiEnabled)
-                      Card(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .errorContainer
-                            .withValues(alpha: 0.55),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          value: PaymentMethodManager.modeKey(method),
+                          icon: PaymentMethodManager.icon(method),
+                        ),
+                      const SizedBox(height: 16),
+                      if (_mode == 'new' && PaymentService.useMoyasarLiveFlow)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Text(
                             _isAr
-                                ? 'الدفع غير مهيأ لهذه البيئة. فعّل إعدادات Moyasar أو بوابة الاختبار قبل المتابعة.'
-                                : 'Payments are not configured for this environment. Configure Moyasar or the test gateway before continuing.',
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onErrorContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
+                                ? 'اضغط «إتمام الدفع» لإدخال بطاقة ائتمان / مدى — تُحفظ تلقائياً للخصم المباشر لاحقاً.'
+                                : 'Tap «Complete payment» to enter a credit / mada card — it saves automatically for one-tap checkout.',
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                           ),
+                        )
+                      else if (_mode == 'new')
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final ok = await PaymentOverlay.push<bool>(
+                              context,
+                              name: '/subscriptions/add-card',
+                              page: AddPaymentCardScreen(lang: widget.lang),
+                            );
+                            if (ok == true) {
+                              await _loadCards();
+                              if (!mounted) return;
+                              AppNotice.offer(
+                                context,
+                                SnackBar(
+                                  content: Text(
+                                    _isAr
+                                        ? 'تم حفظ البطاقة. يمكنك اختيارها من طرق الدفع.'
+                                        : 'Card saved. You can select it from payment methods.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: Icon(appGlyph(Icons.add_card_outlined)),
+                          label: Text(t.subscriptionsAddCard),
                         ),
-                      ),
-                    if (showAppleWallet || showSamsungWallet) ...[
-                      _buildWalletQuickPayRow(
-                        showApple: showAppleWallet,
-                        showSamsung: showSamsungWallet,
-                        showMada: false,
+                      const SizedBox(height: 16),
+                      Text(
+                        PaymentPlainExplain.checkoutTrust(isAr: _isAr),
+                        style: TextStyle(
+                          height: 1.45,
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      Text(
-                        _isAr
-                            ? 'أو ادفع ببطاقة ائتمان / مدى'
-                            : 'Or pay with a credit / mada card',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      if (_payLockedByPromoIntent)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            t.checkoutPayLockedUntilPromo,
+                            style: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Theme.of(context).colorScheme.error,
+                              height: 1.35,
                             ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (_cards.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Material(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => setState(
-                            () => _savedCardsExpanded = !_savedCardsExpanded,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Checkbox(
-                                  value: _mode == 'saved' &&
-                                      (_selectedCardId ?? '').isNotEmpty,
-                                  onChanged: (checked) {
-                                    Map<String, dynamic>? pick;
-                                    for (final raw in _cards) {
-                                      if (PaymentService.isCardExpired(raw)) {
-                                        continue;
+                        ),
+                      FilledButton(
+                        onPressed:
+                            (!PaymentPlatformDetector.paymentsUiEnabled ||
+                                    _paying ||
+                                    _completionRequestInProgress ||
+                                    _payLockedByPromoIntent)
+                                ? null
+                                : () {
+                                    if (_mode == 'saved' &&
+                                        _selectedCardId != null) {
+                                      final row = _cardRowById(_selectedCardId);
+                                      if (row != null &&
+                                          PaymentService.isCardExpired(row)) {
+                                        AppNotice.offer(
+                                          context,
+                                          SnackBar(
+                                            content: Text(
+                                              _isAr
+                                                  ? 'انتهت صلاحية البطاقة المختارة'
+                                                  : 'Selected card has expired',
+                                            ),
+                                          ),
+                                        );
+                                        return;
                                       }
-                                      pick = raw;
-                                      break;
                                     }
-                                    setState(() {
-                                      if (checked == true && pick != null) {
-                                        _mode = 'saved';
-                                        _selectedCardId = '${pick['id']}';
-                                      } else {
-                                        _mode = 'new';
-                                        _selectedCardId = null;
-                                      }
-                                    });
+                                    if (!PaymentService.useMoyasarLiveFlow &&
+                                        _mode == 'saved' &&
+                                        (_selectedCardId == null ||
+                                            _selectedCardId!.isEmpty)) {
+                                      AppNotice.offer(
+                                        context,
+                                        SnackBar(
+                                          content: Text(
+                                            _isAr
+                                                ? 'اختر بطاقة'
+                                                : 'Pick a saved card',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (_shouldUseSavedCardForPayment() &&
+                                        _resolvedSavedCardId() == null) {
+                                      AppNotice.offer(
+                                        context,
+                                        SnackBar(
+                                          content: Text(
+                                            _isAr
+                                                ? 'اختر بطاقة محفوظة'
+                                                : 'Select a saved card',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    unawaited(_complete());
                                   },
-                                ),
-                                Icon(
-                                  Icons.credit_card,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _isAr
-                                        ? 'بطاقاتي (${_cards.length})'
-                                        : 'My cards (${_cards.length})',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                                Icon(
-                                  _savedCardsExpanded
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        child: _paying || _completionRequestInProgress
+                            ? const SizedBox(
+                                height: 22,
+                                width: 22,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(t.subscriptionsPay),
                       ),
-                      if (_savedCardsExpanded) ...[
-                        const SizedBox(height: 8),
-                        ..._cards.map(_buildSavedCardVisual),
-                      ],
-                      const SizedBox(height: 8),
                     ],
-                    if (_cards.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _isAr
-                              ? 'بعد أول دفع تُحفظ بطاقتك هنا للخصم المباشر'
-                              : 'After your first payment, your card appears here for one-tap checkout',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                        ),
-                      ),
-                    for (final method in otherPaymentMethods)
-                      _paymentOptionTile(
-                        title: PaymentMethodManager.displayName(
-                          method,
-                          isAr: _isAr,
-                        ),
-                        value: PaymentMethodManager.modeKey(method),
-                        icon: PaymentMethodManager.icon(method),
-                      ),
-                    const SizedBox(height: 16),
-                    if (_mode == 'new' && PaymentService.useMoyasarLiveFlow)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _isAr
-                              ? 'اضغط «إتمام الدفع» لإدخال بطاقة ائتمان / مدى — تُحفظ تلقائياً للخصم المباشر لاحقاً.'
-                              : 'Tap «Complete payment» to enter a credit / mada card — it saves automatically for one-tap checkout.',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                        ),
-                      )
-                    else if (_mode == 'new')
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final ok = await PaymentOverlay.push<bool>(
-                            context,
-                            name: '/subscriptions/add-card',
-                            page: AddPaymentCardScreen(lang: widget.lang),
-                          );
-                          if (ok == true) {
-                            await _loadCards();
-                            if (!mounted) return;
-                            AppNotice.offer(context, 
-                              SnackBar(
-                                content: Text(
-                                  _isAr
-                                      ? 'تم حفظ البطاقة. يمكنك اختيارها من طرق الدفع.'
-                                      : 'Card saved. You can select it from payment methods.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                        icon: Icon(appGlyph(Icons.add_card_outlined)),
-                        label: Text(t.subscriptionsAddCard),
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      PaymentPlainExplain.checkoutTrust(isAr: _isAr),
-                      style: TextStyle(
-                        height: 1.45,
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_payLockedByPromoIntent)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          t.checkoutPayLockedUntilPromo,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.error,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    FilledButton(
-                      onPressed: (!PaymentPlatformDetector.paymentsUiEnabled ||
-                              _paying ||
-                              _completionRequestInProgress ||
-                              _payLockedByPromoIntent)
-                          ? null
-                          : () {
-                              if (_mode == 'saved' && _selectedCardId != null) {
-                                final row = _cardRowById(_selectedCardId);
-                                if (row != null &&
-                                    PaymentService.isCardExpired(row)) {
-                                  AppNotice.offer(context, 
-                                    SnackBar(
-                                      content: Text(
-                                        _isAr
-                                            ? 'انتهت صلاحية البطاقة المختارة'
-                                            : 'Selected card has expired',
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                              }
-                              if (!PaymentService.useMoyasarLiveFlow &&
-                                  _mode == 'saved' &&
-                                  (_selectedCardId == null ||
-                                      _selectedCardId!.isEmpty)) {
-                                AppNotice.offer(context, 
-                                  SnackBar(
-                                    content: Text(
-                                      _isAr
-                                          ? 'اختر بطاقة'
-                                          : 'Pick a saved card',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              if (_shouldUseSavedCardForPayment() &&
-                                  _resolvedSavedCardId() == null) {
-                                AppNotice.offer(context, 
-                                  SnackBar(
-                                    content: Text(
-                                      _isAr
-                                          ? 'اختر بطاقة محفوظة'
-                                          : 'Select a saved card',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              unawaited(_complete());
-                            },
-                      child: _paying || _completionRequestInProgress
-                          ? const SizedBox(
-                              height: 22,
-                              width: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(t.subscriptionsPay),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
     );
 
     return PaymentPopGuard(
@@ -2355,8 +2388,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(appGlyph(Icons.apple), size: 22),
-                SizedBox(width: 8),
-                Text(
+                const SizedBox(width: 8),
+                const Text(
                   'Apple Pay',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),

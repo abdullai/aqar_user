@@ -1767,7 +1767,7 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
     if (v.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: v));
     if (!context.mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(context,
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(isAr ? 'تم النسخ' : 'Copied'),
@@ -2690,7 +2690,7 @@ class _RealEstateCard extends StatelessWidget {
     if (v.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: v));
     if (!context.mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(context,
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(isAr ? 'تم النسخ' : 'Copied'),
@@ -3793,7 +3793,7 @@ class _RealEstateCard extends StatelessWidget {
                     child: Icon(
                       appGlyph(Icons.verified_rounded),
                       size: 17,
-                      color: Color(0xFF10B981),
+                      color: const Color(0xFF10B981),
                     ),
                   ),
               ],

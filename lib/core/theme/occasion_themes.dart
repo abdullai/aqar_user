@@ -63,7 +63,7 @@ abstract final class OccasionThemeCatalog {
   static const String personalId = 'personal';
 
   static final List<OccasionTemplate> templates = <OccasionTemplate>[
-    OccasionTemplate(
+    const OccasionTemplate(
       id: 'national_day',
       nameAr: 'اليوم الوطني',
       nameEn: 'National Day',
@@ -73,7 +73,7 @@ abstract final class OccasionThemeCatalog {
       icon: Icons.flag_rounded,
       mode: ThemeMode.light,
     ),
-    OccasionTemplate(
+    const OccasionTemplate(
       id: 'founding_day',
       nameAr: 'يوم التأسيس',
       nameEn: 'Founding Day',
@@ -89,11 +89,11 @@ abstract final class OccasionThemeCatalog {
       nameEn: 'Flag Day',
       detailAr: 'أخضر عميق وتباين مرتفع',
       detailEn: 'Deep green with high contrast',
-      seed: Color(0xFF0B3D2E),
+      seed: const Color(0xFF0B3D2E),
       icon: appGlyph(Icons.verified_rounded),
       mode: ThemeMode.system,
     ),
-    OccasionTemplate(
+    const OccasionTemplate(
       id: 'blank',
       nameAr: 'مظهر جديد',
       nameEn: 'New appearance',
@@ -344,7 +344,8 @@ abstract final class OccasionThemeCatalog {
       'name_en': nameEn.trim(),
       'detail_ar': detailAr.trim(),
       'detail_en': detailEn.trim(),
-      'seed_hex': '#${seed.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
+      'seed_hex':
+          '#${seed.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
       'image_url': imageUrl.trim(),
       'brightness': _modeToken(mode),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -410,7 +411,8 @@ abstract final class OccasionThemeCatalog {
   static String _baseKey(String key) => 'occasion_base_$key';
   static String _baseSeedKey(String key) => 'occasion_base_seed_$key';
   static String _methodKey(String key) => 'occasion_method_$key';
-  static String _promptKey(String uid, String id) => 'occasion_prompt_${uid}_$id';
+  static String _promptKey(String uid, String id) =>
+      'occasion_prompt_${uid}_$id';
 
   static ThemeMode _mode(String? raw) {
     switch ((raw ?? '').trim()) {

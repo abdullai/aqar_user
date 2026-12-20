@@ -1,4 +1,5 @@
 import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,7 +7,6 @@ import '../core/l10n/locale_content.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/listing_date_display.dart';
 import 'aqar_marquee_text.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
 
 /// ألوان نصوص مقروءة — تغميق خفيف يوافق بطاقة الرئيسية.
 abstract final class CatalogReadableInk {
@@ -162,7 +162,7 @@ class CatalogEstateCardBody extends StatelessWidget {
                   child: Icon(
                     appGlyph(Icons.verified_rounded),
                     size: 16,
-                    color: Color(0xFF10B981),
+                    color: const Color(0xFF10B981),
                   ),
                 ),
             ],
@@ -197,7 +197,8 @@ class CatalogEstateCardBody extends StatelessWidget {
                       final value = publicId!.trim();
                       await Clipboard.setData(ClipboardData(text: value));
                       if (!context.mounted) return;
-                      AppNotice.offer(context, 
+                      AppNotice.offer(
+                        context,
                         SnackBar(
                           behavior: SnackBarBehavior.floating,
                           content: Text(isAr ? 'تم النسخ' : 'Copied'),

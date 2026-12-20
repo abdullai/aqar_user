@@ -74,6 +74,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// لون التمييز الحي من الثيم (إعدادات + الوضع الليلي).
   Color get _brandPrimary => Theme.of(context).colorScheme.primary;
+  @override
   final _sb = Supabase.instance.client;
   final TextEditingController _homeSearchCtrl = TextEditingController();
   final TextEditingController _myPageSearchCtrl = TextEditingController();
@@ -235,6 +236,7 @@ class _UserDashboardState extends State<UserDashboard>
   int _webTabChildrenHubSig = -1;
   int _webTabChildrenCartSig = -1;
   int _webBuiltActiveTab = -1;
+
   /// آخر رسم للرئيسية كان فارغاً (هياكل). إن وصلت البطاقات بعدها نُعيد الرسم حتى وهي نفس التبويب.
   bool _homeSlotWasEmpty = true;
   String? _lastWebHomePaintSig;
@@ -974,7 +976,10 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   void _flushDeferredQuietPaint() {
-    if (!mounted || !_quietPaintDeferred || _holdTabPaint || _overlayNavDepth > 0) {
+    if (!mounted ||
+        !_quietPaintDeferred ||
+        _holdTabPaint ||
+        _overlayNavDepth > 0) {
       return;
     }
     _quietPaintDeferred = false;
@@ -1274,8 +1279,7 @@ class _UserDashboardState extends State<UserDashboard>
     _bumpDealFeedSurfaces(openCart: openCart && _showBottomNavCart);
     if (openCart && _showBottomNavCart) {
       _dashboardTabWriteAllowed = true;
-      _cartPaneIndex =
-          listing != null ? dealPaneListings : dealPaneRequests;
+      _cartPaneIndex = listing != null ? dealPaneListings : dealPaneRequests;
       _dealSide = dealSideSubmitted;
       _dealAsset = listing != null ? dealAssetListings : dealAssetRequests;
     }
@@ -2929,7 +2933,8 @@ class _UserDashboardState extends State<UserDashboard>
                                         label: _isArabic
                                             ? 'مدفوع / أولوية'
                                             : 'Paid / Priority',
-                                        icon: appGlyph(Icons.workspace_premium_rounded),
+                                        icon: appGlyph(
+                                            Icons.workspace_premium_rounded),
                                         onTap: () {
                                           setModalState(() {
                                             _paidPriorityOnlyFilter =
@@ -3126,23 +3131,24 @@ class _UserDashboardState extends State<UserDashboard>
                                       _scheduleAdvSearchDraftSave(sheet);
                                     },
                                     decoration: InputDecoration(
-                                      prefixIcon: const Icon(Icons.map_outlined),
-                                      hintText: _isArabic ? 'المنطقة' : 'Region',
+                                      prefixIcon:
+                                          const Icon(Icons.map_outlined),
+                                      hintText:
+                                          _isArabic ? 'المنطقة' : 'Region',
                                     ),
                                   ),
                                   const SizedBox(height: 8),
                                   AqarTextFormField(
-                                    initialValue: sheet.city == 'all'
-                                        ? ''
-                                        : sheet.city,
+                                    initialValue:
+                                        sheet.city == 'all' ? '' : sheet.city,
                                     onChanged: (v) {
                                       final next = FindInputGuard.clamp(v);
                                       sheet.city = next.isEmpty ? 'all' : next;
                                       _scheduleAdvSearchDraftSave(sheet);
                                     },
                                     decoration: InputDecoration(
-                                      prefixIcon:
-                                          const Icon(Icons.location_city_outlined),
+                                      prefixIcon: const Icon(
+                                          Icons.location_city_outlined),
                                       hintText: _isArabic ? 'المدينة' : 'City',
                                     ),
                                   ),
@@ -3156,8 +3162,7 @@ class _UserDashboardState extends State<UserDashboard>
                                     decoration: InputDecoration(
                                       prefixIcon:
                                           const Icon(Icons.place_outlined),
-                                      hintText:
-                                          _isArabic ? 'الحي' : 'District',
+                                      hintText: _isArabic ? 'الحي' : 'District',
                                     ),
                                   ),
                                 ],
@@ -3340,7 +3345,8 @@ class _UserDashboardState extends State<UserDashboard>
                                     actionChip(
                                       selected: sheet.purpose == 'rent',
                                       label: _isArabic ? 'إيجار' : 'Rent',
-                                      icon: appGlyph(Icons.calendar_month_outlined),
+                                      icon: appGlyph(
+                                          Icons.calendar_month_outlined),
                                       onTap: () {
                                         setModalState(
                                             () => sheet.purpose = 'rent');
@@ -3498,8 +3504,8 @@ class _UserDashboardState extends State<UserDashboard>
                                         await _exitAdvancedSearchModeFull();
                                       }
                                     },
-                                    icon: Icon(
-                                        appGlyph(Icons.filter_alt_off_outlined)),
+                                    icon: Icon(appGlyph(
+                                        Icons.filter_alt_off_outlined)),
                                     label: Text(
                                       _isArabic
                                           ? 'إنهاء البحث المتقدم'
@@ -5915,9 +5921,8 @@ class _UserDashboardState extends State<UserDashboard>
       }
       return _webTabSlot(i, const SizedBox.shrink());
     });
-    final homePainted = next.isNotEmpty &&
-        prev != null &&
-        !identical(next[0], prev[0]);
+    final homePainted =
+        next.isNotEmpty && prev != null && !identical(next[0], prev[0]);
     if (_holdTabPaint || homePainted || prev == null || !feedChanged) {
       _webTabChildrenFeedSig = feedSig;
     }
@@ -6041,8 +6046,7 @@ class _UserDashboardState extends State<UserDashboard>
       }
       return;
     }
-    final nextTitle =
-        _nestedTitleStack.isEmpty ? null : _nestedTitleStack.last;
+    final nextTitle = _nestedTitleStack.isEmpty ? null : _nestedTitleStack.last;
     if (nextTitle == _nestedShellTitle) return;
     setState(() => _nestedShellTitle = nextTitle);
   }
@@ -6332,7 +6336,9 @@ class _UserDashboardState extends State<UserDashboard>
       _shortsRouteOpen = false;
       final back = _tabBeforeShorts;
       _tabBeforeShorts = null;
-      if (mounted && back != null && (_tabIndex != back || _bottomNavTransientIndex != null)) {
+      if (mounted &&
+          back != null &&
+          (_tabIndex != back || _bottomNavTransientIndex != null)) {
         _holdTabPaint = true;
         setState(() {
           _bottomNavTransientIndex = null;
@@ -6804,7 +6810,8 @@ class _UserDashboardState extends State<UserDashboard>
                   );
               if (!can) {
                 AppHaptics.heavy();
-                AppNotice.offer(context, 
+                AppNotice.offer(
+                  context,
                   SnackBar(
                     content: Text(
                       _isArabic
@@ -7396,7 +7403,7 @@ class _UserDashboardState extends State<UserDashboard>
               key: const ValueKey('dashboard-body-nav'),
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onDashboardScrollForBottomNav,
-                  child: _DashboardTabScope(
+                child: _DashboardTabScope(
                   tabIndex: _tabIndex,
                   bodyEpoch: _dashboardBodyEpoch,
                   quietPaint: _quietPaint,
@@ -7644,7 +7651,8 @@ class _UserDashboardState extends State<UserDashboard>
                                                   size: 20,
                                                 ),
                                               )
-                                            : Icon(appGlyph(Icons.refresh_rounded)),
+                                            : Icon(appGlyph(
+                                                Icons.refresh_rounded)),
                                         label: Text(l10n.retryLabel),
                                       ),
                                     ),
@@ -8040,7 +8048,8 @@ class _UserDashboardState extends State<UserDashboard>
                 icon: Icons.people_outline,
                 mark: DealClaspIcon(
                   size: 24,
-                  color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
+                  color:
+                      _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
                 ),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
@@ -8051,7 +8060,8 @@ class _UserDashboardState extends State<UserDashboard>
                 icon: Icons.people,
                 mark: DealClaspIcon(
                   size: 26,
-                  color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
+                  color:
+                      _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
                 ),
                 badge: _dealsAttentionCount,
                 color: _dealsAttentionCount > 0 ? cartCs.error : _brandPrimary,
@@ -8529,7 +8539,8 @@ class _UserDashboardState extends State<UserDashboard>
     }
 
     final refreshBtn = FilledButton.icon(
-      onPressed: _toolbarRefreshBusy ? null : () => unawaited(runToolbarRefresh()),
+      onPressed:
+          _toolbarRefreshBusy ? null : () => unawaited(runToolbarRefresh()),
       style: compactFilledStyle,
       icon: _toolbarRefreshBusy
           ? const SizedBox(
@@ -9703,8 +9714,7 @@ class _UserDashboardState extends State<UserDashboard>
               onEditMarketRequest: _editMarketRequest,
               onSubmitMarketRequestOffer: _isGuest
                   ? (r) => _showLoginDialog()
-                  : (r) =>
-                      _openMarketRequestDetail(r),
+                  : (r) => _openMarketRequestDetail(r),
               marketRequestPriorityLabel: (r) =>
                   _marketRequestPriorityL10nLabel(l10n, r.requestPriority),
               previouslyOfferedRequest: (id) =>
@@ -11027,9 +11037,8 @@ class _UserDashboardState extends State<UserDashboard>
             dealApplicantCount: _homeRequestApplicantCounts[r.id] ?? 0,
             onOpen: () => _openMarketRequestDetail(r),
             onEditMarketRequest: _editMarketRequest,
-            onSubmitOffer: () => _isGuest
-                ? _showLoginDialog()
-                : _openMarketRequestDetail(r),
+            onSubmitOffer: () =>
+                _isGuest ? _showLoginDialog() : _openMarketRequestDetail(r),
             onCopyMarketRequestWebLink: _copyMarketRequestPublicLink,
             onShareMarketRequestFromCard: _shareMarketRequestFromCard,
           );
@@ -12626,8 +12635,7 @@ class _UserDashboardState extends State<UserDashboard>
       _ss(() {
         _cartPaneIndex = dealPaneCompleted;
         _dealSide = dealSideSubmitted;
-        _dealAsset =
-            deal.isListing ? dealAssetListings : dealAssetRequests;
+        _dealAsset = deal.isListing ? dealAssetListings : dealAssetRequests;
       });
       _showNotification(
         widget.isAr ? 'تم إتمام الصفقة' : 'Deal completed',
@@ -12882,7 +12890,10 @@ class _UserDashboardState extends State<UserDashboard>
         const maxDeals = DealInventoryPolicy.maxActiveDeals;
 
         final incomingRawOffers = _incomingMarketOffersOnMine.where((o) {
-          if ((o['owner_rejection_reason'] ?? '').toString().trim().isNotEmpty) {
+          if ((o['owner_rejection_reason'] ?? '')
+              .toString()
+              .trim()
+              .isNotEmpty) {
             return false;
           }
           if (_dealRowIsInactive(o)) return false;
@@ -12890,8 +12901,12 @@ class _UserDashboardState extends State<UserDashboard>
           if (offerer.isNotEmpty && offerer == _uid) return false;
           return true;
         }).toList(growable: false);
-        final incomingRawListings = _incomingListingReservationsForCart.where((r) {
-          if ((r['owner_rejection_reason'] ?? '').toString().trim().isNotEmpty) {
+        final incomingRawListings =
+            _incomingListingReservationsForCart.where((r) {
+          if ((r['owner_rejection_reason'] ?? '')
+              .toString()
+              .trim()
+              .isNotEmpty) {
             return false;
           }
           if (_dealRowIsInactive(r)) return false;
@@ -12949,9 +12964,8 @@ class _UserDashboardState extends State<UserDashboard>
         }).toList();
         var myActiveListings =
             _cart.where((r) => !_dealRowIsInactive(r)).where((r) {
-          final owner = (r['owner_id'] ?? r['property_owner_id'] ?? '')
-              .toString()
-              .trim();
+          final owner =
+              (r['owner_id'] ?? r['property_owner_id'] ?? '').toString().trim();
           final buyer = (r['user_id'] ?? '').toString().trim();
           if (owner.isNotEmpty && owner == _uid) return false;
           if (owner.isNotEmpty && buyer.isNotEmpty && owner == buyer) {
@@ -13055,9 +13069,8 @@ class _UserDashboardState extends State<UserDashboard>
             excludedMyReservations.length;
 
         final pane = _cartPaneIndex.clamp(0, 3);
-        final side = _dealSide == dealSideSubmitted
-            ? dealSideSubmitted
-            : dealSideMine;
+        final side =
+            _dealSide == dealSideSubmitted ? dealSideSubmitted : dealSideMine;
         final asset = _dealAsset == dealAssetListings
             ? dealAssetListings
             : dealAssetRequests;
@@ -13165,6 +13178,7 @@ class _UserDashboardState extends State<UserDashboard>
             if (cards.isEmpty) laneEmpty(empty) else ...cards,
           ];
         }
+
         final completedMineRequests = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [
@@ -13186,21 +13200,24 @@ class _UserDashboardState extends State<UserDashboard>
         final completedSubmittedListings = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [
-            for (final r in visibleCompletedProps) _buildCompletedPurchaseCard(r),
+            for (final r in visibleCompletedProps)
+              _buildCompletedPurchaseCard(r),
           ],
         );
         final excludedMineRequests = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final o in excludedOffersOnMine)
-              _buildExcludedDealCard(o, isListing: false, isOwnerExcluding: true),
+              _buildExcludedDealCard(o,
+                  isListing: false, isOwnerExcluding: true),
           ],
         );
         final excludedMineListings = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final r in excludedReservationsOnMine)
-              _buildExcludedDealCard(r, isListing: true, isOwnerExcluding: true),
+              _buildExcludedDealCard(r,
+                  isListing: true, isOwnerExcluding: true),
           ],
         );
         final excludedSubmittedRequests = typedLane(
@@ -13447,16 +13464,16 @@ class _UserDashboardState extends State<UserDashboard>
                   (_, 0) => l10nCart.cartLaneExcludedMineHint,
                   _ => l10nCart.cartLaneExcludedSubmittedHint,
                 },
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                        height: 1.35,
-                      ),
-                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      height: 1.35,
+                    ),
               ),
+            ),
             if ((pane == 0 || pane == 1) && side == dealSideSubmitted)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
@@ -14486,8 +14503,7 @@ class _UserDashboardState extends State<UserDashboard>
               onPressed: () {
                 final t = p?.title ??
                     (_isArabic ? 'مراسلة الصفقة' : 'Deal messaging');
-                final publisher =
-                    (p?.publishedByMarketerId ?? '').trim();
+                final publisher = (p?.publishedByMarketerId ?? '').trim();
                 final peer = ownerSide
                     ? applicantId
                     : (publisher.isNotEmpty ? publisher : ownerId);
@@ -14521,8 +14537,8 @@ class _UserDashboardState extends State<UserDashboard>
               : _ReservationAction(
                   kind: _ReservationActionKind.filledDanger,
                   icon: Icons.close,
-              label: AppLocalizations.of(context)!.cartMyOfferCancel,
-              onPressed: () => _cancelReservationFromCart(r),
+                  label: AppLocalizations.of(context)!.cartMyOfferCancel,
+                  onPressed: () => _cancelReservationFromCart(r),
                 ),
       bodyExtra: DealApplicantTransparencyBoard(
         isAr: _isArabic,

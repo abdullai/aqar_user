@@ -1,19 +1,17 @@
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/branding_logo_image.dart';
-import '../widgets/deal_clasp_icon.dart';
 import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/gestures/soft_keyboard_ensure_visible.dart';
-import '../core/listing/listing_media_urls.dart';
 import '../core/listing/in_app_tour.dart';
+import '../core/listing/listing_media_urls.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/navigation/safe_overlay_pop.dart';
 import '../core/shorts/shorts_canned_comments.dart';
@@ -26,10 +24,11 @@ import '../models/property.dart';
 import '../services/shorts_feed_comments_service.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/aqar_text_field.dart';
+import '../widgets/deal_clasp_icon.dart';
+import '../widgets/in_app_tour_viewer.dart';
+import '../widgets/listing_watermark_overlay.dart';
 import '../widgets/shorts_feed_video_player.dart';
 import '../widgets/shorts_tour_pane.dart';
-import '../widgets/listing_watermark_overlay.dart';
-import '../widgets/in_app_tour_viewer.dart';
 
 /// عنصر واحد في فيد الشورتز (إعلان أو طلب سوق).
 class HomeShortsItem {
@@ -485,7 +484,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                       final slides = _slidesFor(item);
                       final slideAt = slides.isEmpty
                           ? 0
-                          : (_slideOf[item.id] ?? 0).clamp(0, slides.length - 1);
+                          : (_slideOf[item.id] ?? 0)
+                              .clamp(0, slides.length - 1);
                       final slide = slides.isEmpty ? null : slides[slideAt];
                       final showTour = slide?.kind == _ShortKind.tour;
                       final showVideo = slide?.kind == _ShortKind.video;
@@ -630,7 +630,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
                                     shadows: [
-                                      Shadow(blurRadius: 8, color: Colors.black54),
+                                      Shadow(
+                                          blurRadius: 8, color: Colors.black54),
                                     ],
                                   ),
                                 ),
@@ -853,7 +854,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                       foregroundColor: Colors.black,
                                       backgroundColor: Colors.white,
                                     ),
-                                    icon: const Icon(Icons.arrow_upward_rounded),
+                                    icon:
+                                        const Icon(Icons.arrow_upward_rounded),
                                     label: Text(
                                       widget.isAr ? 'جديد' : 'New',
                                     ),
@@ -954,8 +956,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     return Material(
       color: on ? Colors.white : Colors.black54,
       borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          onTap: tap,
+      child: InkWell(
+        onTap: tap,
         borderRadius: BorderRadius.circular(999),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

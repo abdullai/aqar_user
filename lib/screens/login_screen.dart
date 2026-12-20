@@ -1,71 +1,70 @@
 // ignore_for_file: unused_element, unused_field
 
-// lib/screens/login_screen.dart
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-
+// lib/screens/login_screen.dart
+import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'package:aqar_user/l10n/app_localizations.dart';
 import 'package:aqar_user/main.dart';
 import 'package:aqar_user/models.dart';
 import 'package:aqar_user/services/ads_service.dart';
 import 'package:aqar_user/services/auth_service.dart';
 import 'package:aqar_user/theme.dart';
-import '../core/auth/login_success_banner.dart';
-import '../widgets/signing_in_overlay.dart';
-import '../core/auth/inactivity_auth_landing.dart';
-import '../core/auth/in_app_otp_handoff.dart';
-import 'package:aqar_user/widgets/app_logo_loading.dart';
-import 'package:aqar_user/widgets/inline_property_video.dart';
-import 'package:aqar_user/widgets/field_group_frame.dart';
 import 'package:aqar_user/widgets/app_about_credits.dart';
+import 'package:aqar_user/widgets/app_logo_loading.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
+import 'package:aqar_user/widgets/field_group_frame.dart';
+import 'package:aqar_user/widgets/inline_property_video.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/auth/auth_challenge_service.dart';
+import '../core/auth/auth_completion_policy.dart';
+import '../core/auth/auth_local_sign_out.dart';
+import '../core/auth/in_app_otp_handoff.dart';
+import '../core/auth/inactivity_auth_landing.dart';
+import '../core/auth/login_method_policy.dart';
+import '../core/auth/login_success_banner.dart';
 import '../core/branding/app_branding.dart';
-import '../core/theme/occasion_themes.dart';
 import '../core/branding/aqar_brand_colors.dart';
 import '../core/config/app_config.dart';
+import '../core/gestures/app_keyboard_inset.dart';
+import '../core/gestures/app_keyboard_stable.dart';
+import '../core/haptics/app_haptics.dart';
 import '../core/input/password_arabic_script_guard.dart';
 import '../core/input/password_field_input_guard.dart';
 import '../core/input/smart_keyboard_formatter.dart';
-import '../core/gestures/app_keyboard_inset.dart';
-import '../core/gestures/app_keyboard_stable.dart';
+import '../core/navigation/post_auth_navigation.dart';
+import '../core/platform/app_surface.dart';
 import '../core/session/app_session.dart';
+import '../core/session/return_after_auth.dart';
 import '../core/session/user_appearance_session.dart';
 import '../core/session/web_session_ttl.dart';
 import '../core/theme/app_appearance_bridge.dart';
-import '../core/session/return_after_auth.dart';
-import '../core/utils/profile_greeting_from_row.dart';
+import '../core/theme/occasion_themes.dart';
 import '../core/utils/compound_display_name.dart';
+import '../core/utils/profile_greeting_from_row.dart';
 import '../services/connectivity_guard.dart';
-import '../services/session_manager.dart';
 import '../services/fast_login_service.dart';
 import '../services/profile_compliance_service.dart';
-import '../core/navigation/post_auth_navigation.dart';
-import '../core/haptics/app_haptics.dart';
-import '../widgets/nafath_login_sheet.dart';
-import '../widgets/foreign_lock_keep_dialog.dart';
-import '../widgets/auth_top_chrome.dart';
-import '../widgets/login_known_user_hero.dart';
-import '../widgets/caps_aware_password_field.dart';
-import '../core/auth/auth_challenge_service.dart';
-import '../core/auth/auth_completion_policy.dart';
-import '../core/auth/login_method_policy.dart';
-import '../core/platform/app_surface.dart';
-import '../core/auth/auth_local_sign_out.dart';
+import '../services/session_manager.dart';
 import '../shared/core/app_flags.dart';
+import '../widgets/auth_top_chrome.dart';
+import '../widgets/caps_aware_password_field.dart';
+import '../widgets/foreign_lock_keep_dialog.dart';
+import '../widgets/login_known_user_hero.dart';
+import '../widgets/nafath_login_sheet.dart';
+import '../widgets/signing_in_overlay.dart';
 import 'verify_screen.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
 
 /// تمرير داخل بطاقة الدخول — بدون شريط (حتى على الويب/سطح المكتب).
 class _LoginScrollBehavior extends AqarAuthScrollBehavior {
@@ -265,7 +264,8 @@ class _LoginScreenState extends State<LoginScreen>
   void _showLoginError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           message,
@@ -1618,7 +1618,8 @@ class _LoginScreenState extends State<LoginScreen>
                                 padH,
                                 padV +
                                     16 +
-                                    AppKeyboardInset.scrollContentBottomOf(context),
+                                    AppKeyboardInset.scrollContentBottomOf(
+                                        context),
                               ),
                               child: Align(
                                 alignment: Alignment.topCenter,
@@ -1912,9 +1913,11 @@ class _LoginScreenState extends State<LoginScreen>
     required VoidCallback? onPressed,
     bool filled = false,
   }) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
     final background = filled ? _bankColor : _fieldFill;
-    final foreground = filled ? Colors.white : (_isLight ? _bankColor : Colors.white);
+    final foreground =
+        filled ? Colors.white : (_isLight ? _bankColor : Colors.white);
     final child = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -1994,7 +1997,8 @@ class _LoginScreenState extends State<LoginScreen>
                     try {
                       Navigator.pushNamed(context, '/register');
                     } catch (_) {
-                      AppNotice.offer(context, 
+                      AppNotice.offer(
+                        context,
                         SnackBar(
                           content: Text(
                             _isAr
@@ -2993,7 +2997,7 @@ class _MawthuqLoginSideIllustration extends StatelessWidget {
                         child: Icon(
                           appGlyph(Icons.verified_rounded),
                           size: 12,
-                          color: Color(0xFF0F766E),
+                          color: const Color(0xFF0F766E),
                         ),
                       ),
                     ),

@@ -275,14 +275,13 @@ class AqarTextFormField extends FormField<String> {
     this.selectAllOnDoubleTap = false,
     this.textCapitalization = TextCapitalization.none,
     this.localeScript,
-    String? initialValue,
+    super.initialValue,
     super.validator,
     super.onSaved,
     super.enabled,
     super.autovalidateMode,
     super.restorationId,
   }) : super(
-          initialValue: initialValue,
           builder: (FormFieldState<String> field) {
             final state = field as _AqarTextFormFieldState;
             final ctx = field.context;
