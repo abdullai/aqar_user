@@ -32,6 +32,7 @@ jobs:
           --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
           --dart-define=MOYASAR_PUBLISHABLE_KEY="${{ secrets.MOYASAR_PUBLISHABLE_KEY }}"
           --dart-define=MOYASAR_CALLBACK_URL="${{ secrets.MOYASAR_CALLBACK_URL }}"
+          --dart-define=GOOGLE_MAPS_WEB_KEY="${{ secrets.GOOGLE_MAPS_WEB_KEY }}"
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
