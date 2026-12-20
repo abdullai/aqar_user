@@ -18,19 +18,32 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // عند وجود حقل notification يرسم النظام الإشعار تلقائياً في الخلفية (Android/iOS).
+  // FCM/OS displays notification payloads automatically in the background;
+  // this handler cannot enforce local preferences before that display.
   if (message.notification != null) return;
 
   final data = message.data;
   if (data.isEmpty) return;
 
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getBool('alerts_master_enabled') == false) return;
-  final conversationId = (data['conversation_id'] ?? '').toString().trim();
-  if (conversationId.isNotEmpty &&
-      prefs.getBool('chat_notifications_enabled') == false) {
+  await prefs.reload();
+  if (prefs.getBool('alerts_master_enabled') == false ||
+      prefs.getBool('alerts_quiet_mode') == true) {
     return;
   }
+  final conversationId = (data['conversation_id'] ?? '').toString().trim();
+  final type = (data['type'] ?? '').toString().toLowerCase();
+  final isChat = conversationId.isNotEmpty ||
+      type.contains('chat') ||
+      type.contains('message');
+  if (isChat && prefs.getBool('chat_notifications_enabled') == false) {
+    return;
+  }
+  final soundEnabled = prefs.getBool(isChat
+          ? 'chat_message_sound_enabled'
+          : 'in_app_notification_sound_enabled') ??
+      true;
+  final vibrationEnabled = prefs.getBool('haptics_enabled') ?? true;
 
   final body = (data['body'] ?? data['body_ar'] ?? '').toString().trim();
   final title = (data['title'] ?? data['title_ar'] ?? AppBranding.brandNameAr)
@@ -41,13 +54,16 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   const lockTitle = 'موثوق لاين';
   const lockBody = 'لديك تنبيه جديد · You have a new alert';
   final kind = (data['kind'] ?? 'property').toString();
-  final threadTag = (data['conversation_id'] ?? data['entity_id'] ?? kind)
-      .toString();
-  final channelId = kind == 'support'
+  final threadTag =
+      (data['conversation_id'] ?? data['entity_id'] ?? kind).toString();
+  final channelBase = kind == 'support'
       ? 'chat_support'
       : kind == 'reservation'
           ? 'chat_reservation'
           : 'chat_property';
+  // Android channel sound/vibration cannot be changed after creation.
+  final channelId =
+      '${channelBase}_s${soundEnabled ? 1 : 0}_v${vibrationEnabled ? 1 : 0}';
 
   const androidInit = AndroidInitializationSettings('@drawable/ic_stat_aqar');
   const iosInit = DarwinInitializationSettings();
@@ -65,11 +81,14 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         AppBranding.brandNameAr,
         description: 'محادثات، حجوزات، وتنبيهات',
         importance: Importance.high,
+        playSound: soundEnabled,
+        enableVibration: vibrationEnabled,
       ),
     );
   }
 
-  final id = message.messageId?.hashCode.abs() ?? DateTime.now().millisecondsSinceEpoch % 100000;
+  final id = message.messageId?.hashCode.abs() ??
+      DateTime.now().millisecondsSinceEpoch % 100000;
 
   await plugin.show(
     id,
@@ -82,6 +101,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         channelDescription: 'محادثات، حجوزات، وتنبيهات',
         importance: Importance.high,
         priority: Priority.high,
+        playSound: soundEnabled,
+        enableVibration: vibrationEnabled,
         icon: 'ic_stat_aqar',
         visibility: NotificationVisibility.private,
         groupKey: threadTag,
@@ -89,7 +110,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
-        presentSound: true,
+        presentSound: soundEnabled,
         presentBadge: true,
         threadIdentifier: threadTag,
       ),

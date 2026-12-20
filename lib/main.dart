@@ -101,11 +101,9 @@ import 'widgets/app_busy_indicator.dart';
 import 'core/branding/app_branding.dart';
 import 'core/platform/app_web_splash.dart';
 import 'core/platform/app_surface.dart';
-import 'core/haptics/app_haptics.dart';
 import 'core/motion/app_motion_policy.dart';
 import 'core/notifications/in_app_notification_catalog.dart';
-import 'core/notifications/in_app_notification_sound.dart';
-import 'core/notifications/chat_message_sound.dart';
+import 'core/settings/device_aware_settings.dart';
 
 // ✅ Notifications
 import 'services/notification_service.dart';
@@ -198,9 +196,7 @@ Future<void> setAppTheme(ThemeMode mode) async {
 }
 
 Future<void> setAppHapticsEnabled(bool enabled) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool(kPrefHapticsEnabled, enabled);
-  AppHaptics.enabled = enabled;
+  await DeviceAwareSettings.instance.setHaptics(enabled);
 }
 
 /// معامل تكبير نص التطبيق (0.85–1.40)، يُحفظ ويُطبَّق على كل الشاشات.
@@ -409,7 +405,6 @@ Future<void> main() async {
 
   langNotifier.value = (savedLang == 'en') ? 'en' : 'ar';
   themeModeNotifier.value = UserAppearanceSession.parseMode(savedTheme);
-  AppHaptics.enabled = prefs.getBool(kPrefHapticsEnabled) ?? true;
   final savedScale = prefs.getDouble(kPrefTextScale);
   textScaleNotifier.value = savedScale == null
       ? 1.0
@@ -419,8 +414,7 @@ Future<void> main() async {
   await Future.wait([
     PropertyTypeCustomRegistry.ensureLoaded(),
     AppMotionPolicy.bootstrap(),
-    InAppNotificationSoundPrefs.loadFromPrefs(),
-    ChatMessageSoundPrefs.loadFromPrefs(),
+    DeviceAwareSettings.instance.load(),
     ListingDateDisplay.loadFromPrefs(),
     loadAppAccentFromPrefs(),
     OccasionThemeCatalog.load(),
@@ -560,7 +554,7 @@ Future<void> main() async {
           },
         ),
       ],
-      child: const AqarUserApp(),
+      child: const DeviceAwareSettingsHost(child: AqarUserApp()),
     ),
   );
 }

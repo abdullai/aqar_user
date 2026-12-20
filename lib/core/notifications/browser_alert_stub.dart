@@ -1,5 +1,9 @@
 Future<bool> requestBrowserAlertPermission() async => false;
 
+bool browserAlertsSupported() => false;
+
+String browserAlertsPermission() => 'default';
+
 bool browserAlertsGranted() => false;
 
 bool browserTabHidden() => false;

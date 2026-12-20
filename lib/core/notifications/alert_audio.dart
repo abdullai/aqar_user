@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
 
 import '../haptics/app_haptics.dart';
 import 'alert_preferences.dart';
@@ -24,7 +24,8 @@ abstract final class AlertAudio {
   static Future<void> play(AlertSoundKind kind) async {
     final allowed = switch (kind) {
       AlertSoundKind.chat => AlertPreferences.chatSoundAllowed,
-      AlertSoundKind.deal || AlertSoundKind.system =>
+      AlertSoundKind.deal ||
+      AlertSoundKind.system =>
         AlertPreferences.alertSoundAllowed,
     };
     if (!allowed) return;
@@ -43,7 +44,9 @@ abstract final class AlertAudio {
 
     try {
       await AppSoundCoordinator.playUiEffect(assetPath: asset, volume: volume);
-    } catch (_) {}
+    } catch (error) {
+      if (kDebugMode) debugPrint('AlertAudio.play: $error');
+    }
 
     if (!kIsWeb && kind == AlertSoundKind.chat) {
       AppHaptics.light();

@@ -281,7 +281,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsInAppNotificationSoundSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Web: in-app chime from app assets. Phone/tablet: short system feedback (haptic + system sound) so it does not fight your notification channel ringtones. Foreground FCM stays silent; background uses system notifications. OTP codes: web plays the app chime plus a banner; phone uses the OTP notification channel (your system sound/vibration).'**
+  /// **'Sound for in-app alerts and background data messages. System settings and notification channels may control other sounds.'**
   String get settingsInAppNotificationSoundSubtitle;
 
   /// No description provided for @settingsChatMessageSoundTitle.
@@ -293,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsChatMessageSoundSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Web: in-app chime from assets. Phone/tablet: light haptic + system click (no bundled WAV). Separate from in-app banner alerts and from push notification sounds.'**
+  /// **'Sound for in-app messages and background data messages. System settings may control automatic notification sounds.'**
   String get settingsChatMessageSoundSubtitle;
 
   /// No description provided for @legalTermsCoachTitle.
@@ -9740,7 +9740,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsQuietModeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Hide in-app banners and silence sounds. Device Do Not Disturb still controls system alerts.'**
+  /// **'Hide in-app alerts and background data messages. Automatic FCM notifications follow system settings.'**
   String get settingsQuietModeSubtitle;
 
   /// No description provided for @settingsChatAlertsTitle.
@@ -9764,7 +9764,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsBrowserAlertsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'When this tab is in the background, show a short alert without the message text. The browser asks for permission once.'**
+  /// **'While the dashboard is open, a background tab may show an alert without message text, subject to browser permission. This does not cover alerts after the site closes.'**
   String get settingsBrowserAlertsSubtitle;
 
   /// No description provided for @alertGroupedSummary.

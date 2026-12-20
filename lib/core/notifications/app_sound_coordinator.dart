@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// منسّق أصول WAV داخل التطبيق (مشغّل واحد + تسلسل) عبر `audioplayers` — ويب وجوال وسطح مكتب
@@ -18,8 +19,11 @@ class AppSoundCoordinator {
     required String assetPath,
     double volume = 0.62,
   }) {
-    final next = _chain.then((_) => _playNow(assetPath: assetPath, volume: volume));
-    _chain = next.catchError((_, __) {});
+    final next =
+        _chain.then((_) => _playNow(assetPath: assetPath, volume: volume));
+    _chain = next.catchError((Object error) {
+      if (kDebugMode) debugPrint('AppSoundCoordinator queue: $error');
+    });
     return next;
   }
 
@@ -32,10 +36,15 @@ class AppSoundCoordinator {
       await _player!.stop();
       await _player!.setVolume(volume.clamp(0.0, 1.0));
       await _player!.play(AssetSource(assetPath));
-    } catch (_) {
+    } catch (error) {
+      if (kDebugMode) debugPrint('AppSoundCoordinator audio: $error');
       try {
-        SystemSound.play(SystemSoundType.click);
-      } catch (_) {}
+        await SystemSound.play(SystemSoundType.click);
+      } catch (fallbackError) {
+        if (kDebugMode) {
+          debugPrint('AppSoundCoordinator fallback: $fallbackError');
+        }
+      }
     }
   }
 }

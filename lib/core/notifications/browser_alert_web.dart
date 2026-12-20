@@ -4,6 +4,10 @@ import 'dart:html' as html;
 
 String? _baseTitle;
 
+bool browserAlertsSupported() => html.Notification.supported;
+
+String browserAlertsPermission() => html.Notification.permission ?? 'default';
+
 Future<bool> requestBrowserAlertPermission() async {
   try {
     if (!html.Notification.supported) return false;

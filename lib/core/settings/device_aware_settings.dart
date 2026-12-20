@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/app_config.dart';
 import '../gestures/keyboard_dismiss_preferences.dart';
 import '../haptics/app_haptics.dart';
 import '../notifications/alert_preferences.dart';
@@ -39,6 +41,8 @@ class DeviceAwareSettings extends ChangeNotifier {
   Future<void> load() async {
     await AlertPreferences.loadFromPrefs();
     await KeyboardDismissPreferences.loadFromPrefs();
+    final prefs = await SharedPreferences.getInstance();
+    AppHaptics.enabled = prefs.getBool(AppConfig.prefHapticsEnabledKey) ?? true;
     _readPrefs();
     _readPlatform();
     await refreshPermissions();
@@ -86,6 +90,13 @@ class DeviceAwareSettings extends ChangeNotifier {
     syncFromMemory();
   }
 
+  Future<void> setHaptics(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConfig.prefHapticsEnabledKey, value);
+    AppHaptics.enabled = value;
+    syncFromMemory();
+  }
+
   Future<void> setKeyboardDismissOnDrag(bool value) async {
     await KeyboardDismissPreferences.setDismissOnDrag(value);
     syncFromMemory();
@@ -113,7 +124,7 @@ class DeviceAwareSettings extends ChangeNotifier {
     } else {
       surface = DeviceSurface.desktop;
     }
-    supportsBrowserNotifications = kIsWeb;
+    supportsBrowserNotifications = kIsWeb && browserAlertsSupported();
     supportsSystemNotifications = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
@@ -128,9 +139,14 @@ class DeviceAwareSettings extends ChangeNotifier {
   Future<DevicePermissionState> _readNotificationPermission() async {
     if (kIsWeb) {
       try {
-        return browserAlertsGranted()
-            ? DevicePermissionState.granted
-            : DevicePermissionState.denied;
+        if (!supportsBrowserNotifications) {
+          return DevicePermissionState.unsupported;
+        }
+        return switch (browserAlertsPermission()) {
+          'granted' => DevicePermissionState.granted,
+          'denied' => DevicePermissionState.denied,
+          _ => DevicePermissionState.unknown,
+        };
       } catch (_) {
         return DevicePermissionState.unknown;
       }
@@ -162,7 +178,8 @@ class DeviceAwareSettingsHost extends StatefulWidget {
   final Widget child;
 
   @override
-  State<DeviceAwareSettingsHost> createState() => _DeviceAwareSettingsHostState();
+  State<DeviceAwareSettingsHost> createState() =>
+      _DeviceAwareSettingsHostState();
 }
 
 class _DeviceAwareSettingsHostState extends State<DeviceAwareSettingsHost>

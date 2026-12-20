@@ -105,14 +105,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationSoundSubtitle =>
-      'Web: in-app chime from app assets. Phone/tablet: short system feedback (haptic + system sound) so it does not fight your notification channel ringtones. Foreground FCM stays silent; background uses system notifications. OTP codes: web plays the app chime plus a banner; phone uses the OTP notification channel (your system sound/vibration).';
+      'Sound for in-app alerts and background data messages. System settings and notification channels may control other sounds.';
 
   @override
   String get settingsChatMessageSoundTitle => 'Chat message sound';
 
   @override
   String get settingsChatMessageSoundSubtitle =>
-      'Web: in-app chime from assets. Phone/tablet: light haptic + system click (no bundled WAV). Separate from in-app banner alerts and from push notification sounds.';
+      'Sound for in-app messages and background data messages. System settings may control automatic notification sounds.';
 
   @override
   String get legalTermsCoachTitle => 'Terms & Conditions';
@@ -5312,7 +5312,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsQuietModeSubtitle =>
-      'Hide in-app banners and silence sounds. Device Do Not Disturb still controls system alerts.';
+      'Hide in-app alerts and background data messages. Automatic FCM notifications follow system settings.';
 
   @override
   String get settingsChatAlertsTitle => 'Chat alerts';
@@ -5326,7 +5326,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsBrowserAlertsSubtitle =>
-      'When this tab is in the background, show a short alert without the message text. The browser asks for permission once.';
+      'While the dashboard is open, a background tab may show an alert without message text, subject to browser permission. This does not cover alerts after the site closes.';
 
   @override
   String alertGroupedSummary(int count) {

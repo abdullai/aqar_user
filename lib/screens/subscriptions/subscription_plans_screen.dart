@@ -1533,8 +1533,6 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                     onPressed: () async {
                                       final sid = '${_current?['id']}';
                                       if (sid.isEmpty) return;
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
                                       final ok =
                                           await SubscriptionCancelFlow.run(
                                         context: context,

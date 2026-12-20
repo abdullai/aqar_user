@@ -105,14 +105,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationSoundSubtitle =>
-      'الويب: نغمة من أصول التطبيق. الهاتف/اللوحي: اهتزاز وصوت نظام قصير حتى لا يتصادم مع نغمات قنوات الإشعارات التي تضبطها. FCM في المقدمة بلا صوت؛ في الخلفية عبر إشعارات النظام. رمز التحقق: الويب ينطق نغمة الأصول مع شريط عائم؛ الجوال عبر قناة OTP (نغمة/اهتزاز النظام).';
+      'صوت التنبيهات داخل التطبيق ولرسائل البيانات في الخلفية. قد تتحكم إعدادات النظام وقنوات الإشعارات بالأصوات الأخرى.';
 
   @override
   String get settingsChatMessageSoundTitle => 'صوت رسائل المحادثة';
 
   @override
   String get settingsChatMessageSoundSubtitle =>
-      'الويب: نغمة من الأصول. الهاتف/اللوحي: اهتزاز خفيف ونقرة نظام (بدون ملف WAV). منفصلة عن شريط الإشعارات الداخلي وأصوات الدفع.';
+      'صوت الرسائل داخل التطبيق ولرسائل البيانات في الخلفية. قد تتحكم إعدادات النظام بأصوات الإشعارات التلقائية.';
 
   @override
   String get legalTermsCoachTitle => 'الشروط والأحكام';
@@ -5260,7 +5260,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsQuietModeSubtitle =>
-      'إخفاء الشريط وكتم الصوت داخل التطبيق. وضع عدم الإزعاج في الجهاز يبقى هو المتحكم بإشعارات النظام.';
+      'إخفاء التنبيهات داخل التطبيق ورسائل البيانات في الخلفية. إشعارات FCM التلقائية تخضع لإعدادات النظام.';
 
   @override
   String get settingsChatAlertsTitle => 'تنبيهات الدردشة';
@@ -5274,7 +5274,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsBrowserAlertsSubtitle =>
-      'عندما يكون التبويب في الخلفية يظهر تنبيه قصير بلا نص الرسالة. المتصفح يطلب الإذن مرة واحدة.';
+      'أثناء فتح لوحة التحكم قد يظهر تنبيه بلا نص الرسالة عند انتقال التبويب للخلفية، حسب إذن المتصفح. لا يشمل الإشعارات بعد إغلاق الموقع.';
 
   @override
   String alertGroupedSummary(int count) {

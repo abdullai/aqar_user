@@ -36,14 +36,14 @@ import '../core/motion/app_motion_policy.dart';
 import '../core/motion/app_motion_prefs.dart';
 import '../core/navigation/safe_overlay_pop.dart';
 import '../core/navigation/support_overlay_route.dart';
-import '../core/notifications/chat_message_sound.dart';
-import '../core/notifications/in_app_notification_sound.dart';
+import '../core/notifications/browser_alert.dart';
 import '../core/onboarding/device_first_run_prefs.dart';
 import '../core/permissions/runtime_permission_helper.dart';
 import '../core/presence/presence_display_prefs.dart';
 import '../core/profile/profile_avatar_hub.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/security/device_display_labels.dart';
+import '../core/settings/device_aware_settings.dart';
 import '../core/theme/app_accent.dart';
 import '../core/theme/occasion_themes.dart';
 import '../core/utils/compound_display_name.dart';
@@ -58,7 +58,6 @@ import '../main.dart'
         langNotifier,
         setAppLang,
         setAppTheme,
-        setAppHapticsEnabled,
         suspendAutoLock,
         themeModeNotifier,
         kPrefBgLockGraceMinutes,
@@ -73,7 +72,6 @@ import '../screens/change_password_screen.dart';
 import '../screens/device_management_page.dart';
 import '../services/account_completion_service.dart';
 import '../services/auth_service.dart';
-import '../services/chat_notification_prefs.dart';
 import '../services/fast_login_service.dart';
 import '../services/org_team_service.dart';
 import '../services/profile_compliance_service.dart';
@@ -216,14 +214,11 @@ class _SettingsPageState extends State<SettingsPage> {
   /// صاحب مؤسسة (مكتب/مؤسسة/شركة) — يظهر روابط إدارة الفريق والمراقبة.
   bool _orgOwner = false;
 
-  bool _chatNotificationsEnabled = true;
-  bool _chatMessageSoundEnabled = true;
+  final DeviceAwareSettings _deviceSettings = DeviceAwareSettings.instance;
 
   /// عرض مدينة الاستكشاف الافتراضية بلسان الواجهة (المفتاح في [SharedPreferences]).
   String _preferredExploreCityDisplay = '';
-  bool _hapticsEnabled = true;
   bool _motionEnabled = true;
-  bool _inAppSoundEnabled = true;
   bool _swipeBackEnabled = true;
   bool _edgeOnlySwipeBack = false;
   bool _keyboardBackEnabled = true;
@@ -278,6 +273,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
 
+    _deviceSettings.addListener(_onDeviceSettingsChanged);
     _loadUser();
     _loadOrgOwnerFlag();
     _loadFastLogin();
@@ -285,11 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _loadGraceMinutes();
     unawaited(_loadDeviceAndAppInfo());
     unawaited(_loadPermissionSummary());
-    unawaited(_loadChatNotificationPref());
-    unawaited(_loadChatMessageSoundPref());
-    unawaited(_loadHapticsPref());
     unawaited(_loadMotionPref());
-    unawaited(_loadInAppSoundPref());
     unawaited(_loadGesturePrefs());
     unawaited(_loadPreferredExploreCity());
     unawaited(_loadLocalReportStats());
@@ -308,6 +300,16 @@ class _SettingsPageState extends State<SettingsPage> {
     } else if (widget.focusQuickLogin) {
       _mobileDetail = _SettingsSection.security;
     }
+  }
+
+  void _onDeviceSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _deviceSettings.removeListener(_onDeviceSettingsChanged);
+    super.dispose();
   }
 
   Future<void> _loadPresenceDisplayPrefs() async {
@@ -1177,22 +1179,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _loadInAppSoundPref() async {
-    await InAppNotificationSoundPrefs.loadFromPrefs();
-    if (!mounted) return;
-    setState(() => _inAppSoundEnabled = InAppNotificationSoundPrefs.isEnabled);
-  }
-
-  Future<void> _loadHapticsPref() async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      final v = p.getBool(AppConfig.prefHapticsEnabledKey) ?? true;
-      AppHaptics.enabled = v;
-      if (!mounted) return;
-      setState(() => _hapticsEnabled = v);
-    } catch (_) {}
-  }
-
   Future<void> _loadMotionPref() async {
     try {
       final v = await AppMotionPrefs.isEnabled();
@@ -1200,20 +1186,6 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) return;
       setState(() => _motionEnabled = v);
     } catch (_) {}
-  }
-
-  Future<void> _loadChatNotificationPref() async {
-    try {
-      final v = await ChatNotificationPrefs.isEnabled();
-      if (!mounted) return;
-      setState(() => _chatNotificationsEnabled = v);
-    } catch (_) {}
-  }
-
-  Future<void> _loadChatMessageSoundPref() async {
-    await ChatMessageSoundPrefs.loadFromPrefs();
-    if (!mounted) return;
-    setState(() => _chatMessageSoundEnabled = ChatMessageSoundPrefs.isEnabled);
   }
 
   Future<void> _loadGraceMinutes() async {
@@ -4061,6 +4033,43 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const Divider(height: 1),
           SwitchListTile(
+            secondary: const Icon(Icons.notifications_outlined),
+            title: Text(t.settingsAlertsMasterTitle),
+            subtitle: Text(t.settingsAlertsMasterSubtitle),
+            value: _deviceSettings.alertsMaster,
+            onChanged: _deviceSettings.setAlertsMaster,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_paused_outlined),
+            title: Text(t.settingsQuietModeTitle),
+            subtitle: Text(t.settingsQuietModeSubtitle),
+            value: _deviceSettings.quietMode,
+            onChanged: _deviceSettings.setQuietMode,
+          ),
+          if (kIsWeb)
+            SwitchListTile(
+              secondary: const Icon(Icons.web_outlined),
+              title: Text(t.settingsBrowserAlertsTitle),
+              subtitle: Text(
+                '${t.settingsBrowserAlertsSubtitle}\n'
+                '${switch (_deviceSettings.notificationPermission) {
+                  DevicePermissionState.granted => t.settingsDevicePermissionGranted,
+                  DevicePermissionState.denied => t.settingsDevicePermissionDenied,
+                  DevicePermissionState.unknown => t.settingsDevicePermissionUnknown,
+                  DevicePermissionState.unsupported => t.settingsDevicePermissionUnsupported,
+                }}',
+              ),
+              value: _deviceSettings.browserAlerts,
+              onChanged: !_deviceSettings.supportsBrowserNotifications &&
+                      !_deviceSettings.browserAlerts
+                  ? null
+                  : (value) async {
+                      if (value) await requestBrowserAlertPermission();
+                      await _deviceSettings.setBrowserAlerts(value);
+                      await _deviceSettings.refreshPermissions();
+                    },
+            ),
+          SwitchListTile(
             secondary: const Icon(Icons.notifications_active_outlined),
             title: Text(t.settingsInAppNotificationSoundTitle),
             subtitle: Text(
@@ -4069,21 +4078,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
-            value: _inAppSoundEnabled,
-            onChanged: (v) async {
-              await InAppNotificationSoundPrefs.setEnabled(v);
-              if (!mounted) return;
-              setState(() => _inAppSoundEnabled = v);
-              _showTempSnack(
-                v
-                    ? (_isAr
-                        ? 'تم تفعيل صوت التنبيهات داخل التطبيق (مؤقتاً حتى ربط الرسائل)'
-                        : 'In-app alert sound enabled (temporary until SMS/push link)')
-                    : (_isAr
-                        ? 'تم إيقاف صوت التنبيهات داخل التطبيق'
-                        : 'In-app alert sound disabled'),
-              );
-            },
+            value: _deviceSettings.alertSound,
+            onChanged: _deviceSettings.setAlertSound,
           ),
           SwitchListTile(
             secondary: const Icon(Icons.volume_up_outlined),
@@ -4094,64 +4090,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
-            value: _chatMessageSoundEnabled,
-            onChanged: (v) async {
-              await ChatMessageSoundPrefs.setEnabled(v);
-              if (!mounted) return;
-              setState(() => _chatMessageSoundEnabled = v);
-              _showTempSnack(
-                v
-                    ? (_isAr
-                        ? 'تم تفعيل صوت رسائل الدردشة (إعداد مؤقت)'
-                        : 'Chat message sound enabled (temporary setting)')
-                    : (_isAr
-                        ? 'تم إيقاف صوت رسائل الدردشة'
-                        : 'Chat message sound disabled'),
-              );
-            },
+            value: _deviceSettings.chatSound,
+            onChanged: _deviceSettings.setChatSound,
           ),
-          if (_isMobile)
-            SwitchListTile(
-              secondary: const Icon(Icons.chat_outlined),
-              title: Text(
-                _isAr ? 'تنبيهات رسائل الدردشة' : 'Chat message alerts',
-              ),
-              subtitle: Text(
-                _isAr
-                    ? 'إعداد مؤقت — سيُربط لاحقاً بالرسائل النصية/الإشعارات. عند وصول رسالة أثناء استخدام التطبيق.'
-                    : 'Temporary setting — later linked to SMS/push. When a message arrives while the app is open.',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              value: _chatNotificationsEnabled,
-              onChanged: (v) async {
-                await ChatNotificationPrefs.setEnabled(v);
-                if (!mounted) return;
-                setState(() => _chatNotificationsEnabled = v);
-                _showTempSnack(
-                  v
-                      ? (_isAr
-                          ? 'تم تفعيل تنبيهات الدردشة مؤقتاً'
-                          : 'Chat alerts enabled temporarily')
-                      : (_isAr
-                          ? 'تم إيقاف تنبيهات الدردشة'
-                          : 'Chat alerts disabled'),
-                );
-              },
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Text(
-                _isAr
-                    ? 'تنبيهات الدردشة والرسائل النصية على الويب مؤقتة حالياً؛ راجع إعدادات المتصفح. الربط الكامل بالرسائل قادم.'
-                    : 'Web chat/SMS alerts are temporary for now; check browser settings. Full SMS linking is coming.',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ),
+          SwitchListTile(
+            secondary: const Icon(Icons.chat_outlined),
+            title: Text(t.settingsChatAlertsTitle),
+            subtitle: Text(t.settingsChatAlertsSubtitle),
+            value: _deviceSettings.chatAlerts,
+            onChanged: _deviceSettings.setChatAlerts,
+          ),
         ],
       ),
     );
@@ -4529,11 +4477,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
-              value: _hapticsEnabled,
+              value: _deviceSettings.haptics,
               onChanged: (v) async {
-                await setAppHapticsEnabled(v);
-                if (!mounted) return;
-                setState(() => _hapticsEnabled = v);
+                await _deviceSettings.setHaptics(v);
                 if (v) AppHaptics.light();
               },
             ),
