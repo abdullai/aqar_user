@@ -1,4 +1,4 @@
-﻿library user_dashboard;
+library user_dashboard;
 
 // =============================
 // IMPORTS
@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../core/navigation/safe_pop.dart';
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
 import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:aqar_user/core/icons/app_glyph.dart';
