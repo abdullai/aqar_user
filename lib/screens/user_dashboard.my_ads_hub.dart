@@ -1965,7 +1965,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
             actions: [
               FilledButton(
                 onPressed: checked
-                    ? () => Navigator.of(ctx, rootNavigator: true).pop(true)
+                    ? () => SafePop.pop(ctx, useRootNavigator: true, result: true)
                     : null,
                 child: Text(widget.isAr ? 'حفظ التعهد' : 'Save the pledge'),
               ),
@@ -11994,7 +11994,7 @@ class _PublishMarketingListingDialogState
     try {
       await widget.onPublish(_license, _nid);
       if (!mounted) return;
-      Navigator.of(context).pop();
+      SafePop.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -12031,7 +12031,7 @@ class _PublishMarketingListingDialogState
   void _closeAndClear() {
     _licenseCtrl.clear();
     _nidCtrl.clear();
-    Navigator.of(context).pop();
+    SafePop.pop(context);
   }
 
   Widget _buildFormFields(BuildContext context, bool ar, ColorScheme cs) {

@@ -78,21 +78,28 @@ extension _UserDashboardStateActions on _UserDashboardState {
       );
       return;
     }
-    if (res == 'closed') {
+    void restoreOriginTab({bool force = false}) {
       final origin = _tabBeforePlusComposer;
-      if (origin != null && origin != _tabIndex) {
+      _tabBeforePlusComposer = null;
+      if (origin == null || !mounted) return;
+      if (force || _tabIndex != origin) {
         _ss(() {
           _tabIndex = origin;
           _bottomNavTransientIndex = null;
           if (kIsWeb) _webVisitedTabs.add(origin);
         });
       }
+    }
+
+    if (res == 'closed') {
+      restoreOriginTab();
       return;
     }
     final published = res == true ||
         res == 'home' ||
         (res is PostPublishNavResult && res.revealOnHome);
     if (res == 'another') {
+      restoreOriginTab();
       unawaited(_reloadAll());
       return;
     }
@@ -104,19 +111,18 @@ extension _UserDashboardStateActions on _UserDashboardState {
                 kind: PostPublishKind.liveHome,
               ),
       );
+      restoreOriginTab();
       unawaited(_reloadAll());
       return;
     }
     if (res is PostPublishNavResult &&
         res.kind == PostPublishKind.marketingDesk) {
       _surfaceUnlicensedOnAdvertiserTab();
+      restoreOriginTab();
       unawaited(_reloadAll());
       return;
     }
-    final origin = _tabBeforePlusComposer;
-    if (origin != null && mounted && _tabIndex != origin) {
-      _ss(() => _tabIndex = origin);
-    }
+    restoreOriginTab();
   }
 
   /// إعلان مرخّص: يظهر أعلى الرئيسية فوراً، والتحميل يكمل في الخلفية.
