@@ -4274,20 +4274,12 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   bool _myAdsHubDataLoadStarted = false;
-  DateTime? _lastMyAdsHubEnsureAt;
 
+  /// فتح «صفحتي» فوراً بالكاش/الهيكل — الشبكة كلها في الخلفية (لا await 5ث).
   Future<void> _ensureMyAdsHubDataLoaded({bool force = false}) async {
     if (_isGuest || !mounted) return;
-    final now = DateTime.now();
-    if (!force &&
-        _myAdsHubDataLoadStarted &&
-        _lastMyAdsHubEnsureAt != null &&
-        now.difference(_lastMyAdsHubEnsureAt!) < const Duration(seconds: 3)) {
-      return;
-    }
     if (!force && _myAdsHubDataLoadStarted) return;
     _myAdsHubDataLoadStarted = true;
-    _lastMyAdsHubEnsureAt = now;
     WebBootstrapDiag.start('my_ads.lazy');
     try {
       _ensureSubTabControllers();
