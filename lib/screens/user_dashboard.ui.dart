@@ -4318,7 +4318,25 @@ class _UserDashboardState extends State<UserDashboard>
     if (mounted) setState(() {});
   }
 
+  Future<void>? _myAdsHubBgInFlight;
+
   Future<void> _loadMyAdsHubDataInBackground({required bool force}) async {
+    if (_isGuest || !mounted) return;
+    if (_myAdsHubBgInFlight != null && !force) {
+      return _myAdsHubBgInFlight;
+    }
+    final fut = _runMyAdsHubDataInBackground(force: force);
+    _myAdsHubBgInFlight = fut;
+    try {
+      await fut;
+    } finally {
+      if (identical(_myAdsHubBgInFlight, fut)) {
+        _myAdsHubBgInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _runMyAdsHubDataInBackground({required bool force}) async {
     try {
       final roleFut = _accountRoleLoaded
           ? Future<void>.value()
