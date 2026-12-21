@@ -51,8 +51,17 @@ class PaymentService {
   User? get _user => _sb.auth.currentUser;
 
   /// مفتاح `pk_test_…` أو `pk_live_…` من لوحة ميسّر (قابل للنشر فقط — لا تضع المفتاح السري هنا).
+  static String _envOrDefine(String key, String definedValue) {
+    final d = definedValue.trim();
+    if (d.isNotEmpty) return d;
+    return (dotenv.env[key] ?? '').trim();
+  }
+
   static String? get moyasarPublishableKey {
-    final k = (dotenv.env['MOYASAR_PUBLISHABLE_KEY'] ?? '').trim();
+    final k = _envOrDefine(
+      'MOYASAR_PUBLISHABLE_KEY',
+      const String.fromEnvironment('MOYASAR_PUBLISHABLE_KEY'),
+    );
     return k.isEmpty ? null : k;
   }
 
@@ -115,18 +124,18 @@ class PaymentService {
 
   /// معرّف التاجر في Apple (مطلوب لـ Apple Pay مع ميسّر).
   static String? get moyasarApplePayMerchantId {
-    final k = (dotenv.env['MOYASAR_APPLE_PAY_MERCHANT_ID'] ?? '').trim();
+    final k = _envOrDefine('MOYASAR_APPLE_PAY_MERCHANT_ID', const String.fromEnvironment('MOYASAR_APPLE_PAY_MERCHANT_ID'));
     return k.isEmpty ? null : k;
   }
 
   static String? get moyasarSamsungPayServiceId {
-    final k = (dotenv.env['MOYASAR_SAMSUNG_PAY_SERVICE_ID'] ?? '').trim();
+    final k = _envOrDefine('MOYASAR_SAMSUNG_PAY_SERVICE_ID', const String.fromEnvironment('MOYASAR_SAMSUNG_PAY_SERVICE_ID'));
     return k.isEmpty ? null : k;
   }
 
   /// رابط callback لـ 3DS (يجب أن يكون https؛ يُعرَّف في لوحة ميسّر/التوثيق عند الحاجة).
   static void configureMoyasarCallbackUrlFromEnv() {
-    final u = (dotenv.env['MOYASAR_CALLBACK_URL'] ?? '').trim();
+    final u = _envOrDefine('MOYASAR_CALLBACK_URL', const String.fromEnvironment('MOYASAR_CALLBACK_URL'));
     if (u.isNotEmpty) {
       PaymentConfig.callbackUrl = u;
     }
