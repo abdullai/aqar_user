@@ -411,7 +411,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       },
       onOfferSubmitted: () {
         if (!mounted) return;
-        Navigator.of(context).pop();
+        SafePop.pop(context, useRootNavigator: useRootNavigator);
         _ss(() => _commitDealCardOffHome(request: row));
         unawaited(Future.wait([
           _loadCart(force: true),
