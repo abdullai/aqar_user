@@ -75,6 +75,13 @@ class AdItem {
 
   /// رابط فيديو الغلاف/العقار (مثل `properties.video_url`)
   String? videoUrl;
+  String? mediaKind;
+  String? mediaPath;
+  String? mediaUrl;
+  String? mediaAltAr;
+  String? mediaAltEn;
+  String? socialUrl;
+  String? placement;
 
   /// مصدر حالة العقار (اختياري): internal | external | mixed
   String statusSource;
@@ -108,6 +115,13 @@ class AdItem {
     this.verifiedAt,
     List<String>? images,
     this.videoUrl,
+    this.mediaKind,
+    this.mediaPath,
+    this.mediaUrl,
+    this.mediaAltAr,
+    this.mediaAltEn,
+    this.socialUrl,
+    this.placement,
     this.statusSource = 'internal',
     this.statusNote,
   }) : images = images ?? const [];
@@ -175,6 +189,7 @@ class AdItem {
         'verifiedAt': verifiedAt?.toIso8601String(),
         'images': images,
         'videoUrl': videoUrl,
+        'mediaUrl': mediaUrl,
         'statusSource': statusSource,
         'statusNote': statusNote,
       };
@@ -250,6 +265,7 @@ class AdItem {
       verifiedAt: toDateTimeOrNull(j['verifiedAt'] ?? j['verified_at']),
       images: toStringList(j['images']),
       videoUrl: trimOrNull(j['videoUrl'] ?? j['video_url']),
+      mediaUrl: trimOrNull(j['mediaUrl'] ?? j['media_url']),
       statusSource:
           (j['statusSource'] ?? j['status_source'] ?? 'internal').toString(),
       statusNote: trimOrNull(j['statusNote'] ?? j['status_note']),

@@ -7442,7 +7442,7 @@ class _UserDashboardState extends State<UserDashboard>
         ),
       ),
       floatingActionButton: _showBottomNavAddSlot &&
-              !_bottomNavSlideVisible &&
+              (useSideNav || !_bottomNavSlideVisible) &&
               MediaQuery.viewInsetsOf(context).bottom < 80 &&
               !_showDashboardOnboarding &&
               !_savedSearchesOpen &&

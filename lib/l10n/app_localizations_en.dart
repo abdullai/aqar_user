@@ -3744,6 +3744,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get opsDeskAdPublish => 'Publish ad';
 
   @override
+  String get opsDeskAdNew => 'Add new ad';
+
+  @override
   String get opsDeskNoticeUserId => 'Recipient';
 
   @override

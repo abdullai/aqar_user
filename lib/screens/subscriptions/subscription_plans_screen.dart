@@ -54,7 +54,8 @@ class SubscriptionPlansScreen extends StatefulWidget {
       _SubscriptionPlansScreenState();
 }
 
-class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
+class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
+    with WidgetsBindingObserver {
   static final Set<String> _trialNoticeDismissedUntilLogin = {};
 
   final _svc = SubscriptionService(Supabase.instance.client);
@@ -67,8 +68,14 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   bool _trialAlreadyUsed = true;
   bool _trialNoticeHiddenForever = false;
   StreamSubscription<AuthState>? _trialAuthSubscription;
+  StreamSubscription<Map<String, dynamic>>? _subscriptionEvents;
   SubscriptionBillingContext? _billingCtx;
+  String? _resolvedSubscriptionUserId;
+  String? _loadedAuthUserId;
+  bool _subscriptionLoadFailed = false;
+  int _loadGeneration = 0;
   bool _teamNoteDismissed = false;
+  bool _checkoutOpen = false;
 
   bool get _isAr => widget.lang.toLowerCase() != 'en';
 
@@ -123,7 +130,18 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   }
 
   SubscriptionBillingContext? get _ctx =>
-      _isPhotographerPlan ? null : (_billingCtx ?? widget.billingContext);
+      _isPhotographerPlan ? null : _billingCtx;
+
+  bool get _purchaseStateReady {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    return SubscriptionUiHelpers.canShowPurchaseActions(
+      userId: uid,
+      resolvedUserId: _resolvedSubscriptionUserId,
+      subscriptionLoadFailed: _subscriptionLoadFailed,
+      requiresBillingContext: !_isPhotographerPlan,
+      billingContextReady: _ctx?.ok == true,
+    );
+  }
 
   bool get _isMarketingRole =>
       AppRoleHelper.isMarketingAccountType(widget.accountType);
@@ -146,15 +164,21 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   /// التجربة فعّالة الآن لهذا المستخدم.
   bool get _hasActiveTrial => SubscriptionService.isActiveTrial(_current);
 
+  bool get _hasVerifiedActivePaidSubscription =>
+      _inPaidPeriod(_current) ||
+      (_ctx?.ok == true && _ctx!.hasActivePaidSubscription);
+
   /// بانر «جرّب 3 أيام» — متاح للأدوار التسويقية وللفرد بعد ترحيل v6.
   /// يُخفى عن: من له اشتراك مدفوع فعّال، من سبق له استهلاك التجربة.
   bool get _showTrialBanner {
     if (_loading) return false;
+    if (!_purchaseStateReady) return false;
     if (widget.marketOfferPlansOnly) return false;
     if (!_isTrialEligibleAccount) return false;
     final c = _ctx;
     if (c != null && c.ok) {
       return c.canShowTrialTab &&
+          !c.hasActivePaidSubscription &&
           (_current == null ||
               !SubscriptionService.subscriptionRowInPaidAccess(_current));
     }
@@ -212,23 +236,51 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _trialAuthSubscription =
         Supabase.instance.client.auth.onAuthStateChange.listen((event) {
       if (event.event == AuthChangeEvent.signedOut) {
         _trialNoticeDismissedUntilLogin.clear();
+        _loadGeneration++;
+        if (mounted) {
+          setState(() {
+            _loadedAuthUserId = '';
+            _resolvedSubscriptionUserId = null;
+            _subscriptionLoadFailed = false;
+            _current = null;
+            _billingCtx = null;
+            _plans = [];
+          });
+        }
         return;
       }
       if (event.event == AuthChangeEvent.signedIn ||
           event.event == AuthChangeEvent.initialSession) {
         final uid = event.session?.user.id;
-        if (uid != null) _trialNoticeDismissedUntilLogin.remove(uid);
+        if (uid != null) {
+          _trialNoticeDismissedUntilLogin.remove(uid);
+          SubscriptionService.ensureRealtimeChannelFor(
+            Supabase.instance.client,
+            uid,
+          );
+        }
         if (mounted) unawaited(_load());
       }
     });
+    _subscriptionEvents = SubscriptionService.subscriptionEvents.listen((_) {
+      if (mounted) unawaited(_load(silent: true));
+    });
     SubscriptionService.invalidateSubscriptionCache();
     final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
-    final cached = SubscriptionService
-        .planCatalogMemory[SubscriptionService.planCatalogKey(uid, widget.accountType)];
+    if (uid.isNotEmpty) {
+      SubscriptionService.ensureRealtimeChannelFor(
+        Supabase.instance.client,
+        uid,
+      );
+    }
+    _loadedAuthUserId = uid;
+    final cached = SubscriptionService.planCatalogMemory[
+        SubscriptionService.planCatalogKey(uid, widget.accountType)];
     if (cached != null && cached.isNotEmpty) {
       _plans = List<Map<String, dynamic>>.from(cached);
       _loading = false;
@@ -238,13 +290,35 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _trialAuthSubscription?.cancel();
+    _subscriptionEvents?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_load(silent: true));
+    }
+  }
+
   Future<void> _load({bool silent = false}) async {
+    final generation = ++_loadGeneration;
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (_loadedAuthUserId != uid) {
+      _current = null;
+      _billingCtx = null;
+      _plans = [];
+      _plansLoadFailed = false;
+    }
+    _loadedAuthUserId = uid;
     final quiet = silent || _plans.isNotEmpty;
-    if (!quiet) setState(() => _loading = true);
+    setState(() {
+      _resolvedSubscriptionUserId = null;
+      _subscriptionLoadFailed = false;
+      if (!quiet) _loading = true;
+    });
 
     // عرض الباقات يجب ألا يتعطّل بسبب فشل جلب الاشتراك الحالي أو سياق الفوترة
     // (resolveBillingContext قد يفشل/يتأخّر بعد تخصيص الدفع حسب المستخدم).
@@ -264,34 +338,42 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     }
 
     Map<String, dynamic>? cur;
-    try {
-      cur = _isPhotographerPlan
-          ? await _svc.getCurrentSubscriptionForPlanUserType('photographer')
-          : await _svc.getCurrentSubscription(
-              organizationId: widget.organizationId,
-            );
-    } catch (_) {
-      cur = null;
+    var subscriptionLoadFailed = uid.isEmpty;
+    if (uid.isNotEmpty) {
+      try {
+        cur = await _svc.getVerifiedCurrentSubscription(
+          organizationId: _isPhotographerPlan ? null : widget.organizationId,
+          planUserType: _isPhotographerPlan ? 'photographer' : null,
+        );
+      } catch (e, st) {
+        debugPrint(
+            '[SubscriptionPlans] current subscription load failed: $e\n$st');
+        subscriptionLoadFailed = true;
+      }
     }
 
     SubscriptionBillingContext? ctx;
-    try {
-      ctx = _isPhotographerPlan
-          ? null
-          : widget.billingContext != null && widget.billingContext!.ok
-              ? widget.billingContext
-              : await _svc.resolveBillingContext();
-    } catch (_) {
-      ctx = null;
+    if (!_isPhotographerPlan && uid.isNotEmpty) {
+      try {
+        ctx = await _svc.resolveBillingContext();
+        if (!ctx.ok) {
+          debugPrint(
+            '[SubscriptionPlans] billing context unavailable: ${ctx.error ?? 'unknown'}',
+          );
+          subscriptionLoadFailed = true;
+        }
+      } catch (e, st) {
+        debugPrint('[SubscriptionPlans] billing context load failed: $e\n$st');
+        subscriptionLoadFailed = true;
+      }
     }
 
-    if (!mounted) return;
+    if (!_isCurrentLoad(generation, uid)) return;
 
     // «التجربة مستهلكة» — لا تُظهر أثناء تجربة فعّالة أو إذا لم يُثبت الاستخدام بعد.
     var used = false;
     if (ctx != null && ctx.ok) {
       used = ctx.trialUsedBySelf;
-      _billingCtx = ctx;
     } else if (_isTrialEligibleAccount) {
       try {
         used = _isPhotographerPlan
@@ -302,7 +384,6 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       }
     }
 
-    final uid = Supabase.instance.client.auth.currentUser?.id ?? '';
     var hideTrialNoticeForever = false;
     if (uid.isNotEmpty) {
       try {
@@ -311,6 +392,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
             prefs.getBool('trial_exhausted_notice_hidden_$uid') ?? false;
       } catch (_) {}
     }
+    if (!_isCurrentLoad(generation, uid)) return;
 
     var visible = plans;
     if (widget.marketOfferPlansOnly) {
@@ -321,7 +403,9 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     }
 
     final uidKey = Supabase.instance.client.auth.currentUser?.id ?? '';
-    if (uidKey.isNotEmpty && visible.isNotEmpty && !widget.marketOfferPlansOnly) {
+    if (uidKey.isNotEmpty &&
+        visible.isNotEmpty &&
+        !widget.marketOfferPlansOnly) {
       SubscriptionService.planCatalogMemory[SubscriptionService.planCatalogKey(
         uidKey,
         widget.accountType,
@@ -332,10 +416,20 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       _plans = visible;
       _plansLoadFailed = plansLoadFailed;
       _current = cur;
+      _billingCtx = ctx;
       _trialAlreadyUsed = used;
       _trialNoticeHiddenForever = hideTrialNoticeForever;
+      _subscriptionLoadFailed = subscriptionLoadFailed;
+      _resolvedSubscriptionUserId =
+          subscriptionLoadFailed || uid.isEmpty ? null : uid;
       _loading = false;
     });
+  }
+
+  bool _isCurrentLoad(int generation, String uid) {
+    return mounted &&
+        generation == _loadGeneration &&
+        (Supabase.instance.client.auth.currentUser?.id ?? '') == uid;
   }
 
   Future<void> _dismissTrialExhaustedBadge() async {
@@ -475,7 +569,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     SubscriptionService.invalidateSubscriptionCache();
     setState(() => _activatingTrial = false);
     if (ok) {
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(_isPhotographerPlan
               ? (_isAr
@@ -671,7 +766,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(appGlyph(Icons.groups_2_outlined), size: 20, color: cs.error),
+              Icon(appGlyph(Icons.groups_2_outlined),
+                  size: 20, color: cs.error),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -894,6 +990,21 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     await _load(silent: true);
   }
 
+  Future<void> _openCheckout(PaymentCheckoutScreen page) async {
+    if (_checkoutOpen || !_purchaseStateReady) return;
+    setState(() => _checkoutOpen = true);
+    try {
+      final ok = await PaymentOverlay.push<bool>(
+        context,
+        name: '/subscriptions/checkout',
+        page: page,
+      );
+      await _afterCheckoutPop(ok);
+    } finally {
+      if (mounted) setState(() => _checkoutOpen = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
@@ -903,7 +1014,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     }
     return AqarPrimaryScrollScope(
       child: RefreshIndicator(
-      notificationPredicate: ViewportScrollPolicy.deliberatePull,
+        notificationPredicate: ViewportScrollPolicy.deliberatePull,
         onRefresh: _load,
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
@@ -1005,9 +1116,11 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                       : 'One-time payment with a limited deal balance for market requests — no renewal, no time expiry.')
                   : _period == 'monthly'
                       ? (_isAr
-                          ? 'الفوترة الشهرية هي الافتراضية. السنوي أوفر بنسبة ٢٠٪ إن ناسبك الالتزام.'
-                          : 'Monthly is the default. Yearly saves 20% if you prefer an annual commitment.')
-                      : t.subscriptionsYearlyDiscountNote,
+                          ? 'الفوترة الشهرية هي الافتراضية. يظهر السعر السنوي الفعلي بجوار كل باقة.'
+                          : 'Monthly is the default. Each plan shows its configured yearly price.')
+                      : (_isAr
+                          ? 'السعر السنوي بجوار كل باقة هو سعرها لهذه الفترة.'
+                          : 'The yearly price shown on each plan is its price for this billing period.'),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
                   ),
@@ -1045,6 +1158,43 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
             if (_ctx?.falWarnsSoon == true || _paymentBlockedByFal)
               _falComplianceBanner(cs),
             if (_hasActiveTrial) _activeTrialBanner(cs),
+            if (Supabase.instance.client.auth.currentUser != null &&
+                !_purchaseStateReady)
+              Card(
+                color: _subscriptionLoadFailed
+                    ? cs.errorContainer.withValues(alpha: 0.55)
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                margin: const EdgeInsets.only(bottom: 14),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _subscriptionLoadFailed
+                            ? (_isAr
+                                ? 'تعذّر التحقق من اشتراكك وصلاحية الفوترة؛ أُخفيت خيارات الشراء.'
+                                : 'Your subscription and billing permissions could not be verified; purchase actions are hidden.')
+                            : (_isAr
+                                ? 'جارٍ التحقق من اشتراكك وصلاحية الفوترة قبل عرض خيارات الشراء.'
+                                : 'Verifying your subscription and billing permissions before showing purchase actions.'),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      if (_subscriptionLoadFailed) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(
+                              _isAr ? 'إعادة التحقق' : 'Retry verification'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             if (_showTrialBanner) ...[
               Card(
                 color: cs.primaryContainer.withValues(alpha: 0.45),
@@ -1061,8 +1211,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                           Expanded(
                             child: Text(
                               _isAr
-                                  ? 'جرّب ${AppBranding.shortNameAr} ٣ أيام مجاناً'
-                                  : 'Try ${AppBranding.shortNameEn} free for 3 days',
+                                  ? 'هديتك: جرّب ${AppBranding.shortNameAr} ٣ أيام مجاناً'
+                                  : 'Your gift: try ${AppBranding.shortNameEn} free for 3 days',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
@@ -1168,16 +1318,21 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                   isAddon && CheckoutJourney.isStandaloneOperationCredit(p);
               final addonNeedsMainPlan = isAddon &&
                   !isStandaloneOneTimeCredit &&
-                  !_inPaidPeriod(_current);
+                  !_hasVerifiedActivePaidSubscription;
               final sameCurrentPlan = curId.isNotEmpty && curId == id;
-              final blockedLowerMain = _inPaidPeriod(_current) &&
-                  !isCurrent &&
-                  !sameCurrentPlan &&
-                  !canUpgrade &&
-                  !isAddon;
+              final contextHasActivePaidSubscription =
+                  _ctx?.ok == true && _ctx!.hasActivePaidSubscription;
+              final activeSubscriptionDetailsUnavailable =
+                  contextHasActivePaidSubscription && !_inPaidPeriod(_current);
               final renewLapsedSamePlan = sameCurrentPlan &&
                   !_inPaidPeriod(_current) &&
+                  !contextHasActivePaidSubscription &&
                   '${_current?['id'] ?? ''}'.trim().isNotEmpty;
+              final blockedLowerMain = _hasVerifiedActivePaidSubscription &&
+                  !isAddon &&
+                  !isCurrent &&
+                  !canUpgrade &&
+                  !renewLapsedSamePlan;
               final upgradeCharge = canUpgrade && curPlanMap.isNotEmpty
                   ? SubscriptionService.computePlanChangeCharge(
                       subscriptionRow: _current!,
@@ -1222,9 +1377,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                               ),
                             ),
                           ),
-                          IconButton(
-                            tooltip: _isAr ? 'تفاصيل الباقة' : 'Plan details',
-                            icon: Icon(Icons.info_outline, color: cs.primary),
+                          TextButton(
                             onPressed: () {
                               PaymentOverlay.push<void>(
                                 context,
@@ -1236,6 +1389,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                 ),
                               );
                             },
+                            child: Text(_isAr ? 'تفاصيل أكثر' : 'More details'),
                           ),
                         ],
                       ),
@@ -1304,7 +1458,9 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                           ))
                         _falContactRow(cs),
                       const SizedBox(height: 12),
-                      if (!isCurrent)
+                      if (!_purchaseStateReady)
+                        const SizedBox.shrink()
+                      else if (!isCurrent)
                         _teamMemberBlocksCheckout
                             ? Text(
                                 _isAr
@@ -1321,13 +1477,17 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                               )
                             : blockedLowerMain
                                 ? Text(
-                                    _yearlySubscriptionSelectedMonthly
+                                    activeSubscriptionDetailsUnavailable
                                         ? (_isAr
-                                            ? 'الباقات الرئيسية الشهرية غير متاحة أثناء اشتراكك السنوي. اختر التبويب السنوي للترقية.'
-                                            : 'Monthly main plans are unavailable while your yearly subscription is active. Choose the yearly tab to upgrade.')
-                                        : _isAr
-                                            ? 'باقتك الحالية أعلى أو مساوية — لا اشتراك جديد هنا. استخدم الترقية لباقة أعلى أو «شراء الإضافة» للصفقات الإضافية.'
-                                            : 'Your current plan is equal or higher — no new subscribe here. Upgrade a higher tier or buy an add-on for extra deals.',
+                                            ? 'يوجد اشتراك مدفوع فعّال لهذا الحساب؛ لا يمكن بدء باقة رئيسية أخرى حتى تتطابق تفاصيل الاشتراك.'
+                                            : 'This account has an active paid subscription; another main plan cannot start until its subscription details are available.')
+                                        : _yearlySubscriptionSelectedMonthly
+                                            ? (_isAr
+                                                ? 'الباقات الرئيسية الشهرية غير متاحة أثناء اشتراكك السنوي. اختر التبويب السنوي للترقية.'
+                                                : 'Monthly main plans are unavailable while your yearly subscription is active. Choose the yearly tab to upgrade.')
+                                            : _isAr
+                                                ? 'باقتك الحالية أعلى أو مساوية — لا اشتراك جديد هنا. استخدم الترقية لباقة أعلى أو «شراء الإضافة» للصفقات الإضافية.'
+                                                : 'Your current plan is equal or higher — no new subscribe here. Upgrade a higher tier or buy an add-on for extra deals.',
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
@@ -1352,15 +1512,12 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                             ),
                                       )
                                     : FilledButton(
-                                        onPressed: _paymentBlockedByFal
+                                        onPressed: _paymentBlockedByFal ||
+                                                _checkoutOpen
                                             ? null
                                             : () async {
-                                                final ok = await PaymentOverlay
-                                                    .push<bool>(
-                                                  context,
-                                                  name:
-                                                      '/subscriptions/checkout',
-                                                  page: PaymentCheckoutScreen(
+                                                await _openCheckout(
+                                                  PaymentCheckoutScreen(
                                                     lang: widget.lang,
                                                     accountType:
                                                         widget.accountType,
@@ -1387,16 +1544,17 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                                             : _ctx,
                                                   ),
                                                 );
-                                                await _afterCheckoutPop(ok);
                                               },
                                         child: Text(
                                           canUpgrade
                                               ? t.subscriptionsUpgradeCta
-                                              : isAddon
-                                                  ? (_isAr
-                                                      ? 'شراء الإضافة'
-                                                      : 'Buy add-on')
-                                                  : t.subscriptionsSubscribeNow,
+                                              : renewLapsedSamePlan
+                                                  ? t.subscriptionsRenew
+                                                  : isAddon
+                                                      ? (_isAr
+                                                          ? 'شراء الإضافة'
+                                                          : 'Buy add-on')
+                                                      : t.subscriptionsSubscribeNow,
                                         ),
                                       )
                       else ...[
@@ -1415,13 +1573,12 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                           ),
                           const SizedBox(height: 8),
                           FilledButton(
-                            onPressed: _teamMemberBlocksCheckout
+                            onPressed: _teamMemberBlocksCheckout ||
+                                    _checkoutOpen
                                 ? null
                                 : () async {
-                                    final ok = await PaymentOverlay.push<bool>(
-                                      context,
-                                      name: '/subscriptions/checkout',
-                                      page: PaymentCheckoutScreen(
+                                    await _openCheckout(
+                                      PaymentCheckoutScreen(
                                         lang: widget.lang,
                                         accountType: widget.accountType,
                                         plan: p,
@@ -1435,7 +1592,6 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                             _isPhotographerPlan ? null : _ctx,
                                       ),
                                     );
-                                    await _afterCheckoutPop(ok);
                                   },
                             child: Text(
                               _isAr
@@ -1492,16 +1648,14 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                   ),
                                 if (canRenew)
                                   FilledButton.tonal(
-                                    onPressed: _teamMemberBlocksCheckout
+                                    onPressed: _teamMemberBlocksCheckout ||
+                                            _checkoutOpen
                                         ? null
                                         : () async {
                                             final sid = '${_current?['id']}';
                                             if (sid.isEmpty) return;
-                                            final ok =
-                                                await PaymentOverlay.push<bool>(
-                                              context,
-                                              name: '/subscriptions/checkout',
-                                              page: PaymentCheckoutScreen(
+                                            await _openCheckout(
+                                              PaymentCheckoutScreen(
                                                 lang: widget.lang,
                                                 accountType: widget.accountType,
                                                 plan: p,
@@ -1516,16 +1670,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                                         : _ctx,
                                               ),
                                             );
-                                            await _afterCheckoutPop(ok);
                                           },
-                                    child: Text(
-                                      SubscriptionService
-                                              .subscriptionCalendarDayEnded(
-                                        _current,
-                                      )
-                                          ? t.subscriptionsSubscribeNow
-                                          : t.subscriptionsRenew,
-                                    ),
+                                    child: Text(t.subscriptionsRenew),
                                   ),
                                 if (canCancel) ...[
                                   if (canRenew) const SizedBox(height: 8),
@@ -1549,7 +1695,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
                                         organizationId: widget.organizationId,
                                       );
                                       if (!mounted) return;
-                                      AppNotice.offer(context, 
+                                      AppNotice.offer(
+                                        context,
                                         SnackBar(
                                           content: Text(
                                             ok

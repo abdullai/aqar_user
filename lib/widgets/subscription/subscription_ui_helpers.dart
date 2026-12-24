@@ -82,6 +82,20 @@ abstract final class SubscriptionUiHelpers {
 
   static String initialPlanPeriod() => 'monthly';
 
+  static bool canShowPurchaseActions({
+    required String? userId,
+    required String? resolvedUserId,
+    required bool subscriptionLoadFailed,
+    required bool requiresBillingContext,
+    required bool billingContextReady,
+  }) {
+    final uid = userId?.trim() ?? '';
+    return uid.isNotEmpty &&
+        resolvedUserId == uid &&
+        !subscriptionLoadFailed &&
+        (!requiresBillingContext || billingContextReady);
+  }
+
   static bool canModifyAutoPay(Map<String, dynamic>? row) {
     if (row == null || !isRecurringSubscription(row)) return false;
     final status = '${row['status'] ?? ''}'.trim().toLowerCase();

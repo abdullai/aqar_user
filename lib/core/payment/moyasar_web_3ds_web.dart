@@ -64,9 +64,8 @@ Future<Moyasar3dsResult> runMoyasarWeb3ds(String transactionUrl) async {
   // ignore: unnecessary_null_comparison — dart:html types differ on some SDKs
   if (popup == null) {
     sub.cancel();
-    html.window.location.href = transactionUrl;
     return const Moyasar3dsResult(
-      status: 'redirected',
+      status: 'error',
       message: 'popup_blocked',
     );
   }

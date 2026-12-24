@@ -11,9 +11,8 @@ import '../main.dart' show langNotifier, themeModeNotifier;
 import '../core/session/user_appearance_session.dart';
 import '../core/session/return_after_auth.dart';
 import '../core/session/app_session.dart';
-import '../models/ad_item.dart';
-import '../services/ads_service.dart';
 import '../services/auth_service.dart';
+import '../services/ads_service.dart';
 import '../services/fast_login_service.dart';
 import '../services/account_completion_service.dart';
 import '../core/auth/auth_local_sign_out.dart';
@@ -25,6 +24,7 @@ import '../services/session_tracking_service.dart';
 import '../core/gestures/app_keyboard_stable.dart';
 import '../core/theme/app_text_scale.dart';
 import '../widgets/auth_top_chrome.dart';
+import '../widgets/auth_ads_panel.dart';
 import '../widgets/signing_in_overlay.dart';
 import '../widgets/foreign_lock_keep_dialog.dart';
 import '../widgets/login_known_user_hero.dart';
@@ -223,7 +223,8 @@ class _FastLoginScreenState extends State<FastLoginScreen>
           mode == FastUnlockMode.pinWithBiometric;
       final preferPassword = await FastLoginService.preferPasswordSurface();
       final faceOn = await FastLoginService.isFaceLoginPreferred();
-      final fingerprintOn = await FastLoginService.isFingerprintLoginPreferred();
+      final fingerprintOn =
+          await FastLoginService.isFingerprintLoginPreferred();
 
       if (!mounted) return;
       setState(() {
@@ -739,12 +740,12 @@ class _FastLoginScreenState extends State<FastLoginScreen>
       );
     }
 
-  Widget key(
-    String label,
-    VoidCallback? onTap, {
-    IconData? icon,
-    Widget? mark,
-  }) {
+    Widget key(
+      String label,
+      VoidCallback? onTap, {
+      IconData? icon,
+      Widget? mark,
+    }) {
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.all(4),
@@ -867,10 +868,10 @@ class _FastLoginScreenState extends State<FastLoginScreen>
         final bottomInset = MediaQuery.paddingOf(context).bottom +
             AppKeyboardInset.scrollContentBottomOf(context);
         final isNarrow = width < 520;
-        final isWideWeb = kIsWeb && width >= 720;
+        final isWideLayout = AdsService.shouldShowSideAds(width);
 
         final maxCard =
-            isWideWeb ? 460.0 : (isNarrow ? double.infinity : 420.0);
+            isWideLayout ? 460.0 : (isNarrow ? double.infinity : 420.0);
         final hPad = isNarrow ? 14.0 : 22.0;
         final bg = _bg(isLight);
         final sub = _sub(isLight);
@@ -1084,273 +1085,197 @@ class _FastLoginScreenState extends State<FastLoginScreen>
         return PopScope(
           canPop: false,
           child: UnscaledTextScope(
-          child: Directionality(
-            textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: ScrollConfiguration(
-              behavior: const AqarAuthScrollBehavior(),
-              child: Scaffold(
-                backgroundColor: bg,
-                resizeToAvoidBottomInset: false,
-                body: AppKeyboardStableScope(
-                  child: SafeArea(
-                    child: Row(
-                      textDirection: TextDirection.ltr,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: Column(
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: maxCard),
-                            child: AuthTopChrome(
-                              snapshot: _methodSnapshot.copyWith(
-                                hasKnownUser: _displayName.trim().isNotEmpty ||
-                                    (_username ?? '').isNotEmpty,
-                                preferPassword: _passwordMode,
-                              ),
-                              busy: _busy,
-                              onSelect: (kind) {
-                                unawaited(
-                                  OccasionThemeCatalog.noteLoginMethod(kind.name),
-                                );
-                                switch (kind) {
-                                  case LoginMethodKind.password:
-                                    unawaited(_switchToPasswordSurface());
-                                    break;
-                                  case LoginMethodKind.nafath:
-                                    unawaited(_startNafathFromLock());
-                                    break;
-                                  case LoginMethodKind.pin:
-                                  case LoginMethodKind.face:
-                                  case LoginMethodKind.fingerprint:
-                                    unawaited(_switchToBiometricSurface());
-                                    break;
-                                  case LoginMethodKind.anotherUser:
-                                    unawaited(_leaveForAnotherUser());
-                                    break;
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: AppKeyboardPad(
-                            child: LayoutBuilder(
-                            builder: (context, constraints) {
-                            return ScrollConfiguration(
-                              behavior: ScrollConfiguration.of(context)
-                                  .copyWith(
-                                    scrollbars: false,
-                                    overscroll: false,
-                                  ),
-                              child: SingleChildScrollView(
-                            physics: const ClampingScrollPhysics(),
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.manual,
-                            padding: EdgeInsets.fromLTRB(
-                              hPad,
-                              0,
-                              hPad,
-                              20 + bottomInset,
-                            ),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                                maxWidth: maxCard,
-                              ),
-                              child: Center(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: maxCard),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const LoginBrandHero(),
-                                    const SizedBox(height: 12),
-                                    LoginKnownUserHero(
-                                      isAr: _isAr,
-                                      displayName: _displayName,
-                                      accent: _brand,
-                                      compact: isNarrow,
-                                      showPasswordPrompt: _passwordMode,
-                                      welcomeText: _isAr ? 'مرحباً بك' : 'Welcome',
-                                      tradeName: AppRoleHelper.isOrgEntity(
-                                        _accountType,
+            child: Directionality(
+              textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: ScrollConfiguration(
+                behavior: const AqarAuthScrollBehavior(),
+                child: Scaffold(
+                  backgroundColor: bg,
+                  resizeToAvoidBottomInset: false,
+                  body: AppKeyboardStableScope(
+                    child: SafeArea(
+                      child: Row(
+                        textDirection:
+                            _isAr ? TextDirection.rtl : TextDirection.ltr,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Padding(
+                                  padding:
+                                      EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        BoxConstraints(maxWidth: maxCard),
+                                    child: AuthTopChrome(
+                                      snapshot: _methodSnapshot.copyWith(
+                                        hasKnownUser:
+                                            _displayName.trim().isNotEmpty ||
+                                                (_username ?? '').isNotEmpty,
+                                        preferPassword: _passwordMode,
                                       ),
-                                      roleLabel: _accountType.isEmpty
-                                          ? null
-                                          : ChatPeerService.accountTypeLabel(
-                                              _accountType,
-                                              _isAr,
-                                            ),
+                                      busy: _busy,
+                                      onSelect: (kind) {
+                                        unawaited(
+                                          OccasionThemeCatalog.noteLoginMethod(
+                                              kind.name),
+                                        );
+                                        switch (kind) {
+                                          case LoginMethodKind.password:
+                                            unawaited(
+                                                _switchToPasswordSurface());
+                                            break;
+                                          case LoginMethodKind.nafath:
+                                            unawaited(_startNafathFromLock());
+                                            break;
+                                          case LoginMethodKind.pin:
+                                          case LoginMethodKind.face:
+                                          case LoginMethodKind.fingerprint:
+                                            unawaited(
+                                                _switchToBiometricSurface());
+                                            break;
+                                          case LoginMethodKind.anotherUser:
+                                            unawaited(_leaveForAnotherUser());
+                                            break;
+                                        }
+                                      },
                                     ),
-                                    const SizedBox(height: 16),
-                                    if (_passwordMode) ...[
-                                      passwordBlock,
-                                    ] else if (_pinEnabled) ...[
-                                      pinFields,
-                                      const SizedBox(height: 14),
-                                      _quickPinKeypad(),
-                                    ] else ...[
-                                      bioOnlyBlock,
-                                    ],
-                                    const SizedBox(height: 4),
-                                    if (!_passwordMode &&
-                                        (_pinEnabled || _showBio))
-                                      TextButton(
-                                        onPressed:
-                                            _busy ? null : _forgotPasscode,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            _isAr
-                                                ? 'نسيت رمز الدخول؟'
-                                                : 'Forgot passcode?',
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              color: _brand,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: AppKeyboardPad(
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        return ScrollConfiguration(
+                                          behavior:
+                                              ScrollConfiguration.of(context)
+                                                  .copyWith(
+                                            scrollbars: false,
+                                            overscroll: false,
+                                          ),
+                                          child: SingleChildScrollView(
+                                            physics:
+                                                const ClampingScrollPhysics(),
+                                            keyboardDismissBehavior:
+                                                ScrollViewKeyboardDismissBehavior
+                                                    .manual,
+                                            padding: EdgeInsets.fromLTRB(
+                                              hPad,
+                                              0,
+                                              hPad,
+                                              20 + bottomInset,
+                                            ),
+                                            child: ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                minHeight:
+                                                    constraints.maxHeight,
+                                                maxWidth: maxCard,
+                                              ),
+                                              child: Center(
+                                                child: ConstrainedBox(
+                                                  constraints: BoxConstraints(
+                                                      maxWidth: maxCard),
+                                                  child: Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      const LoginBrandHero(),
+                                                      const SizedBox(
+                                                          height: 12),
+                                                      LoginKnownUserHero(
+                                                        isAr: _isAr,
+                                                        displayName:
+                                                            _displayName,
+                                                        accent: _brand,
+                                                        compact: isNarrow,
+                                                        showPasswordPrompt:
+                                                            _passwordMode,
+                                                        welcomeText: _isAr
+                                                            ? 'مرحباً بك'
+                                                            : 'Welcome',
+                                                        tradeName: AppRoleHelper
+                                                            .isOrgEntity(
+                                                          _accountType,
+                                                        ),
+                                                        roleLabel: _accountType
+                                                                .isEmpty
+                                                            ? null
+                                                            : ChatPeerService
+                                                                .accountTypeLabel(
+                                                                _accountType,
+                                                                _isAr,
+                                                              ),
+                                                      ),
+                                                      const SizedBox(
+                                                          height: 16),
+                                                      if (_passwordMode) ...[
+                                                        passwordBlock,
+                                                      ] else if (_pinEnabled) ...[
+                                                        pinFields,
+                                                        const SizedBox(
+                                                            height: 14),
+                                                        _quickPinKeypad(),
+                                                      ] else ...[
+                                                        bioOnlyBlock,
+                                                      ],
+                                                      const SizedBox(height: 4),
+                                                      if (!_passwordMode &&
+                                                          (_pinEnabled ||
+                                                              _showBio))
+                                                        TextButton(
+                                                          onPressed: _busy
+                                                              ? null
+                                                              : _forgotPasscode,
+                                                          child: FittedBox(
+                                                            fit: BoxFit
+                                                                .scaleDown,
+                                                            child: Text(
+                                                              _isAr
+                                                                  ? 'نسيت رمز الدخول؟'
+                                                                  : 'Forgot passcode?',
+                                                              maxLines: 1,
+                                                              softWrap: false,
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color: _brand,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                  ],
+                                        );
+                                      },
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              ),
-                            ),
-                            ),
-                            );
-                            },
+                              ],
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                        ),
-                        if (isWideWeb)
-                          SizedBox(
-                            width: (width * 0.46).clamp(400.0, 720.0),
-                            child: _FastLoginAdsPanel(isAr: _isAr),
-                          ),
-                      ],
+                          if (isWideLayout)
+                            SizedBox(
+                              width: (width * 0.46).clamp(400.0, 720.0),
+                              child: AuthAdsPanel(isAr: _isAr),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          ),
         );
       },
-    );
-  }
-}
-
-/// لوحة الإعلانات على يمين الشاشة العريضة أثناء الدخول السريع.
-class _FastLoginAdsPanel extends StatefulWidget {
-  const _FastLoginAdsPanel({required this.isAr});
-
-  final bool isAr;
-
-  @override
-  State<_FastLoginAdsPanel> createState() => _FastLoginAdsPanelState();
-}
-
-class _FastLoginAdsPanelState extends State<_FastLoginAdsPanel> {
-  AdItem? _ad;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    try {
-      final loaded = await AdsService.loadAds();
-      final enabled = loaded.where((a) => a.enabled).toList();
-      if (!mounted) return;
-      setState(() => _ad = enabled.isEmpty ? null : enabled.first);
-    } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isAr = widget.isAr;
-    final ad = _ad;
-    final title = ad == null
-        ? (isAr ? 'إعلانات موثوق لاين' : 'Mawthuq Line ads')
-        : (isAr ? ad.titleAr : ad.titleEn);
-    final subtitle = ad == null
-        ? (isAr
-            ? 'تبقى الإعلانات ظاهرة بجانب الدخول السريع'
-            : 'Ads stay beside quick sign-in')
-        : (isAr ? ad.subtitleAr : ad.subtitleEn);
-    final image = (ad?.imageUrl ?? '').trim();
-    final occasion =
-        OccasionThemeCatalog.byId(OccasionThemeCatalog.selectedId.value);
-    final scheme = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: scheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (occasion != null) ...[
-              Icon(occasion.icon, size: 42, color: occasion.seed),
-              const SizedBox(height: 8),
-              Text(
-                occasion.name(isAr: isAr),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                color: scheme.onSurface,
-                height: 1.2,
-              ),
-            ),
-            if (subtitle.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  height: 1.5,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (image.startsWith('http')) ...[
-              const SizedBox(height: 22),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: Image.network(
-                  image,
-                  height: 280,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

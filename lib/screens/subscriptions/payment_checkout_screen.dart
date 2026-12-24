@@ -8,7 +8,6 @@ import 'package:local_auth/local_auth.dart';
 import 'package:moyasar/moyasar.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/branding/app_branding.dart';
 import '../../core/gestures/app_keyboard_inset.dart';
@@ -44,6 +43,7 @@ import '../../widgets/subscription/checkout_promo_codes_sheet.dart';
 import '../../widgets/subscription/subscription_ui_helpers.dart';
 import 'add_payment_card_screen.dart';
 import 'moyasar_subscription_payment_screen.dart';
+import 'moyasar_3ds_screen.dart' as in_app_3ds;
 import 'payment_receipt_screen.dart';
 
 class PaymentCheckoutScreen extends StatefulWidget {
@@ -923,20 +923,49 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       return {'ok': false, 'error': err};
     }
     final threeDs = '${chargeRes['three_ds_url'] ?? ''}'.trim();
+    final payId = '${chargeRes['pay_id'] ?? ''}'.trim();
+    String? confirmationPaymentId = payId.isEmpty ? null : payId;
     if (threeDs.isNotEmpty) {
       if (kIsWeb) {
-        await runMoyasarWeb3ds(threeDs);
+        final result = await runMoyasarWeb3ds(threeDs);
+        if (result.paymentId.isNotEmpty) {
+          confirmationPaymentId = result.paymentId;
+        }
+        if (const {'failed', 'cancelled', 'error'}
+            .contains(result.status.toLowerCase())) {
+          if (result.message == 'popup_blocked') {
+            return {'ok': false, 'error': 'moyasar_3ds_popup_blocked'};
+          }
+          return {'ok': false, 'error': 'moyasar_cancelled_or_failed'};
+        }
       } else {
         final uri = Uri.tryParse(threeDs);
-        if (uri != null) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+          return {'ok': false, 'error': 'moyasar_config_error'};
+        }
+        final result = await PaymentOverlay.push<in_app_3ds.Moyasar3dsResult>(
+          context,
+          name: '/subscriptions/moyasar-3ds',
+          page: in_app_3ds.Moyasar3dsScreen(
+            url: uri,
+            isAr: _isAr,
+          ),
+        );
+        if (result != null) {
+          if (result.paymentId.isNotEmpty) {
+            confirmationPaymentId = result.paymentId;
+          }
+          if (const {'failed', 'cancelled', 'error'}
+              .contains(result.status.toLowerCase())) {
+            return {'ok': false, 'error': 'moyasar_cancelled_or_failed'};
+          }
         }
       }
     }
     final poll = await _pollBillingWithOverlay(
       billingTransactionId: bid,
       expectedAmountSar: billed,
-      paymentId: '${chargeRes['pay_id'] ?? ''}'.trim(),
+      paymentId: confirmationPaymentId,
     );
     if (poll['ok'] == true) {
       return _finalizeSubscriptionAfterMoyasar(
@@ -1619,6 +1648,10 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       msg = _isAr
           ? 'انتهت صلاحية البطاقة — اختر بطاقة أخرى أو أضف بطاقة جديدة.'
           : 'Card expired — pick another card or add a new one.';
+    } else if (err == 'moyasar_3ds_popup_blocked') {
+      msg = _isAr
+          ? 'لم يتم فتح نافذة تحقق البنك. اسمح بالنوافذ المنبثقة ثم أعد المحاولة؛ بقيت داخل المنصة.'
+          : 'The bank verification window was blocked. Allow pop-ups and retry; you have not left the platform.';
     } else if (err == 'moyasar_config_error' ||
         err == 'payment_gateway_not_configured' ||
         err == 'moyasar_widget_error' ||

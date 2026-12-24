@@ -6879,6 +6879,12 @@ abstract class AppLocalizations {
   /// **'Publish ad'**
   String get opsDeskAdPublish;
 
+  /// No description provided for @opsDeskAdNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Add new ad'**
+  String get opsDeskAdNew;
+
   /// No description provided for @opsDeskNoticeUserId.
   ///
   /// In en, this message translates to:

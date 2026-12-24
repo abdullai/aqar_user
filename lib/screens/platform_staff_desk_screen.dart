@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import '../widgets/aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -30,6 +31,8 @@ import '../main.dart' show langNotifier, setAppLang, setAppTheme;
 import '../models.dart';
 import '../services/account_management_service.dart';
 import '../services/ads_service.dart';
+import '../services/platform_ad_media.dart';
+import '../services/platform_notification_proposals_service.dart';
 import '../services/report_service.dart';
 import '../services/support_ticket_service.dart';
 import '../services/photographer_service.dart';
@@ -41,6 +44,7 @@ import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
 import '../widgets/support/support_labeled_table.dart';
 import 'package:aqar_user/widgets/app_notice.dart';
+import 'platform_notification_proposals_screen.dart';
 
 /// لوحة تشغيل المنصة — قرارات مالية/حظر عبر RPC + تدقيق فقط.
 /// على ويندوز/`IS_ADMIN_APP` تُعرض حصراً عبر [PostLoginHome] مع [opsLocked].
@@ -71,6 +75,14 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   final _adSubEn = TextEditingController();
   final _adImage = TextEditingController();
   final _adLink = TextEditingController();
+  final _adAltAr = TextEditingController();
+  final _adAltEn = TextEditingController();
+  final _adSocial = TextEditingController();
+  String? _editingAdId;
+  String? _adMediaPath;
+  String? _adMediaKind;
+  PlatformFile? _adFile;
+  bool _adSaving = false;
   final _noticeTitleAr = TextEditingController();
   final _noticeTitleEn = TextEditingController();
   final _noticeBodyAr = TextEditingController();
@@ -117,6 +129,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   bool _loading = true;
   String _dest = '';
   Map<String, dynamic> _profile = const {'ok': false, 'is_staff': false};
+  Map<String, bool> _notificationProposalCaps = const {};
   Map<String, dynamic> _marketRow = const {};
   List<SupportTicketRow> _complaints = const [];
   List<Map<String, dynamic>> _reports = const [];
@@ -125,6 +138,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   List<Map<String, dynamic>> _audit = const [];
   List<Map<String, dynamic>> _roleChanges = const [];
   List<AdItem> _ads = const [];
+  List<Map<String, dynamic>> _adReviews = const [];
+  bool _adReviewsLoading = false;
+  String? _adReviewsError;
   Set<String> _seenTicketIds = {};
   Set<String> _seenReportIds = {};
   bool _chimeReady = false;
@@ -132,28 +148,45 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   bool get _isAr => langNotifier.value != 'en';
   bool get _isStaff => _profile['is_staff'] == true;
   bool get _isOwner => _profile['is_owner'] == true;
-  bool get _canGrant =>
-      _profile['can_grant'] == true || _isOwner;
+  bool get _canGrant => _profile['can_grant'] == true || _isOwner;
   bool get _canSupport => _profile['can_support'] == true || _isOwner;
   bool get _canModerate => _profile['can_moderate'] == true || _isOwner;
   bool get _canFinance => _profile['can_finance'] == true || _isOwner;
-  bool get _canAds =>
-      _profile['can_ads'] == true || _canModerate || _isOwner;
+  bool get _canAds => _profile['can_ads'] == true || _canModerate || _isOwner;
   bool get _canPromo =>
       _profile['can_promo'] == true || _canFinance || _isOwner;
-  bool get _canBan =>
-      _profile['can_ban'] == true || _canModerate || _isOwner;
-  bool get _canTeamComms =>
-      _profile['can_team_comms'] == true || _isOwner;
-  bool get _canCampaigns =>
-      _canAds || _canTeamComms || _canFinance || _isOwner;
-  bool get _canDirectory =>
-      _isOwner || _canGrant || _canSupport || _canBan;
+  bool get _canBan => _profile['can_ban'] == true || _canModerate || _isOwner;
+  bool get _canTeamComms => _profile['can_team_comms'] == true || _isOwner;
+  bool get _canCampaigns => _canAds || _canTeamComms || _canFinance || _isOwner;
+  bool get _canDirectory => _isOwner || _canGrant || _canSupport || _canBan;
   bool get _canPulse => _isOwner || _canGrant;
   bool get _canTeamTab => _isOwner || _canGrant;
 
   void _onDraftChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _startNewAdDraft() {
+    for (final controller in [
+      _adTitleAr,
+      _adTitleEn,
+      _adSubAr,
+      _adSubEn,
+      _adImage,
+      _adLink,
+      _adAltAr,
+      _adAltEn,
+      _adSocial,
+    ]) {
+      controller.clear();
+    }
+    setState(() {
+      _adPlacement = 'login';
+      _editingAdId = null;
+      _adMediaPath = null;
+      _adMediaKind = null;
+      _adFile = null;
+    });
   }
 
   void _onUserQueryChanged() {
@@ -209,6 +242,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     _adSubEn.dispose();
     _adImage.dispose();
     _adLink.dispose();
+    _adAltAr.dispose();
+    _adAltEn.dispose();
+    _adSocial.dispose();
     _noticeTitleAr.dispose();
     _noticeTitleEn.dispose();
     _noticeBodyAr.dispose();
@@ -248,7 +284,15 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     var intel = <String, dynamic>{};
     var teamTime = <Map<String, dynamic>>[];
     var billingWatch = <String, dynamic>{};
+    var notificationProposalCaps = <String, bool>{};
     if (p['is_staff'] == true) {
+      try {
+        notificationProposalCaps = await PlatformNotificationProposalsService(
+                Supabase.instance.client)
+            .capabilities();
+      } catch (_) {
+        // Hide this entry until its permissions can be verified.
+      }
       complaints = await _tickets.listForStaff();
       reports = await _acct.listListingReports();
       intel = await _acct.userIntel();
@@ -258,11 +302,11 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       }
       if (!quiet) {
         team = await _acct.teamList();
-        ads = await AdsService.loadAds(
-          lang: widget.lang,
-          fallbackDemo: false,
-          ignorePlatform: true,
-        );
+        try {
+          ads = await AdsService.loadPlatformAds(lang: widget.lang);
+        } catch (_) {
+          ads = _ads;
+        }
         directory = await _acct.directory(
           q: _userQ.text.trim(),
           filter: _userFilter,
@@ -315,6 +359,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     }
     setState(() {
       _profile = p;
+      _notificationProposalCaps = notificationProposalCaps;
       _marketRow = market;
       _complaints = complaints;
       _reports = reports;
@@ -333,6 +378,50 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       _chimeReady = true;
       _loading = false;
     });
+    if (!quiet && _isStaff && _canAds) unawaited(_refreshAdReviews());
+  }
+
+  Future<void> _refreshAdReviews() async {
+    if (_adReviewsLoading) return;
+    setState(() {
+      _adReviewsLoading = true;
+      _adReviewsError = null;
+    });
+    try {
+      final rows = await _acct.pendingAdReviews();
+      if (mounted) setState(() => _adReviews = rows);
+    } catch (e) {
+      if (mounted) setState(() => _adReviewsError = e.toString());
+    } finally {
+      if (mounted) setState(() => _adReviewsLoading = false);
+    }
+  }
+
+  Future<void> _reviewAd(String id, {required bool approve}) async {
+    if (_adSaving || !_canAds || !(_isOwner || _canGrant)) return;
+    setState(() => _adSaving = true);
+    try {
+      final result =
+          await _acct.reviewPlatformAd(reviewId: id, approve: approve);
+      await _snack(result,
+          okText: _isAr
+              ? (approve ? 'تمت الموافقة والنشر' : 'تم رفض الطلب')
+              : (approve ? 'Approved and published' : 'Request rejected'));
+      if (result['ok'] == true) await _load();
+    } finally {
+      if (mounted) setState(() => _adSaving = false);
+    }
+  }
+
+  Future<void> _openAdReviewMedia(String path) async {
+    try {
+      final url = await Supabase.instance.client.storage
+          .from('platform-ads')
+          .createSignedUrl(path, 15 * 60);
+      await _openExternal(url);
+    } catch (e) {
+      await _snack({'ok': false, 'error': e.toString()});
+    }
   }
 
   Future<void> _searchUsers() async {
@@ -538,7 +627,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       title: l10n.opsDeskPrintIntel,
       columns: _isAr
           ? const ['القائمة', 'الاسم', 'رقم الهوية / الإقامة', 'الصفة', 'العدد']
-          : const ['List', 'Name', 'National ID / Iqama', 'Account type', 'Count'],
+          : const [
+              'List',
+              'Name',
+              'National ID / Iqama',
+              'Account type',
+              'Count'
+            ],
       rows: [
         ...logins.map(
           (r) {
@@ -628,7 +723,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Future<void> _snack(Map<String, dynamic> res, {String? okText}) async {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           res['ok'] == true
@@ -751,7 +847,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                                     mode: LaunchMode.externalApplication,
                                   );
                                 },
-                                child: Text(l10n.supportTicketDownloadAttachment),
+                                child:
+                                    Text(l10n.supportTicketDownloadAttachment),
                               ),
                             ),
                         ],
@@ -763,7 +860,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                     title: l10n.opsDeskTicketReplySection,
                     subtitle: SupportTicketPolicy.hasStaffReply(latest)
                         ? _opsWhen(
-                            DateHelper.tryParse(latest.details['admin_reply_at']),
+                            DateHelper.tryParse(
+                                latest.details['admin_reply_at']),
                           )
                         : l10n.opsDeskTicketNoStaffReply,
                     child: Column(
@@ -814,27 +912,27 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
               ),
             ),
           ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              ctrl.text = SupportTicketAssist.draftStaffReply(
-                isAr: _isAr,
-                subject: row.subject,
-                body: row.body,
-                kind: row.kind,
-              );
-            },
-            child: Text(l10n.opsDeskAiDraft),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.opsDeskSendReply),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () {
+                ctrl.text = SupportTicketAssist.draftStaffReply(
+                  isAr: _isAr,
+                  subject: row.subject,
+                  body: row.body,
+                  kind: row.kind,
+                );
+              },
+              child: Text(l10n.opsDeskAiDraft),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.opsDeskSendReply),
+            ),
+          ],
         );
       },
     );
@@ -963,17 +1061,99 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Future<void> _publishAd() async {
-    final res = await _acct.upsertLoginAd(
-      titleAr: _adTitleAr.text.trim(),
-      titleEn: _adTitleEn.text.trim(),
-      subtitleAr: _adSubAr.text.trim(),
-      subtitleEn: _adSubEn.text.trim(),
-      imageUrl: _adImage.text.trim().isEmpty ? null : _adImage.text.trim(),
-      linkUrl: _adLink.text.trim().isEmpty ? null : _adLink.text.trim(),
-      placement: _adPlacement,
-    );
-    await _snack(res);
-    await _load();
+    if (_adSaving || !_canAds) return;
+    final hasMedia = _adFile != null || _adMediaPath != null;
+    if (_adTitleAr.text.trim().isEmpty ||
+        _adTitleEn.text.trim().isEmpty ||
+        (hasMedia &&
+            (_adAltAr.text.trim().isEmpty || _adAltEn.text.trim().isEmpty)) ||
+        (!hasMedia && _adSocial.text.trim().isNotEmpty) ||
+        !PlatformAdMedia.validHttps(_adLink.text) ||
+        !PlatformAdMedia.validHttps(_adSocial.text) ||
+        !PlatformAdMedia.validHttps(_adImage.text)) {
+      await _snack({
+        'ok': false,
+        'error': _isAr
+            ? 'العنوانان مطلوبان، والوصف البديل باللغتين مطلوب للملف. الروابط يجب أن تبدأ بـ HTTPS، والرابط الاجتماعي يتطلب ملفاً.'
+            : 'Both titles and both media alt texts are required. Links must use HTTPS; a social link requires media.'
+      });
+      return;
+    }
+    setState(() => _adSaving = true);
+    String? uploaded;
+    try {
+      if (_adFile != null) uploaded = await PlatformAdMedia.upload(_adFile!);
+      final path = uploaded ?? _adMediaPath;
+      final kind = _adFile == null
+          ? _adMediaKind
+          : PlatformAdMedia.forFile(_adFile!.name, _adFile!.size)!.kind;
+      if (uploaded != null) {
+        _adMediaPath = uploaded;
+        _adMediaKind = kind;
+        _adFile = null;
+      }
+      final res = await _acct.upsertLoginAd(
+        titleAr: _adTitleAr.text.trim(),
+        titleEn: _adTitleEn.text.trim(),
+        subtitleAr: _adSubAr.text.trim(),
+        subtitleEn: _adSubEn.text.trim(),
+        imageUrl: path != null
+            ? (kind == 'image'
+                ? Supabase.instance.client.storage
+                    .from('platform-ads')
+                    .getPublicUrl(path)
+                : null)
+            : (_adImage.text.trim().isEmpty ? null : _adImage.text.trim()),
+        linkUrl: _adLink.text.trim().isEmpty ? null : _adLink.text.trim(),
+        placement: _adPlacement,
+        id: _editingAdId,
+        mediaKind: kind,
+        mediaPath: path,
+        mediaAltAr: _adAltAr.text.trim(),
+        mediaAltEn: _adAltEn.text.trim(),
+        socialUrl: _adSocial.text.trim().isEmpty ? null : _adSocial.text.trim(),
+      );
+      await _snack(res,
+          okText: res['status'] == 'approved'
+              ? (_isAr ? 'تمت الموافقة والنشر.' : 'Approved and published.')
+              : (_isAr
+                  ? 'أُرسل الإعلان للمراجعة؛ لم يُنشر بعد.'
+                  : 'Submitted for review; not published yet.'));
+      if (res['ok'] == true && mounted) {
+        _startNewAdDraft();
+        await _load();
+      }
+    } catch (e) {
+      if (_adFile?.readStream != null) _adFile = null;
+      await _snack({'ok': false, 'error': e.toString()});
+    } finally {
+      if (mounted) setState(() => _adSaving = false);
+    }
+  }
+
+  Future<void> _pickAdMedia() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: PlatformAdMedia.extensions,
+        withData: false,
+        withReadStream: kIsWeb,
+      );
+      if (result == null || !mounted) return;
+      final file = result.files.single;
+      if (PlatformAdMedia.forFile(file.name, file.size) == null) {
+        await _snack({
+          'ok': false,
+          'error': _isAr
+              ? 'نوع الملف أو حجمه غير مدعوم.'
+              : 'Unsupported file type or size.'
+        });
+        return;
+      }
+      setState(() => _adFile = file);
+    } catch (e) {
+      await _snack({'ok': false, 'error': e.toString()});
+    }
   }
 
   Future<void> _savePromo() async {
@@ -1012,7 +1192,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final l10n = AppLocalizations.of(context)!;
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(content: Text(l10n.opsDeskPromoCopied)),
     );
     try {
@@ -1035,7 +1216,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
 
     List<String> cols() => _isAr
         ? const ['الاسم', 'رقم الهوية / الإقامة', 'الصفة', 'الوقت', 'المبلغ']
-        : const ['Name', 'National ID / Iqama', 'Account type', 'Time', 'Amount'];
+        : const [
+            'Name',
+            'National ID / Iqama',
+            'Account type',
+            'Time',
+            'Amount'
+          ];
     List<List<String>> table() => rows
         .map(
           (r) => [
@@ -1197,7 +1384,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                     if (free)
                       Text(
                         l10n.opsDeskGrantIndividualWhy,
-                        style: const TextStyle(fontWeight: FontWeight.w700, height: 1.4),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, height: 1.4),
                       )
                     else ...[
                       DropdownButtonFormField<String>(
@@ -1244,8 +1432,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                             child: Text(l10n.opsDeskGrantMonth12),
                           ),
                         ],
-                        onChanged: (v) =>
-                            setLocal(() => months = v ?? 12),
+                        onChanged: (v) => setLocal(() => months = v ?? 12),
                       ),
                     ],
                   ],
@@ -1259,9 +1446,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
               ),
               if (!free)
                 FilledButton(
-                  onPressed: planId == null
-                      ? null
-                      : () => Navigator.pop(ctx, true),
+                  onPressed:
+                      planId == null ? null : () => Navigator.pop(ctx, true),
                   child: Text(l10n.opsDeskGrantConfirm),
                 ),
             ],
@@ -1342,7 +1528,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       ].where((e) => e.trim().isNotEmpty).join(' · ');
     });
     if (!mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(content: Text(l10n.opsDeskSendNoticeTo)),
     );
   }
@@ -1423,7 +1610,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     }
   }
 
-  String _ticketPerson(Map<String, dynamic> details, {required bool requester}) {
+  String _ticketPerson(Map<String, dynamic> details,
+      {required bool requester}) {
     if (requester) {
       return LocaleContent.pick(
         isAr: _isAr,
@@ -1494,8 +1682,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       titleEn: _campTitleEn.text.trim(),
       bodyAr: _campBodyAr.text.trim(),
       bodyEn: _campBodyEn.text.trim(),
-      mediaUrl:
-          _campMedia.text.trim().isEmpty ? null : _campMedia.text.trim(),
+      mediaUrl: _campMedia.text.trim().isEmpty ? null : _campMedia.text.trim(),
       deepRoute: _campDeepRoute,
       accountType: _campaignAudience,
       targetQ: _campTarget.text.trim(),
@@ -1515,9 +1702,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   String _fmtHours(dynamic seconds) {
-    final n = seconds is num
-        ? seconds.toInt()
-        : int.tryParse('${seconds ?? 0}') ?? 0;
+    final n =
+        seconds is num ? seconds.toInt() : int.tryParse('${seconds ?? 0}') ?? 0;
     final h = n ~/ 3600;
     final m = (n % 3600) ~/ 60;
     return '${h}h ${m}m';
@@ -1559,7 +1745,12 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                                 id: 'ops_receipts',
                                 title: l10n.opsDeskCampaignReceipts,
                                 columns: _isAr
-                                    ? const ['الاسم', 'رقم الهوية / الإقامة', 'وُصل', 'قُرئ']
+                                    ? const [
+                                        'الاسم',
+                                        'رقم الهوية / الإقامة',
+                                        'وُصل',
+                                        'قُرئ'
+                                      ]
                                     : const [
                                         'Name',
                                         'National ID / Iqama',
@@ -1644,11 +1835,11 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             rows: [
               for (var i = 0; i < rows.length; i++)
                 DataRow(
-                  onSelectChanged:
-                      onTap == null ? null : (_) => onTap(i),
+                  onSelectChanged: onTap == null ? null : (_) => onTap(i),
                   cells: [
                     for (final cell in rows[i])
-                      DataCell(Text(cell, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      DataCell(Text(cell,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ],
                 ),
             ],
@@ -1666,10 +1857,12 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
 
   Widget _opsStrip(AppLocalizations l10n) {
     final onlineUsers = _acct.lastUsersOnlineCount;
-    final staffOnline =
-        _teamTime.where((u) => u['online'] == true).length;
+    final staffOnline = _teamTime.where((u) => u['online'] == true).length;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      color: Theme.of(context)
+          .colorScheme
+          .surfaceContainerHighest
+          .withValues(alpha: 0.45),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Wrap(
@@ -1801,7 +1994,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                       ClipboardData(text: _opsNationalId(u)),
                     );
                     Navigator.pop(ctx);
-                    AppNotice.offer(context, 
+                    AppNotice.offer(
+                      context,
                       SnackBar(content: Text(l10n.opsDeskCopiedNationalId)),
                     );
                   },
@@ -1987,7 +2181,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                         label: l10n.opsDeskTicketRequester,
                         child: Text(
                           _ticketPerson(r.details, requester: true).isEmpty
-                              ? (r.submitterName.isEmpty ? '—' : r.submitterName)
+                              ? (r.submitterName.isEmpty
+                                  ? '—'
+                                  : r.submitterName)
                               : _ticketPerson(r.details, requester: true),
                         ),
                       ),
@@ -2182,41 +2378,41 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Widget _roleChangeTile(Map<String, dynamic> row) {
-            final direction = '${row['direction'] ?? ''}';
-            final directionLabel = switch (direction) {
-              'upgrade' => _isAr ? 'ترقية' : 'Upgrade',
-              'downgrade' => _isAr ? 'تنزيل' : 'Downgrade',
-              _ => _isAr ? 'تحويل' : 'Switch',
-            };
-            final display = '${row['display_name'] ?? ''}'.trim();
-            final username = '${row['username'] ?? ''}'.trim();
-            final name = display.isNotEmpty ? display : username;
-            final carried = row['subscription_carried'] == true;
-            final creditHalala = int.tryParse('${row['credit_halala'] ?? 0}') ?? 0;
-            final diffHalala = int.tryParse('${row['difference_halala'] ?? 0}') ?? 0;
-            final moneyLine = creditHalala == 0 && diffHalala == 0
-                ? ''
-                : '\n${_isAr ? 'المتبقى بالهللة' : 'Remaining halala'}: $creditHalala'
-                    ' · ${_isAr ? 'الفرق' : 'Difference'}: $diffHalala';
-            return Card(
-              margin: const EdgeInsets.only(bottom: 6),
-              child: ListTile(
-                dense: true,
-                title: Text(
-                  name.isEmpty ? (_isAr ? 'مستخدم' : 'User') : name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  '$directionLabel · ${_roleWord('${row['from_type'] ?? ''}')} → ${_roleWord('${row['to_type'] ?? ''}')}\n'
-                  '${_isAr ? 'إعلانات' : 'Listings'}: ${row['listing_count'] ?? 0}'
-                  ' · ${carried ? (_isAr ? 'نُقلت القيمة المتبقية' : 'Remaining value moved') : (_isAr ? 'بلا نقل اشتراك' : 'No subscription move')}'
-                  '$moneyLine'
-                  '\n${DateHelper.fmtCivilDateTimeRaw(row['created_at'], isAr: _isAr)}',
-                ),
-                isThreeLine: true,
-              ),
-            );
+    final direction = '${row['direction'] ?? ''}';
+    final directionLabel = switch (direction) {
+      'upgrade' => _isAr ? 'ترقية' : 'Upgrade',
+      'downgrade' => _isAr ? 'تنزيل' : 'Downgrade',
+      _ => _isAr ? 'تحويل' : 'Switch',
+    };
+    final display = '${row['display_name'] ?? ''}'.trim();
+    final username = '${row['username'] ?? ''}'.trim();
+    final name = display.isNotEmpty ? display : username;
+    final carried = row['subscription_carried'] == true;
+    final creditHalala = int.tryParse('${row['credit_halala'] ?? 0}') ?? 0;
+    final diffHalala = int.tryParse('${row['difference_halala'] ?? 0}') ?? 0;
+    final moneyLine = creditHalala == 0 && diffHalala == 0
+        ? ''
+        : '\n${_isAr ? 'المتبقى بالهللة' : 'Remaining halala'}: $creditHalala'
+            ' · ${_isAr ? 'الفرق' : 'Difference'}: $diffHalala';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: ListTile(
+        dense: true,
+        title: Text(
+          name.isEmpty ? (_isAr ? 'مستخدم' : 'User') : name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          '$directionLabel · ${_roleWord('${row['from_type'] ?? ''}')} → ${_roleWord('${row['to_type'] ?? ''}')}\n'
+          '${_isAr ? 'إعلانات' : 'Listings'}: ${row['listing_count'] ?? 0}'
+          ' · ${carried ? (_isAr ? 'نُقلت القيمة المتبقية' : 'Remaining value moved') : (_isAr ? 'بلا نقل اشتراك' : 'No subscription move')}'
+          '$moneyLine'
+          '\n${DateHelper.fmtCivilDateTimeRaw(row['created_at'], isAr: _isAr)}',
+        ),
+        isThreeLine: true,
+      ),
+    );
   }
 
   Widget _usersTab(AppLocalizations l10n) {
@@ -2269,8 +2465,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(
-              onPressed:
-                  _directory.isEmpty ? null : () => unawaited(_printUsers(l10n)),
+              onPressed: _directory.isEmpty
+                  ? null
+                  : () => unawaited(_printUsers(l10n)),
               icon: const Icon(Icons.print_outlined),
               label: Text(l10n.opsDeskPrintUsers),
             ),
@@ -2298,12 +2495,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                               l10n,
                               '${u['account_type'] ?? ''}',
                             ),
-                            u['is_staff'] == true
-                                ? l10n.opsDeskOnTeam
-                                : '—',
-                            _opsNationalId(u).isEmpty
-                                ? '—'
-                                : _opsNationalId(u),
+                            u['is_staff'] == true ? l10n.opsDeskOnTeam : '—',
+                            _opsNationalId(u).isEmpty ? '—' : _opsNationalId(u),
                             u['online'] == true
                                 ? l10n.opsDeskFilterOnline
                                 : l10n.opsDeskFilterOffline,
@@ -2422,9 +2615,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           return Card(
             child: ListTile(
               leading: Icon(
-                u['online'] == true
-                    ? Icons.circle
-                    : Icons.circle_outlined,
+                u['online'] == true ? Icons.circle : Icons.circle_outlined,
                 color: u['online'] == true
                     ? Theme.of(context).colorScheme.primary
                     : null,
@@ -2446,9 +2637,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                     IconButton(
                       tooltip: l10n.opsDeskGrantPlan,
                       icon: const Icon(Icons.card_membership_outlined),
-                      onPressed: id.isEmpty
-                          ? null
-                          : () => unawaited(_grantPlan(u)),
+                      onPressed:
+                          id.isEmpty ? null : () => unawaited(_grantPlan(u)),
                     ),
                   if (_canGrant && !owner)
                     TextButton(
@@ -2577,7 +2767,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 const SizedBox(height: 8),
                 AqarTextField(
                   controller: nid,
-                  decoration: InputDecoration(labelText: l10n.opsDeskNationalId),
+                  decoration:
+                      InputDecoration(labelText: l10n.opsDeskNationalId),
                 ),
                 const SizedBox(height: 8),
                 AqarTextField(
@@ -2660,11 +2851,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           runSpacing: 8,
           children: [
             ActionChip(
-              label: Text('${l10n.opsDeskPulseTotal}: ${_intel['users_total'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseTotal}: ${_intel['users_total'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('incomplete')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseOnline}: ${_intel['online_now'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseOnline}: ${_intel['online_now'] ?? '—'}'),
               onPressed: () {
                 _userFilter = 'online';
                 setState(() => _dest = 'users');
@@ -2672,31 +2865,38 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
               },
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseIdle}: ${_intel['idle_30d'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseIdle}: ${_intel['idle_30d'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('idle')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseIncomplete}: ${_intel['incomplete'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseIncomplete}: ${_intel['incomplete'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('incomplete')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseFalExpired}: ${_intel['fal_expired'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseFalExpired}: ${_intel['fal_expired'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('fal_expired')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseFalExpiring}: ${_intel['fal_expiring'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseFalExpiring}: ${_intel['fal_expiring'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('fal_expiring')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseSubExpired}: ${_intel['subs_expired'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseSubExpired}: ${_intel['subs_expired'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('sub_expired')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseSubExpiring}: ${_intel['subs_expiring'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseSubExpiring}: ${_intel['subs_expiring'] ?? '—'}'),
               onPressed: () => unawaited(_openWatch('sub_expiring')),
             ),
             ActionChip(
-              label: Text('${l10n.opsDeskPulseGuests}: ${_intel['guests_7d'] ?? '—'}'),
+              label: Text(
+                  '${l10n.opsDeskPulseGuests}: ${_intel['guests_7d'] ?? '—'}'),
               onPressed: null,
             ),
           ],
@@ -2975,9 +3175,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
               trailing: Wrap(
                 children: [
                   TextButton(
-                    onPressed: id.isEmpty
-                        ? null
-                        : () => unawaited(_openReceipts(id)),
+                    onPressed:
+                        id.isEmpty ? null : () => unawaited(_openReceipts(id)),
                     child: Text(l10n.opsDeskCampaignReceipts),
                   ),
                   TextButton(
@@ -2999,12 +3198,24 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final form = ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: _startNewAdDraft,
+            icon: const Icon(Icons.add_rounded),
+            label: Text(l10n.opsDeskAdNew),
+          ),
+        ),
+        const SizedBox(height: 8),
         Text(
-          l10n.opsDeskDraftLive,
+          _isAr
+              ? 'تُنشر تغييرات المالك لإعلانات الدخول فوراً. تُرسل تغييرات الموظفين وبقية المواضع للمراجعة؛ يلزم اعتماد مسؤول مخوّل.'
+              : 'Owner changes to login ads publish immediately. Staff changes and other placements require an authorized administrator’s review.',
           style: const TextStyle(height: 1.4, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          key: ValueKey(_adPlacement),
           initialValue: _adPlacement,
           decoration: InputDecoration(labelText: l10n.opsDeskAdPlacement),
           items: [
@@ -3051,9 +3262,63 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           decoration: InputDecoration(labelText: l10n.opsDeskAdSubEn),
         ),
         const SizedBox(height: 8),
+        Text(_editingAdId == null
+            ? (_isAr ? 'إعلان جديد' : 'New ad')
+            : (_isAr ? 'تعديل إعلان موجود' : 'Editing existing ad')),
+        Text(_isAr
+            ? 'ملف واحد لكل إعلان: صور JPG/PNG/WebP أو PDF حتى 10 م.ب، وفيديو MP4/WebM حتى 25 م.ب. لا يُشغّل الفيديو تلقائياً.'
+            : 'One file per ad: JPG/PNG/WebP images or PDF up to 10 MiB, MP4/WebM video up to 25 MiB. Video never plays automatically.'),
+        Wrap(spacing: 8, children: [
+          OutlinedButton.icon(
+            onPressed: _adSaving ? null : () => unawaited(_pickAdMedia()),
+            icon: const Icon(Icons.upload_file),
+            label: Text(_isAr ? 'اختيار ملف' : 'Choose media'),
+          ),
+          if (_adFile != null || _adMediaPath != null)
+            TextButton.icon(
+              onPressed: _adSaving
+                  ? null
+                  : () => setState(() {
+                        _adFile = null;
+                        _adMediaPath = null;
+                        _adMediaKind = null;
+                        _adImage.clear();
+                        _adSocial.clear();
+                      }),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(_isAr ? 'إزالة الملف' : 'Remove media'),
+            ),
+        ]),
+        if (_adFile != null || _adMediaPath != null)
+          Text(_adFile?.name ?? _adMediaPath!),
+        AqarTextField(
+          controller: _adAltAr,
+          decoration: InputDecoration(
+              labelText: _isAr
+                  ? 'وصف الملف بالعربية (مطلوب)'
+                  : 'Arabic media alt text (required)'),
+        ),
+        AqarTextField(
+          controller: _adAltEn,
+          decoration: InputDecoration(
+              labelText: _isAr
+                  ? 'وصف الملف بالإنجليزية (مطلوب)'
+                  : 'English media alt text (required)'),
+        ),
+        AqarTextField(
+          controller: _adSocial,
+          decoration: InputDecoration(
+              labelText: _isAr
+                  ? 'رابط اجتماعي أصلي اختياري (HTTPS)'
+                  : 'Optional original social link (HTTPS)'),
+        ),
+        const SizedBox(height: 8),
         AqarTextField(
           controller: _adImage,
-          decoration: InputDecoration(labelText: l10n.opsDeskAdImage),
+          decoration: InputDecoration(
+              labelText: _isAr
+                  ? 'رابط صورة قديم اختياري (HTTPS)'
+                  : 'Optional legacy image URL (HTTPS)'),
         ),
         const SizedBox(height: 8),
         AqarTextField(
@@ -3062,33 +3327,127 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         ),
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: () => unawaited(_publishAd()),
-          child: Text(
-            (_isOwner || _canGrant)
-                ? l10n.opsDeskApprovePublish
-                : l10n.opsDeskAdPublish,
-          ),
+          onPressed: _adSaving ? null : () => unawaited(_publishAd()),
+          child: Text(_isOwner && _adPlacement == 'login'
+              ? (_isAr ? 'نشر الآن' : 'Publish now')
+              : (_isAr ? 'إرسال للمراجعة' : 'Submit for review')),
         ),
         const SizedBox(height: 16),
+        Row(children: [
+          Expanded(
+              child: Text(_isAr ? 'طلبات المراجعة' : 'Pending reviews',
+                  style: Theme.of(context).textTheme.titleMedium)),
+          IconButton(
+            tooltip: _isAr ? 'تحديث الطلبات' : 'Refresh reviews',
+            onPressed:
+                _adReviewsLoading ? null : () => unawaited(_refreshAdReviews()),
+            icon: const Icon(Icons.refresh),
+          ),
+        ]),
+        if (_adReviewsLoading) const LinearProgressIndicator(),
+        if (_adReviewsError != null)
+          Text(_isAr
+              ? 'تعذّر تحميل الطلبات: $_adReviewsError'
+              : 'Could not load reviews: $_adReviewsError'),
+        if (!_adReviewsLoading && _adReviewsError == null && _adReviews.isEmpty)
+          Text(_isAr ? 'لا توجد طلبات معلقة.' : 'No pending requests.'),
+        ..._adReviews.map(_adReviewCard),
+        const SizedBox(height: 16),
+        Text(_isAr ? 'الإعلانات المنشورة' : 'Published ads',
+            style: Theme.of(context).textTheme.titleMedium),
         ..._ads.map(
           (a) => Card(
             child: ListTile(
               title: Text(_isAr ? a.titleAr : a.titleEn),
               subtitle: Text(_isAr ? a.subtitleAr : a.subtitleEn),
               onTap: () {
+                setState(() {
+                  _editingAdId = a.id;
+                  _adPlacement = a.placement ?? 'login';
+                  _adFile = null;
+                  _adMediaPath = a.mediaPath;
+                  _adMediaKind = a.mediaKind;
+                });
                 _adTitleAr.text = a.titleAr;
                 _adTitleEn.text = a.titleEn;
                 _adSubAr.text = a.subtitleAr;
                 _adSubEn.text = a.subtitleEn;
                 _adImage.text = a.imageUrl ?? '';
                 _adLink.text = a.linkUrl ?? '';
+                _adAltAr.text = a.mediaAltAr ?? '';
+                _adAltEn.text = a.mediaAltEn ?? '';
+                _adSocial.text = a.socialUrl ?? '';
               },
             ),
           ),
         ),
       ],
     );
-    return _previewSplit(preview: _loginAdPreview(l10n), form: form);
+    return _previewSplit(
+      preview: _loginAdPreview(l10n),
+      form: IgnorePointer(ignoring: _adSaving, child: form),
+    );
+  }
+
+  Widget _adReviewCard(Map<String, dynamic> review) {
+    final path = review['object_path']?.toString();
+    final links = <String, String?>{
+      _isAr ? 'الملف' : 'Media':
+          path ?? review['image_url']?.toString(),
+      _isAr ? 'رابط الإعلان' : 'Clickthrough': review['link_url']?.toString(),
+      _isAr ? 'المصدر الاجتماعي' : 'Social source':
+          review['social_url']?.toString(),
+    };
+    final id = review['id'].toString();
+    return Card(
+      child: ExpansionTile(
+        title: Text('${review['title_ar']} / ${review['title_en']}'),
+        subtitle: Text(
+            '${review['placement']} · ${review['kind'] ?? (_isAr ? 'بدون ملف' : 'No media')}'),
+        childrenPadding: const EdgeInsets.all(12),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('AR: ${review['subtitle_ar']}\nEN: ${review['subtitle_en']}'),
+          Text(
+              '${_isAr ? 'الوصف البديل' : 'Alt text'}: ${review['alt_ar'] ?? ''} / ${review['alt_en'] ?? ''}'),
+          Text(
+              '${_isAr ? 'مقدم الطلب' : 'Submitted by'}: ${review['submitted_by']}'),
+          for (final entry in links.entries)
+            if (entry.value != null && entry.value!.isNotEmpty) ...[
+              SelectableText('${entry.key}: ${entry.value}'),
+              if (entry.key == (_isAr ? 'الملف' : 'Media') && path != null)
+                TextButton.icon(
+                  onPressed: _adSaving
+                      ? null
+                      : () => unawaited(_openAdReviewMedia(path)),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text(_isAr ? 'فتح للمراجعة' : 'Open for review'),
+                )
+              else if (PlatformAdMedia.validHttps(entry.value!))
+                TextButton.icon(
+                  onPressed: () => unawaited(_openExternal(entry.value!)),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text(_isAr ? 'فتح للمراجعة' : 'Open for review'),
+                ),
+            ],
+          if (_isOwner || _canGrant)
+            Wrap(spacing: 8, children: [
+              FilledButton(
+                onPressed: _adSaving
+                    ? null
+                    : () => unawaited(_reviewAd(id, approve: true)),
+                child: Text(_isAr ? 'موافقة ونشر' : 'Approve and publish'),
+              ),
+              OutlinedButton(
+                onPressed: _adSaving
+                    ? null
+                    : () => unawaited(_reviewAd(id, approve: false)),
+                child: Text(_isAr ? 'رفض' : 'Reject'),
+              ),
+            ]),
+        ],
+      ),
+    );
   }
 
   Widget _billingTab(AppLocalizations l10n, PlatformFeeCatalog? fees) {
@@ -3109,10 +3468,14 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _watchChip(l10n.opsDeskSubsActive, '${_billingWatch['subs_active'] ?? 0}'),
-              _watchChip(l10n.opsDeskSubsPending, '${_billingWatch['subs_pending'] ?? 0}'),
-              _watchChip(l10n.opsDeskDupGateway, '${_billingWatch['dup_gateway'] ?? 0}'),
-              _watchChip(l10n.opsDeskPayStuck, '${_billingWatch['pay_pending'] ?? 0}'),
+              _watchChip(l10n.opsDeskSubsActive,
+                  '${_billingWatch['subs_active'] ?? 0}'),
+              _watchChip(l10n.opsDeskSubsPending,
+                  '${_billingWatch['subs_pending'] ?? 0}'),
+              _watchChip(l10n.opsDeskDupGateway,
+                  '${_billingWatch['dup_gateway'] ?? 0}'),
+              _watchChip(
+                  l10n.opsDeskPayStuck, '${_billingWatch['pay_pending'] ?? 0}'),
             ],
           ),
         const SizedBox(height: 12),
@@ -3340,8 +3703,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                           id: 'ops_promos',
                           title: l10n.opsDeskTabPromos,
                           columns: _isAr
-                              ? const ['الكود', 'النوع', 'القيمة', 'مستخدم', 'مفعّل']
-                              : const ['Code', 'Kind', 'Value', 'Used', 'Active'],
+                              ? const [
+                                  'الكود',
+                                  'النوع',
+                                  'القيمة',
+                                  'مستخدم',
+                                  'مفعّل'
+                                ]
+                              : const [
+                                  'Code',
+                                  'Kind',
+                                  'Value',
+                                  'Used',
+                                  'Active'
+                                ],
                           rows: _promos
                               .map(
                                 (p) => [
@@ -3366,8 +3741,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                           id: 'ops_promos',
                           title: l10n.opsDeskTabPromos,
                           columns: _isAr
-                              ? const ['الكود', 'النوع', 'القيمة', 'مستخدم', 'مفعّل']
-                              : const ['Code', 'Kind', 'Value', 'Used', 'Active'],
+                              ? const [
+                                  'الكود',
+                                  'النوع',
+                                  'القيمة',
+                                  'مستخدم',
+                                  'مفعّل'
+                                ]
+                              : const [
+                                  'Code',
+                                  'Kind',
+                                  'Value',
+                                  'Used',
+                                  'Active'
+                                ],
                           rows: _promos
                               .map(
                                 (p) => [
@@ -3392,8 +3779,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                           id: 'ops_promos',
                           title: l10n.opsDeskTabPromos,
                           columns: _isAr
-                              ? const ['الكود', 'النوع', 'القيمة', 'مستخدم', 'مفعّل']
-                              : const ['Code', 'Kind', 'Value', 'Used', 'Active'],
+                              ? const [
+                                  'الكود',
+                                  'النوع',
+                                  'القيمة',
+                                  'مستخدم',
+                                  'مفعّل'
+                                ]
+                              : const [
+                                  'Code',
+                                  'Kind',
+                                  'Value',
+                                  'Used',
+                                  'Active'
+                                ],
                           rows: _promos
                               .map(
                                 (p) => [
@@ -3485,9 +3884,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         ),
         const SizedBox(height: 18),
         Text(
-          widget.lang == 'en'
-              ? 'Occasion themes'
-              : 'مظاهر المناسبات',
+          widget.lang == 'en' ? 'Occasion themes' : 'مظاهر المناسبات',
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -3681,8 +4078,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Widget _noticePreview(AppLocalizations l10n) {
     final title =
         _isAr ? _noticeTitleAr.text.trim() : _noticeTitleEn.text.trim();
-    final body =
-        _isAr ? _noticeBodyAr.text.trim() : _noticeBodyEn.text.trim();
+    final body = _isAr ? _noticeBodyAr.text.trim() : _noticeBodyEn.text.trim();
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: ListView(
@@ -3809,6 +4205,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             icon: Icons.campaign_outlined,
             label: l10n.opsDeskTabLoginAds,
             page: _adsTab(l10n),
+          ),
+        if (canAccessPlatformNotificationProposals(_notificationProposalCaps))
+          (
+            id: 'notification_proposals',
+            icon: Icons.rule_outlined,
+            label: _isAr
+                ? 'طلبات الإشعارات — للمراجعة فقط'
+                : 'Notification proposals — review only',
+            page: PlatformNotificationProposalsScreen(
+              lang: _isAr ? 'ar' : 'en',
+              canSubmit: _notificationProposalCaps['can_submit'] == true,
+              canReview: _notificationProposalCaps['can_review'] == true,
+              embedded: true,
+            ),
           ),
         if (_canSupport || _isOwner)
           (
@@ -3958,7 +4368,8 @@ class _StaffPhotographerReviewPanelState
         final p = _rows[i];
         return Card(
           child: ListTile(
-            title: Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+            title: Text(p.displayName,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
             subtitle: Text(
               [
                 if (p.joinSlaOverdue) l10n.photographerSlaOverdue,

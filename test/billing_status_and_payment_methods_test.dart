@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:aqar_user/core/payment/payment_platform_detector.dart';
 import 'package:aqar_user/services/billing_transaction_repository.dart';
@@ -9,6 +14,114 @@ import 'package:aqar_user/services/subscription_service.dart';
 
 void main() {
   setUpAll(() => dotenv.testLoad(fileInput: ''));
+
+  group('Verified subscription reads', () {
+    late SupabaseClient client;
+    late SubscriptionService service;
+    var failQuery = false;
+    var rows = <Map<String, dynamic>>[];
+    var requestedUser = '';
+
+    setUp(() async {
+      failQuery = false;
+      rows = [];
+      String encode(Map<String, dynamic> value) =>
+          base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+      final token = '${encode({'alg': 'none'})}.'
+          '${encode({'sub': 'user-a', 'exp': 4102444800})}.signature';
+      client = SupabaseClient(
+        'https://test.supabase.co',
+        'test-key',
+        httpClient: MockClient((request) async {
+          if (request.url.path.endsWith('/token')) {
+            return http.Response(
+              jsonEncode({
+                'access_token': token,
+                'refresh_token': 'refresh',
+                'expires_in': 3600,
+                'token_type': 'bearer',
+                'user': {
+                  'id': 'user-a',
+                  'aud': 'authenticated',
+                  'app_metadata': <String, dynamic>{},
+                  'user_metadata': <String, dynamic>{},
+                  'created_at': '2026-01-01T00:00:00Z',
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+          requestedUser = request.url.queryParameters['user_id'] ?? '';
+          return http.Response(
+            failQuery ? '{"message":"unavailable"}' : jsonEncode(rows),
+            failQuery ? 500 : 200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      await client.auth.signInWithPassword(
+        email: 'test@example.com',
+        password: 'test-password',
+      );
+      service = SubscriptionService(client);
+    });
+
+    tearDown(() async => client.dispose());
+
+    test('distinguishes an empty result from a failed fresh read', () async {
+      expect(await service.getVerifiedCurrentSubscription(), isNull);
+      expect(requestedUser, 'eq.user-a');
+      failQuery = true;
+      await expectLater(
+        service.getVerifiedCurrentSubscription(),
+        throwsA(anything),
+      );
+    });
+
+    test('filters the photographer audience without falling back to another',
+        () async {
+      rows = [
+        {
+          'id': 'main',
+          'status': 'active',
+          'is_lifetime': true,
+          'plan': {'user_type': 'individual'},
+        },
+        {
+          'id': 'photo',
+          'status': 'active',
+          'is_lifetime': true,
+          'plan': {'user_type': 'photographer'},
+        },
+      ];
+      expect(
+        (await service.getVerifiedCurrentSubscription(
+          planUserType: 'photographer',
+        ))?['id'],
+        'photo',
+      );
+      rows.removeLast();
+      expect(
+        await service.getVerifiedCurrentSubscription(
+          planUserType: 'photographer',
+        ),
+        isNull,
+      );
+      rows.add({
+        'id': 'unknown',
+        'status': 'active',
+        'is_lifetime': true,
+        'plan': null,
+      });
+      await expectLater(
+        service.getVerifiedCurrentSubscription(planUserType: 'photographer'),
+        throwsStateError,
+      );
+    });
+  });
 
   group('BillingTransactionRepository.normalizedStatus', () {
     test('maps paid aliases to success', () {

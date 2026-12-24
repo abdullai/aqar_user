@@ -115,6 +115,68 @@ void main() {
     expect(SubscriptionUiHelpers.initialPlanPeriod(), 'monthly');
   });
 
+  test('purchase actions wait for verified state of the signed-in user', () {
+    bool ready({
+      required String? userId,
+      required String? resolvedUserId,
+      bool failed = false,
+      bool requiresBillingContext = true,
+      bool billingContextReady = true,
+    }) {
+      return SubscriptionUiHelpers.canShowPurchaseActions(
+        userId: userId,
+        resolvedUserId: resolvedUserId,
+        subscriptionLoadFailed: failed,
+        requiresBillingContext: requiresBillingContext,
+        billingContextReady: billingContextReady,
+      );
+    }
+
+    expect(ready(userId: 'user-a', resolvedUserId: null), isFalse);
+    expect(ready(userId: 'user-b', resolvedUserId: 'user-a'), isFalse);
+    expect(
+      ready(
+        userId: 'user-a',
+        resolvedUserId: 'user-a',
+        failed: true,
+      ),
+      isFalse,
+    );
+    expect(
+      ready(
+        userId: 'user-a',
+        resolvedUserId: 'user-a',
+        billingContextReady: false,
+      ),
+      isFalse,
+    );
+    expect(
+      ready(
+        userId: 'user-a',
+        resolvedUserId: 'user-a',
+        requiresBillingContext: false,
+      ),
+      isTrue,
+    );
+    expect(ready(userId: 'user-a', resolvedUserId: 'user-a'), isTrue);
+  });
+
+  test('plan price policy uses configured discounts and limits', () {
+    final plan = {
+      'sort_order': 1,
+      'price_monthly': 100,
+      'price_yearly': 1140,
+      'auto_pay_discount_percent': 5,
+    };
+
+    final policy = PlanDisplayCopy.policyLine(plan, lang: 'en');
+
+    expect(policy, contains('5% monthly discount'));
+    expect(policy, contains('5% below 12 monthly payments'));
+    expect(policy, isNot(contains('20%')));
+    expect(policy, isNot(contains('no extra seats')));
+  });
+
   test('yearly subscribers can only upgrade to a yearly plan', () {
     final current = {
       'id': 'subscription-1',

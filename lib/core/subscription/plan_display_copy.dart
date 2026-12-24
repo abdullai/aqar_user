@@ -1,4 +1,5 @@
 import '../../services/subscription_service.dart';
+import '../payment/plan_price_resolver.dart';
 
 /// نصوص عرض الباقات — مصدر واحد يقرأ حقول قاعدة البيانات (name/description/limits/features).
 class PlanDisplayCopy {
@@ -13,9 +14,21 @@ class PlanDisplayCopy {
   }
 
   static double _autoPayPct(Map<String, dynamic> plan) {
-    final v = plan['auto_pay_discount_percent'];
-    if (v is num && v > 0) return v.toDouble();
-    return 10.0;
+    return PlanPriceResolver(plan).autoPayDiscountPercent();
+  }
+
+  static double? yearlySavingsPercent(Map<String, dynamic> plan) {
+    final monthly = PlanPriceResolver.resolveMonthly(plan);
+    final yearly = PlanPriceResolver.resolveYearly(plan);
+    final fullYearPrice = monthly * 12;
+    if (monthly <= 0 || yearly <= 0 || yearly >= fullYearPrice) return null;
+    return (fullYearPrice - yearly) / fullYearPrice * 100;
+  }
+
+  static String _percentLabel(double value) {
+    return value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(1);
   }
 
   static String _lim(dynamic v, {required bool isAr}) {
@@ -121,8 +134,6 @@ class PlanDisplayCopy {
   static String policyLine(Map<String, dynamic> plan, {required String lang}) {
     final isAr = _isAr(lang);
     final sort = _intOf(plan['sort_order']) ?? 0;
-    final pct = _autoPayPct(plan).round();
-    const yearlyOff = 20;
 
     if (SubscriptionService.isMarketOffersTopUpSortOrder(sort)) {
       return isAr
@@ -143,10 +154,35 @@ class PlanDisplayCopy {
           : '• One-time payment — no auto-renewal';
     }
 
-    return isAr
-        ? '• حساب واحد — لا إضافة أعضاء • خصم $pct٪ شهرياً مع التجديد التلقائي • السنوي −$yearlyOff٪ بدون تجديد تلقائي'
-        : '• One account — no extra seats • $pct% off monthly with auto-renew • Yearly $yearlyOff% off, no auto-renew';
+    final details = <String>[];
+    final autoPayPct = _autoPayPct(plan);
+    if (autoPayPct > 0) {
+      details.add(
+        isAr
+            ? 'خصم ${_percentLabel(autoPayPct)}٪ شهرياً عند تفعيل الدفع التلقائي'
+            : '${_percentLabel(autoPayPct)}% monthly discount when auto-pay is enabled',
+      );
+    }
+    final yearlySavings = yearlySavingsPercent(plan);
+    if (yearlySavings != null) {
+      details.add(
+        isAr
+            ? 'السعر السنوي أقل ${_percentLabel(yearlySavings)}٪ من ١٢ دفعة شهرية'
+            : 'Yearly price is ${_percentLabel(yearlySavings)}% below 12 monthly payments',
+      );
+    }
+    return details.isEmpty
+        ? (isAr
+            ? '• اشتراك حسب الدورة والسعر الموضحين'
+            : '• Subscription at the displayed period and price')
+        : '• ${details.join(' • ')}';
   }
+
+  static String supportDetailValue(
+    Map<String, dynamic> plan, {
+    required String lang,
+  }) =>
+      _featureTextFromJson(plan, isAr: _isAr(lang), jsonKey: 'support');
 
   static String listingsLine(
     Map<String, dynamic> plan, {

@@ -59,6 +59,7 @@ import '../services/profile_compliance_service.dart';
 import '../services/session_manager.dart';
 import '../shared/core/app_flags.dart';
 import '../widgets/auth_top_chrome.dart';
+import '../widgets/auth_ads_panel.dart';
 import '../widgets/caps_aware_password_field.dart';
 import '../widgets/foreign_lock_keep_dialog.dart';
 import '../widgets/login_known_user_hero.dart';
@@ -134,8 +135,8 @@ class _LoginScreenState extends State<LoginScreen>
   String captchaText = '';
   String userCaptchaInput = '';
 
-  // Ads
-  List<AdItem> _ads = [];
+  // Kept for the legacy preview builder below; the live panel uses AuthAdsPanel.
+  final List<AdItem> _ads = [];
 
   // Remember-me masking
   String? _storedUsername;
@@ -518,10 +519,6 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     _generateCaptcha();
-    if (!InactivityAuthLanding.suppressEnterMotion) {
-      unawaited(_loadAds());
-    }
-
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       unawaited(SessionManager.scrubStaleOtpFlagsWithoutSession());
@@ -751,14 +748,6 @@ class _LoginScreenState extends State<LoginScreen>
         _checkingUsername = false;
         _usernameCheckDone = true;
       });
-    });
-  }
-
-  Future<void> _loadAds() async {
-    final loaded = await AdsService.loadAds();
-    if (!mounted) return;
-    setState(() {
-      _ads = loaded.where((a) => a.enabled).toList();
     });
   }
 
@@ -1534,13 +1523,14 @@ class _LoginScreenState extends State<LoginScreen>
 
                     // تمرير عمودي دائماً يحسّن الجوال + الويب مع لوحة المفاتيح.
                     const allowVerticalScroll = true;
-                    final showAdsSide = w >= 980;
+                    final showAdsSide = AdsService.shouldShowSideAds(w);
 
                     if (showAdsSide) {
                       final adsW = (w * 0.52).clamp(520.0, 860.0);
 
                       return Row(
-                        textDirection: TextDirection.ltr,
+                        textDirection:
+                            _isAr ? TextDirection.rtl : TextDirection.ltr,
                         children: [
                           Expanded(
                             child: DecoratedBox(
@@ -1576,7 +1566,10 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ),
-                          SizedBox(width: adsW, child: _adsPanelRight(t: t)),
+                          SizedBox(
+                            width: adsW,
+                            child: AuthAdsPanel(isAr: _isAr),
+                          ),
                         ],
                       );
                     }

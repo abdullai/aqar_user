@@ -1,4 +1,4 @@
-﻿// lib/services/ads_service.dart
+// lib/services/ads_service.dart
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -7,18 +7,19 @@ import 'package:aqar_user/models.dart';
 
 class AdsService {
   static SupabaseClient get _sb => Supabase.instance.client;
+  static final _signedMediaUrls = <String, _SignedMediaUrl>{};
 
-  /// إظهار إعلانات اليمين فقط على الويب + شاشات كبيرة
+  /// تعرض لوحة الدخول الجانبية على الشاشات المكتبية الواسعة.
   static bool shouldShowSideAds(double width) {
-    if (!kIsWeb) return false;
-    return width >= 900;
+    return width >= 980;
   }
 
   // =========================================================
   // 1) LOAD ADS (Login / Home) - from DB with safe fallback
   // =========================================================
 
-  /// تحميل إعلانات نشطة حسب اللغة والمنصة.
+  /// تحميل الإعلانات القديمة وإعلانات المنصة المخصصة للتطبيق.
+  /// إعلانات المنصة المخصصة للدخول لا تظهر في هذا الملخص.
   /// ملاحظة: القراءة لا تحتاج Session لأن عندك policy:
   /// (is_active=true and deleted_at is null)
   static Future<List<AdItem>> loadAds({
@@ -26,71 +27,136 @@ class AdsService {
     bool fallbackDemo = true,
     bool ignorePlatform = false,
   }) async {
-    final isAr = (lang ?? 'ar').toLowerCase().startsWith('ar');
-
     try {
-      const isWeb = kIsWeb;
-
-      var query = _sb
-          .from('ads')
-          .select(
-            'id,title,image_url,link_url,show_on_web,show_on_app,is_active,deleted_at,'
-            'title_ar,title_en,subtitle_ar,subtitle_en,created_at,'
-            'edit_count,max_edits,created_by,video_url',
-          )
-          .eq('is_active', true)
-          // ✅ FIX: postgrest 2.6.0: لا eq(null) ولا is_()
-          .filter('deleted_at', 'is', 'null'); // ✅ deleted_at IS NULL
-      if (!ignorePlatform) {
-        query = query.eq(isWeb ? 'show_on_web' : 'show_on_app', true);
-      }
-      final rows = await query
-          .order('created_at', ascending: false)
-          .limit(50);
-
-      final list = <AdItem>[];
-      for (final r in (rows as List)) {
-        final m = Map<String, dynamic>.from(r as Map);
-
-        final id = (m['id'] ?? '').toString();
-        if (id.isEmpty) continue;
-
-        // عنوان + وصف حسب اللغة (مع fallback ذكي)
-        final titleAr = (m['title_ar'] ?? m['title'] ?? '').toString();
-        final titleEn = (m['title_en'] ?? m['title'] ?? '').toString();
-        final subAr = (m['subtitle_ar'] ?? '').toString();
-        final subEn = (m['subtitle_en'] ?? '').toString();
-
-        // الصور في DB هنا URL (image_url)
-        final imageUrl = (m['image_url'] ?? '').toString();
-        final linkUrl = (m['link_url'] ?? '').toString();
-        final videoUrl = (m['video_url'] ?? '').toString().trim();
-        final videoUrlOrNull = videoUrl.isEmpty ? null : videoUrl;
-
-        list.add(
-          AdItem(
-            id: id,
-            titleAr: titleAr.isEmpty ? (isAr ? 'إعلان' : 'Ad') : titleAr,
-            titleEn: titleEn.isEmpty ? (isAr ? 'إعلان' : 'Ad') : titleEn,
-            subtitleAr: subAr,
-            subtitleEn: subEn,
-            // لو عندك URL من DB نخزنه هنا
-            imageUrl: imageUrl.isEmpty ? null : imageUrl,
-            linkUrl: linkUrl.isEmpty ? null : linkUrl,
-            videoUrl: videoUrlOrNull,
-            // لو ما فيه URL نترك assetImage فاضي (يمكن واجهتك تتعامل مع هذا)
-            assetImage: '',
-            enabled: true,
-          ),
-        );
-      }
-
+      final list = await _fetchAds(
+        lang: lang,
+        ignorePlatform: ignorePlatform,
+      );
       // إذا لا يوجد إعلانات في DB، ارجع Demo بدل شاشة فاضية (شاشة الدخول فقط)
       return list.isEmpty && fallbackDemo ? demoAds() : list;
     } catch (_) {
       // أي مشكلة (شبكة/صلاحيات/...) => fallback demo (شاشة الدخول فقط)
       return fallbackDemo ? demoAds() : const [];
     }
+  }
+
+  /// إعلان تسجيل الدخول الذي تديره لوحة المنصة؛ لا يُستبدل بإعلان تجريبي.
+  static Future<List<AdItem>> loadLoginAds({String? lang}) {
+    return _fetchAds(lang: lang, placement: 'login', platformOnly: true);
+  }
+
+  /// قائمة إدارة المنصة: كل المواضع، بغض النظر عن أعلام الويب والتطبيق.
+  static Future<List<AdItem>> loadPlatformAds({String? lang}) {
+    return _fetchAds(lang: lang, ignorePlatform: true, platformOnly: true);
+  }
+
+  static Future<List<AdItem>> _fetchAds({
+    String? lang,
+    String? placement,
+    bool ignorePlatform = false,
+    bool platformOnly = false,
+  }) async {
+    final isAr = (lang ?? 'ar').toLowerCase().startsWith('ar');
+    const isWeb = kIsWeb;
+
+    var query = _sb
+        .from('ads')
+        .select(
+          'id,title,image_url,link_url,show_on_web,show_on_app,is_active,deleted_at,'
+          'title_ar,title_en,subtitle_ar,subtitle_en,created_at,'
+          'edit_count,max_edits,created_by,video_url,placement'
+          '${platformOnly ? ',platform_ad_publications!inner(ad_id)' : ',platform_ad_publications(ad_id)'}',
+        )
+        .eq('is_active', true)
+        .filter('deleted_at', 'is', 'null');
+    if (!ignorePlatform) {
+      query = query.eq(isWeb ? 'show_on_web' : 'show_on_app', true);
+    }
+    if (placement != null) {
+      query = query.eq('placement', placement);
+    }
+    if (!platformOnly) {
+      // Older user ads default to "login", so only restrict registered
+      // platform publications; do this before ordering and limiting the feed.
+      query = query.or('platform_ad_publications.is.null,placement.eq.in_app');
+    }
+    final rows = await query.order('created_at', ascending: false).limit(50);
+
+    final ids = (rows as List).map((r) => r['id']).whereType<String>().toList();
+    final mediaByAd = <String, Map<String, dynamic>>{};
+    final signedMediaUrls = <String, String>{};
+    if (ids.isNotEmpty) {
+      final mediaRows =
+          await _sb.from('platform_ad_media').select().inFilter('ad_id', ids);
+      for (final row in mediaRows) {
+        mediaByAd[row['ad_id'].toString()] = Map<String, dynamic>.from(row);
+      }
+      final paths = mediaByAd.values
+          .map((media) => media['object_path']?.toString())
+          .whereType<String>()
+          .where((path) => path.isNotEmpty)
+          .toSet();
+      await Future.wait(paths.map((path) async {
+        signedMediaUrls[path] = await _signedMediaUrl(path);
+      }));
+    }
+    final list = <AdItem>[];
+    for (final r in rows) {
+      final m = Map<String, dynamic>.from(r as Map);
+      final id = (m['id'] ?? '').toString();
+      if (id.isEmpty) continue;
+
+      final titleAr = (m['title_ar'] ?? m['title'] ?? '').toString();
+      final titleEn = (m['title_en'] ?? m['title'] ?? '').toString();
+      final subAr = (m['subtitle_ar'] ?? '').toString();
+      final subEn = (m['subtitle_en'] ?? '').toString();
+      final imageUrl = (m['image_url'] ?? '').toString();
+      final linkUrl = (m['link_url'] ?? '').toString();
+      final videoUrl = (m['video_url'] ?? '').toString().trim();
+      final media = mediaByAd[id];
+      final path = media?['object_path'] as String?;
+      final mediaUrl = path == null ? null : signedMediaUrls[path];
+
+      list.add(
+        AdItem(
+          id: id,
+          titleAr: titleAr.isEmpty ? (isAr ? 'إعلان' : 'Ad') : titleAr,
+          titleEn: titleEn.isEmpty ? (isAr ? 'إعلان' : 'Ad') : titleEn,
+          subtitleAr: subAr,
+          subtitleEn: subEn,
+          imageUrl: media?['kind'] == 'image'
+              ? mediaUrl
+              : (imageUrl.isEmpty ? null : imageUrl),
+          linkUrl: linkUrl.isEmpty ? null : linkUrl,
+          videoUrl: videoUrl.isEmpty ? null : videoUrl,
+          mediaKind: media?['kind'] as String?,
+          mediaPath: path,
+          mediaUrl: mediaUrl,
+          mediaAltAr: media?['alt_ar'] as String?,
+          mediaAltEn: media?['alt_en'] as String?,
+          socialUrl: media?['social_url'] as String?,
+          placement: m['placement'] as String?,
+          assetImage: '',
+          enabled: true,
+        ),
+      );
+    }
+    return list;
+  }
+
+  static Future<String> _signedMediaUrl(String path) async {
+    final now = DateTime.now();
+    _signedMediaUrls.removeWhere((_, entry) => !entry.expiresAt.isAfter(now));
+    final cached = _signedMediaUrls[path];
+    if (cached != null &&
+        cached.expiresAt.isAfter(now.add(const Duration(minutes: 5)))) {
+      return cached.url;
+    }
+    final url =
+        await _sb.storage.from('platform-ads').createSignedUrl(path, 15 * 60);
+    _signedMediaUrls[path] =
+        _SignedMediaUrl(url, now.add(const Duration(minutes: 15)));
+    return url;
   }
 
   // =========================================================
@@ -305,4 +371,11 @@ class AdsService {
       ),
     ];
   }
+}
+
+class _SignedMediaUrl {
+  const _SignedMediaUrl(this.url, this.expiresAt);
+
+  final String url;
+  final DateTime expiresAt;
 }

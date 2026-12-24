@@ -94,14 +94,8 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
   }
 
   Widget _buildScrollableTabsBar(BuildContext context) {
-    if (!_shouldUseScrollableTabs(context)) return _buildTabsBar(context);
-    return Scrollbar(
-      controller: _tabsScrollController,
-      thumbVisibility: true,
-      trackVisibility: true,
-      interactive: true,
-      scrollbarOrientation: ScrollbarOrientation.bottom,
-      thickness: 3,
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: _buildTabsBar(context),
     );
   }

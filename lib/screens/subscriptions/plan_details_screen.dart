@@ -70,9 +70,7 @@ class PlanDetailsScreen extends StatelessWidget {
       PlanDisplayCopy.marketOffersDetailValue(plan, lang: lang);
 
   double _autoPayPct() {
-    final v = plan['auto_pay_discount_percent'];
-    if (v is num && v > 0) return v.toDouble();
-    return 10.0;
+    return PlanPriceResolver(plan).autoPayDiscountPercent();
   }
 
   @override
@@ -82,9 +80,11 @@ class PlanDetailsScreen extends StatelessWidget {
     final monthly = resolver.monthly;
     final yearly = resolver.yearly;
     final seatPrice = _doubleOf(plan['seat_unit_price_sar']) ?? (monthly * 0.5);
-    final maxMembers = _intOf(plan['max_members']) ?? 0;
+    final maxMembers = _intOf(plan['max_members']);
     final maxAds = plan['max_ads_per_month'];
+    final maxProperties = plan['max_properties'];
     final maxRequests = plan['max_listing_requests'];
+    final support = PlanDisplayCopy.supportDetailValue(plan, lang: lang);
     final hasFal = plan['has_fal_license'] == true;
     final hasAnalytics = plan['has_analytics'] == true;
     final hasApi = plan['has_api_access'] == true;
@@ -92,13 +92,14 @@ class PlanDetailsScreen extends StatelessWidget {
     final isTrial = plan['is_trial_plan'] == true;
     final program =
         (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
-    final isOneTime = program == 'lifetime_one_time' || selectedPeriod == 'one_time';
+    final isOneTime =
+        program == 'lifetime_one_time' || selectedPeriod == 'one_time';
     final sortOrder = int.tryParse('${plan['sort_order'] ?? 0}') ?? 0;
     final showFalSupport = SubscriptionService.isMainPlanSortOrder(sortOrder);
     final isComprehensive =
         SubscriptionService.isComprehensivePlanSortOrder(sortOrder);
-    final periodLabel =
-        SubscriptionUiHelpers.periodChipLabel(isAr: _isAr, period: selectedPeriod);
+    final periodLabel = SubscriptionUiHelpers.periodChipLabel(
+        isAr: _isAr, period: selectedPeriod);
     final selectedBase = isOneTime
         ? monthly
         : resolver.priceForPeriod(
@@ -116,202 +117,232 @@ class PlanDetailsScreen extends StatelessWidget {
       body: AppKeyboardPad(
         extra: 8,
         child: AqarPrimaryScrollScope(
-        child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppConfig.maxContentWidth),
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-            padding: const EdgeInsets.all(14),
-            children: [
-              _header(context, cs, isTrial, periodLabel),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr ? 'عن هذه الباقة' : 'About this plan',
+          child: Center(
+            child: ConstrainedBox(
+              constraints:
+                  const BoxConstraints(maxWidth: AppConfig.maxContentWidth),
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.manual,
+                padding: const EdgeInsets.all(14),
                 children: [
-                  Text(
-                    _planAboutParagraph(),
-                    style: SubscriptionUiHelpers.denseBody(context),
-                  ),
-                ],
-              ),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr
-                    ? 'الأسعار ($periodLabel)'
-                    : 'Pricing ($periodLabel)',
-                children: [
-                  if (isOneTime) ...[
-                    SubscriptionUiHelpers.priceTableRow(
-                      context: context,
-                      isAr: _isAr,
-                      label: _isAr ? 'دفعة واحدة' : 'One-time payment',
-                      amount: monthly,
-                      emphasize: true,
-                    ),
-                    _noteLine(
-                      context,
-                      _isAr
-                          ? 'لا تجديد تلقائي — ينتهي الرصيد عند الاستنفاد.'
-                          : 'No auto-renewal — balance ends when used up.',
-                    ),
-                  ] else if (selectedPeriod == 'yearly' && yearly > 0) ...[
-                    SubscriptionUiHelpers.priceTableRow(
-                      context: context,
-                      isAr: _isAr,
-                      label: _isAr ? 'سعر سنوي' : 'Yearly price',
-                      amount: yearly,
-                      emphasize: true,
-                    ),
-                    if (monthly > 0)
-                      _noteLine(
-                        context,
-                        _isAr
-                            ? 'مقارنة: ${AppMoney.formatWithCurrencyCode(monthly * 12, isAr: _isAr, maxFractionDigits: 0)} شهرياً × 12'
-                            : 'Compare: ${AppMoney.formatWithCurrencyCode(monthly * 12, isAr: false, maxFractionDigits: 0)} monthly × 12',
+                  _header(context, cs, isTrial, periodLabel),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr ? 'عن هذه الباقة' : 'About this plan',
+                    children: [
+                      Text(
+                        _planAboutParagraph(),
+                        style: SubscriptionUiHelpers.denseBody(context),
                       ),
-                  ] else ...[
-                    SubscriptionUiHelpers.priceTableRow(
-                      context: context,
-                      isAr: _isAr,
-                      label: _isAr ? 'سعر شهري' : 'Monthly price',
-                      amount: monthly,
-                      emphasize: true,
-                    ),
-                    if (yearly > 0)
-                      SubscriptionUiHelpers.priceTableRow(
+                    ],
+                  ),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr
+                        ? 'الأسعار ($periodLabel)'
+                        : 'Pricing ($periodLabel)',
+                    children: [
+                      if (isOneTime) ...[
+                        SubscriptionUiHelpers.priceTableRow(
+                          context: context,
+                          isAr: _isAr,
+                          label: _isAr ? 'دفعة واحدة' : 'One-time payment',
+                          amount: monthly,
+                          emphasize: true,
+                        ),
+                        _noteLine(
+                          context,
+                          _isAr
+                              ? 'لا تجديد تلقائي — ينتهي الرصيد عند الاستنفاد.'
+                              : 'No auto-renewal — balance ends when used up.',
+                        ),
+                      ] else if (selectedPeriod == 'yearly' && yearly > 0) ...[
+                        SubscriptionUiHelpers.priceTableRow(
+                          context: context,
+                          isAr: _isAr,
+                          label: _isAr ? 'سعر سنوي' : 'Yearly price',
+                          amount: yearly,
+                          emphasize: true,
+                        ),
+                        if (monthly > 0)
+                          _noteLine(
+                            context,
+                            _isAr
+                                ? 'مقارنة: ${AppMoney.formatWithCurrencyCode(monthly * 12, isAr: _isAr, maxFractionDigits: 0)} شهرياً × 12'
+                                : 'Compare: ${AppMoney.formatWithCurrencyCode(monthly * 12, isAr: false, maxFractionDigits: 0)} monthly × 12',
+                          ),
+                      ] else ...[
+                        SubscriptionUiHelpers.priceTableRow(
+                          context: context,
+                          isAr: _isAr,
+                          label: _isAr ? 'سعر شهري' : 'Monthly price',
+                          amount: monthly,
+                          emphasize: true,
+                        ),
+                        if (yearly > 0)
+                          SubscriptionUiHelpers.priceTableRow(
+                            context: context,
+                            isAr: _isAr,
+                            label: _isAr
+                                ? 'سعر سنوي (مرجع)'
+                                : 'Yearly price (reference)',
+                            amount: yearly,
+                          ),
+                      ],
+                      if (!isTrial &&
+                          !isOneTime &&
+                          selectedPeriod == 'monthly' &&
+                          autoPayPct > 0)
+                        SubscriptionUiHelpers.priceTableRow(
+                          context: context,
+                          isAr: _isAr,
+                          label: _isAr
+                              ? 'مع الدفع التلقائي (−${autoPayPct.toStringAsFixed(0)}%)'
+                              : 'With auto-pay (−${autoPayPct.toStringAsFixed(0)}%)',
+                          amount: withAutoPay,
+                        ),
+                      if (!isTrial &&
+                          !isOneTime &&
+                          maxMembers != null &&
+                          maxMembers > 0)
+                        SubscriptionUiHelpers.priceTableRow(
+                          context: context,
+                          isAr: _isAr,
+                          label: _isAr
+                              ? 'عضو إضافي / شهرياً'
+                              : 'Extra seat / month',
+                          amount: seatPrice,
+                        ),
+                    ],
+                  ),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr ? 'حدود الباقة' : 'Plan limits',
+                    children: [
+                      SubscriptionUiHelpers.tableRow(
                         context: context,
-                        isAr: _isAr,
-                        label: _isAr ? 'سعر سنوي (مرجع)' : 'Yearly price (reference)',
-                        amount: yearly,
+                        label: _isAr ? 'إعلانات / شهر' : 'Listings / month',
+                        value: _lim(maxAds),
                       ),
-                  ],
-                  if (!isTrial && !isOneTime)
-                    SubscriptionUiHelpers.priceTableRow(
-                      context: context,
-                      isAr: _isAr,
-                      label: _isAr
-                          ? 'مع الدفع التلقائي (−${autoPayPct.toStringAsFixed(0)}%)'
-                          : 'With auto-pay (−${autoPayPct.toStringAsFixed(0)}%)',
-                      amount: withAutoPay,
-                    ),
-                  if (!isTrial && !isOneTime && maxMembers > 0)
-                    SubscriptionUiHelpers.priceTableRow(
-                      context: context,
-                      isAr: _isAr,
-                      label: _isAr ? 'عضو إضافي / شهرياً' : 'Extra seat / month',
-                      amount: seatPrice,
-                    ),
-                  const SizedBox(height: 6),
-                  SubscriptionUiHelpers.legalNote(context: context, isAr: _isAr),
-                ],
-              ),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr ? 'حدود الباقة' : 'Plan limits',
-                children: [
-                  SubscriptionUiHelpers.tableRow(
-                    context: context,
-                    label: _isAr ? 'إعلانات / شهر' : 'Listings / month',
-                    value: _lim(maxAds),
-                  ),
-                  SubscriptionUiHelpers.tableRow(
-                    context: context,
-                    label: _isAr ? 'طلبات من الرئيسية' : 'Home requests',
-                    value: _lim(maxRequests),
-                  ),
-                  SubscriptionUiHelpers.tableRow(
-                    context: context,
-                    label: _isAr ? 'إتمام الصفقة' : 'Complete deal',
-                    value: _marketOffersValue(),
-                  ),
-                ],
-              ),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr ? 'ميزات الباقة' : 'Plan features',
-                children: [
-                  if (showFalSupport && hasFal && !isComprehensive)
-                    _check(context, true,
-                        _isAr ? 'دعم رخصة فال ضمن الباقة' : 'FAL license support via plan'),
-                  if (isComprehensive && sortOrder == 14)
-                    _check(
-                      context,
-                      true,
-                      _isAr
-                          ? 'رخصة فال اختيارية للفرد'
-                          : 'Optional FAL for individuals',
-                    ),
-                  if (isComprehensive && sortOrder == 4)
-                    _check(
-                      context,
-                      true,
-                      _isAr
-                          ? 'رخصة فال سارية مطلوبة للتفعيل'
-                          : 'Valid FAL required for activation',
-                    ),
-                  _check(context, hasAnalytics,
-                      _isAr ? 'تحليلات السوق' : 'Market analytics'),
-                  _check(context, hasApi, _isAr ? 'وصول API' : 'API access'),
-                  _check(context, hasPriority,
-                      _isAr ? 'دعم ذو أولوية' : 'Priority support'),
-                ],
-              ),
-              if (showFalSupport && !hasFal && !isComprehensive)
-                _falContactCard(context, cs),
-              if (isComprehensive)
-                _comprehensiveFalCard(context, cs, sortOrder),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr ? 'كيف تستخدم الباقة' : 'How to use this plan',
-                children: _usageLines(context, isTrial),
-              ),
-              if (!isTrial)
-                SubscriptionUiHelpers.section(
-                  context: context,
-                  title: _isAr ? 'سياسة الاشتراك' : 'Subscription policy',
-                  children: [
-                    Text(
-                      _isAr
-                          ? '• حساب واحد — لا إضافة أعضاء\n'
-                            '• خصم 10٪ على الشهري مع التجديد التلقائي\n'
-                            '• السنوي −20٪ — بدون تجديد تلقائي\n'
-                            '• إيقاف التجديد التلقائي قبل نهاية الفترة يتطلب رسوم تكميلية (فرق الخصم)'
-                          : '• One account — no extra seats\n'
-                            '• 10% off monthly with auto-renew\n'
-                            '• Yearly 20% off — no auto-renew\n'
-                            '• Disabling auto-renew early requires a penalty (discount difference)',
-                      style: SubscriptionUiHelpers.denseBody(context),
-                    ),
-                  ],
-                ),
-              SubscriptionUiHelpers.section(
-                context: context,
-                title: _isAr ? 'مساعدة' : 'Help',
-                children: [
-                  Text(
-                    _isAr
-                        ? 'للاستفسار عن الباقة أو رخصة فال — تواصل معنا.'
-                        : 'For plan or FAL questions — contact us.',
-                    style: SubscriptionUiHelpers.denseBody(context),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FilledButton.icon(
-                      onPressed: _openWhatsapp,
-                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: Text(
-                        _isAr ? 'واتساب · 0500229909' : 'WhatsApp · 0500229909',
+                      SubscriptionUiHelpers.tableRow(
+                        context: context,
+                        label: _isAr ? 'العقارات' : 'Properties',
+                        value: _lim(maxProperties),
                       ),
+                      if (maxMembers != null)
+                        SubscriptionUiHelpers.tableRow(
+                          context: context,
+                          label: _isAr ? 'أعضاء الفريق' : 'Team members',
+                          value: maxMembers <= 0
+                              ? (_isAr
+                                  ? 'لا يشمل أعضاء إضافيين'
+                                  : 'No extra members')
+                              : '$maxMembers',
+                        ),
+                      SubscriptionUiHelpers.tableRow(
+                        context: context,
+                        label: _isAr ? 'طلبات من الرئيسية' : 'Home requests',
+                        value: _lim(maxRequests),
+                      ),
+                      SubscriptionUiHelpers.tableRow(
+                        context: context,
+                        label: _isAr ? 'إتمام الصفقة' : 'Complete deal',
+                        value: _marketOffersValue(),
+                      ),
+                    ],
+                  ),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr ? 'ميزات الباقة' : 'Plan features',
+                    children: [
+                      if (showFalSupport && hasFal && !isComprehensive)
+                        _check(
+                            context,
+                            true,
+                            _isAr
+                                ? 'دعم رخصة فال ضمن الباقة'
+                                : 'FAL license support via plan'),
+                      if (isComprehensive && sortOrder == 14)
+                        _check(
+                          context,
+                          true,
+                          _isAr
+                              ? 'رخصة فال اختيارية للفرد'
+                              : 'Optional FAL for individuals',
+                        ),
+                      if (isComprehensive && sortOrder == 4)
+                        _check(
+                          context,
+                          true,
+                          _isAr
+                              ? 'رخصة فال سارية مطلوبة للتفعيل'
+                              : 'Valid FAL required for activation',
+                        ),
+                      _check(context, hasAnalytics,
+                          _isAr ? 'تحليلات السوق' : 'Market analytics'),
+                      _check(
+                          context, hasApi, _isAr ? 'وصول API' : 'API access'),
+                      _check(context, hasPriority,
+                          _isAr ? 'دعم ذو أولوية' : 'Priority support'),
+                      if (support.isNotEmpty)
+                        SubscriptionUiHelpers.tableRow(
+                          context: context,
+                          label: _isAr ? 'نوع الدعم' : 'Support level',
+                          value: support,
+                        ),
+                    ],
+                  ),
+                  if (showFalSupport && !hasFal && !isComprehensive)
+                    _falContactCard(context, cs),
+                  if (isComprehensive)
+                    _comprehensiveFalCard(context, cs, sortOrder),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr ? 'كيف تستخدم الباقة' : 'How to use this plan',
+                    children: _usageLines(context, isTrial),
+                  ),
+                  if (!isTrial)
+                    SubscriptionUiHelpers.section(
+                      context: context,
+                      title: _isAr ? 'سياسة الاشتراك' : 'Subscription policy',
+                      children: [
+                        Text(
+                          PlanDisplayCopy.policyLine(plan, lang: lang),
+                          style: SubscriptionUiHelpers.denseBody(context),
+                        ),
+                      ],
                     ),
+                  SubscriptionUiHelpers.section(
+                    context: context,
+                    title: _isAr ? 'مساعدة' : 'Help',
+                    children: [
+                      Text(
+                        _isAr
+                            ? 'للاستفسار عن الباقة أو رخصة فال — تواصل معنا.'
+                            : 'For plan or FAL questions — contact us.',
+                        style: SubscriptionUiHelpers.denseBody(context),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FilledButton.icon(
+                          onPressed: _openWhatsapp,
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                          label: Text(
+                            _isAr
+                                ? 'واتساب · 0500229909'
+                                : 'WhatsApp · 0500229909',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
-        ),
-      ),
       ),
     );
   }

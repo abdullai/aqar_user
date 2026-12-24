@@ -530,6 +530,36 @@ class SubscriptionService {
     }
   }
 
+  /// Purchase actions require a fresh read and must not treat a failed query
+  /// or a cached subscription as proof that no subscription exists.
+  Future<Map<String, dynamic>?> getVerifiedCurrentSubscription({
+    String? organizationId,
+    String? planUserType,
+  }) async {
+    final uid = _user?.id;
+    if (uid == null) throw StateError('Authentication required');
+    final rows = await _loadSubscriptionRowsForContext(
+      uid,
+      organizationId: organizationId,
+      withPlan: true,
+    );
+    if (planUserType == null) return pickPreferredSubscriptionRow(rows);
+    final audience = planUserType.trim().toLowerCase();
+    if (audience.isEmpty) {
+      throw ArgumentError.value(planUserType, 'planUserType');
+    }
+    final matching = rows.where((raw) {
+      final row = Map<String, dynamic>.from(raw as Map);
+      if (row['is_topup'] == true) return false;
+      final plan = row['plan'];
+      if (plan is! Map || '${plan['user_type'] ?? ''}'.trim().isEmpty) {
+        throw StateError('Subscription plan audience unavailable');
+      }
+      return '${plan['user_type']}'.trim().toLowerCase() == audience;
+    }).toList();
+    return pickPreferredSubscriptionRow(matching);
+  }
+
   /// يفضّل اشتراكاً يمنح وصولاً فعلياً (مدفوع أو تجربة)؛ وإلا أحدث صف.
   static Map<String, dynamic>? pickPreferredSubscriptionRow(
       List<dynamic> rows) {

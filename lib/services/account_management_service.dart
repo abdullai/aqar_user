@@ -108,7 +108,8 @@ class AccountManagementService {
     return const {'ok': false, 'is_staff': false};
   }
 
-  Future<List<Map<String, dynamic>>> listListingReports({int limit = 80}) async {
+  Future<List<Map<String, dynamic>>> listListingReports(
+      {int limit = 80}) async {
     try {
       final raw = await _client.rpc(
         'platform_staff_list_listing_reports',
@@ -266,10 +267,15 @@ class AccountManagementService {
     String? linkUrl,
     String? id,
     String placement = 'login',
+    String? mediaKind,
+    String? mediaPath,
+    String mediaAltAr = '',
+    String mediaAltEn = '',
+    String? socialUrl,
   }) async {
     try {
       final raw = await _client.rpc(
-        'platform_staff_upsert_login_ad',
+        'platform_staff_save_ad_media',
         params: {
           'p_title_ar': titleAr,
           'p_title_en': titleEn,
@@ -279,6 +285,11 @@ class AccountManagementService {
           'p_link_url': linkUrl,
           'p_id': id,
           'p_placement': placement,
+          'p_kind': mediaKind,
+          'p_object_path': mediaPath,
+          'p_alt_ar': mediaAltAr,
+          'p_alt_en': mediaAltEn,
+          'p_social_url': socialUrl,
         },
       );
       if (raw is Map) {
@@ -286,6 +297,32 @@ class AccountManagementService {
           raw.map((k, v) => MapEntry(k.toString(), v)),
         );
       }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return {'ok': false, 'error': 'bad_response'};
+  }
+
+  Future<List<Map<String, dynamic>>> pendingAdReviews() async {
+    final rows = await _client
+        .from('platform_ad_reviews')
+        .select()
+        .eq('status', 'pending')
+        .order('submitted_at')
+        .limit(100);
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> reviewPlatformAd({
+    required String reviewId,
+    required bool approve,
+  }) async {
+    try {
+      final result = await _client.rpc('platform_staff_review_ad', params: {
+        'p_review_id': reviewId,
+        'p_approve': approve,
+      });
+      if (result is Map) return Map<String, dynamic>.from(result);
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }

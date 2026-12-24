@@ -1339,6 +1339,7 @@
   "opsDeskAdImage": "Image URL",
   "opsDeskAdLink": "Destination URL",
   "opsDeskAdPublish": "Publish ad",
+  "opsDeskAdNew": "Add new ad",
   "opsDeskNoticeUserId": "Recipient",
   "opsDeskNoticeTitleAr": "Notice title (Arabic)",
   "opsDeskNoticeTitleEn": "Notice title (English)",

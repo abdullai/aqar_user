@@ -3705,6 +3705,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get opsDeskAdPublish => 'نشر الإعلان';
 
   @override
+  String get opsDeskAdNew => 'إضافة إعلان جديد';
+
+  @override
   String get opsDeskNoticeUserId => 'المستلم';
 
   @override
