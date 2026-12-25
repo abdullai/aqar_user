@@ -153,8 +153,11 @@ abstract final class SubscriptionUiHelpers {
     required bool Function(Map<String, dynamic>? row) inPaidPeriod,
     required int Function(Map<String, dynamic> plan) planSortOrder,
   }) {
-    if (currentRow == null || !inPaidPeriod(currentRow) ||
-        SubscriptionService.hasRetainedAccess(currentRow)) return false;
+    if (currentRow == null ||
+        !inPaidPeriod(currentRow) ||
+        SubscriptionService.hasRetainedAccess(currentRow)) {
+      return false;
+    }
     final curStatus = '${currentRow['status'] ?? ''}'.trim().toLowerCase();
     if (curStatus != 'active') return false;
     final curId = '${currentRow['plan_id'] ?? ''}'.trim();

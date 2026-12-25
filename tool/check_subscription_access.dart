@@ -1,4 +1,4 @@
-import '../lib/core/subscription/subscription_access.dart';
+import 'package:aqar_user/core/subscription/subscription_access.dart';
 
 // Runs with the Dart VM alone, without Flutter or a database.
 void main() {

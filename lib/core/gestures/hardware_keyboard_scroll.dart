@@ -81,7 +81,9 @@ abstract final class AppHardwareKeyboardScroll {
     if (keyboard.isControlPressed ||
         keyboard.isMetaPressed ||
         keyboard.isAltPressed ||
-        keyboard.isShiftPressed) return false;
+        keyboard.isShiftPressed) {
+      return false;
+    }
 
     final focus = FocusManager.instance.primaryFocus;
     if (_isTextFieldFocus(focus)) return false;

@@ -35,6 +35,33 @@ for (const section of sections) {
   assert.deepEqual(ids, ids.map((_, i) => i + 1));
 }
 console.log(sections.length + ' sections, ' + rows.length + ' checklist entries.');
+// Narrow regression checks for the two editor diagnostics reported in review.
+// These do not replace the Dart analyzer. Read one source file at a time.
+const lintPatterns = {
+  avoid_relative_lib_imports: /^[ \t]*import\s+['"](?:\.\.\/)+lib\//gm,
+  curly_braces_in_flow_control_structures:
+    /^[ \t]*if \([^;{}\n]*\n(?:[^;{}\n]*\n){0,6}[^;{}\n]*\) (?:return|continue|break|throw)\b[^;\n]*;/gm,
+};
+let checked = 0;
+const findings = [];
+function checkDartSources(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) checkDartSources(file);
+    if (!entry.isFile() || !file.endsWith('.dart')) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    checked++;
+    for (const [rule, pattern] of Object.entries(lintPatterns)) {
+      for (const hit of source.matchAll(pattern)) {
+        const line = source.slice(0, hit.index).split('\n').length;
+        findings.push(file + ':' + line + ' ' + rule);
+      }
+    }
+  }
+}
+for (const directory of ['lib', 'test', 'tool']) checkDartSources(directory);
+if (findings.length) throw new Error(findings.join('\n'));
+console.log('Dart source pattern checks passed for ' + checked + ' files.');
 JSON.parse(fs.readFileSync('.vscode/settings.json', 'utf8').replace(/^\uFEFF/, ''));
 run('git', ['diff', '--check', '--', 'lib', 'supabase', 'test', 'tool', 'scripts', '.vscode']);
 // Run the standalone checks without booting Flutter or loading its test runner.

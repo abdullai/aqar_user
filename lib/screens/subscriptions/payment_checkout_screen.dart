@@ -1274,8 +1274,11 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   Future<void> _complete() async {
-    if (_completionRequestInProgress || _paying ||
-        SubscriptionService.isRetiredPlan(widget.plan)) return;
+    if (_completionRequestInProgress ||
+        _paying ||
+        SubscriptionService.isRetiredPlan(widget.plan)) {
+      return;
+    }
     _completionRequestInProgress = true;
     _showProcessingOverlay();
     if (mounted) setState(() {});

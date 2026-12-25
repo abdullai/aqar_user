@@ -170,7 +170,9 @@ class _VatAdminTabState extends State<VatAdminTab> {
     final service = '${row['service_key']}';
     if (value == null ||
         value == row['tax_category'] ||
-        _pendingCategories.contains(service)) return;
+        _pendingCategories.contains(service)) {
+      return;
+    }
     setState(() => _pendingCategories.add(service));
     final result = await widget.service.upsertVatServiceClassification(
       serviceKey: service,

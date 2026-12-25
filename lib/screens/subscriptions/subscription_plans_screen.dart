@@ -983,8 +983,11 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
   }
 
   Future<void> _openCheckout(PaymentCheckoutScreen page) async {
-    if (_checkoutOpen || !_purchaseStateReady ||
-        SubscriptionService.isRetiredPlan(page.plan)) return;
+    if (_checkoutOpen ||
+        !_purchaseStateReady ||
+        SubscriptionService.isRetiredPlan(page.plan)) {
+      return;
+    }
     setState(() => _checkoutOpen = true);
     try {
       final ok = await PaymentOverlay.push<bool>(

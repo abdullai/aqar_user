@@ -1,5 +1,5 @@
-import '../lib/core/tax/tax_rate_input.dart';
-import '../lib/core/tax/tax_settings_rpc.dart';
+import 'package:aqar_user/core/tax/tax_rate_input.dart';
+import 'package:aqar_user/core/tax/tax_settings_rpc.dart';
 
 void main() {
   var checks = 0;
