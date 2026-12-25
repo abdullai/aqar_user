@@ -16,6 +16,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { renewablePeriod } from "./renewal_period.ts";
 
 function moyasarApiBase(_secretKey: string): string {
   return "https://api.moyasar.com/v1";
@@ -176,7 +177,7 @@ serve(async (req) => {
 
   const { data: subs, error: qErr } = await svc
     .from("user_subscriptions")
-    .select("id,user_id,plan_id,period,ends_at,status,auto_renew")
+    .select("id,user_id,plan_id,period,is_lifetime,ends_at,status,auto_renew")
     .eq("auto_renew", true)
     .eq("status", "active")
     .lte("ends_at", soon)
@@ -194,9 +195,13 @@ serve(async (req) => {
     const subId = String(s.id ?? "").trim();
     const userId = String(s.user_id ?? "").trim();
     const planId = String(s.plan_id ?? "").trim();
-    const period = String(s.period ?? "monthly").trim();
+    const period = renewablePeriod(s.period, s.is_lifetime);
     if (!subId || !userId || !planId) {
       results.push({ subscription_id: subId, skipped: "bad_row" });
+      continue;
+    }
+    if (!period) {
+      results.push({ subscription_id: subId, skipped: "non_renewable_period" });
       continue;
     }
 

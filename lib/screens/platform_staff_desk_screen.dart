@@ -1,11 +1,11 @@
-import 'package:aqar_user/core/icons/app_glyph.dart';
 import 'dart:async';
 
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import '../widgets/aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,36 +14,36 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/auth/safe_sign_out_service.dart';
 import '../core/branding/app_branding.dart';
+import '../core/gestures/app_keyboard_popups.dart';
 import '../core/l10n/locale_content.dart';
 import '../core/notifications/in_app_notification_sound.dart';
 import '../core/payment/platform_fee_catalog.dart';
 import '../core/support/support_ticket_assist.dart';
 import '../core/support/support_ticket_policy.dart';
-import '../core/gestures/app_keyboard_popups.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/phone_display.dart';
 import '../core/utils/profile_greeting_from_row.dart';
 import '../core/utils/profile_verification_status.dart';
 import '../core/workflow/app_role_helper.dart';
 import '../l10n/app_localizations.dart';
-import '../widgets/occasion_theme_admin_panel.dart';
 import '../main.dart' show langNotifier, setAppLang, setAppTheme;
 import '../models.dart';
 import '../services/account_management_service.dart';
 import '../services/ads_service.dart';
+import '../services/photographer_service.dart';
 import '../services/platform_ad_media.dart';
 import '../services/platform_notification_proposals_service.dart';
 import '../services/report_service.dart';
 import '../services/support_ticket_service.dart';
-import '../services/photographer_service.dart';
 import '../widgets/app_shimmer.dart';
+import '../widgets/aqar_desktop_scrollbar.dart' show AqarScrollbarShell;
 import '../widgets/aqar_text_field.dart';
-import '../widgets/subscription_staff_reports_panel.dart';
+import '../widgets/occasion_theme_admin_panel.dart';
 import '../widgets/pdf_print_preview_overlay.dart';
 import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
+import '../widgets/subscription_staff_reports_panel.dart';
 import '../widgets/support/support_labeled_table.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
 import 'platform_notification_proposals_screen.dart';
 
 /// لوحة تشغيل المنصة — قرارات مالية/حظر عبر RPC + تدقيق فقط.
@@ -3392,8 +3392,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Widget _adReviewCard(Map<String, dynamic> review) {
     final path = review['object_path']?.toString();
     final links = <String, String?>{
-      _isAr ? 'الملف' : 'Media':
-          path ?? review['image_url']?.toString(),
+      _isAr ? 'الملف' : 'Media': path ?? review['image_url']?.toString(),
       _isAr ? 'رابط الإعلان' : 'Clickthrough': review['link_url']?.toString(),
       _isAr ? 'المصدر الاجتماعي' : 'Social source':
           review['social_url']?.toString(),
