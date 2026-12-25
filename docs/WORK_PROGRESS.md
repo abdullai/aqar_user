@@ -35,3 +35,10 @@ read `HANDOVER.md`, `SUBSCRIPTION_RULES.md` and `DATABASE_STATUS.md`.
 The subsequent targeted review produced `CHATGPT_TECHNICAL_HANDOVER.md`,
 including the local renewal, fulfillment, upgrade and tax evidence. It did
 not modify financial code, run tests, access the database or deploy.
+
+On 2026-12-25, `.vscode/settings.json` was updated to exclude generated
+directories from workspace file watching and add Gradle and coverage search
+exclusions. A lightweight Node JSON check passed and confirmed the selected
+source paths were not excluded. No payment, tax or database code was changed.
+Available memory was approximately 233 MB after that check; heavy tests and
+builds remain deferred.

@@ -24,11 +24,21 @@
   },
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
+  "files.watcherExclude": {
+    "**/.dart_tool/**": true,
+    "**/.firebase/**": true,
+    "**/.gradle/**": true,
+    "**/build/**": true,
+    "**/coverage/**": true,
+    "**/node_modules/**": true
+  },
   "search.exclude": {
     "**/.dart_tool": true,
     "**/build": true,
     "**/node_modules": true,
-    "**/.firebase": true
+    "**/.firebase": true,
+    "**/.gradle": true,
+    "**/coverage": true
   },
   "[dart]": {
     "editor.formatOnSave": true,
