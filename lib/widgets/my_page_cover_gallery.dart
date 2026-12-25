@@ -47,7 +47,8 @@ class _MyPageCoverGalleryState extends State<MyPageCoverGallery> {
   void didUpdateWidget(covariant MyPageCoverGallery oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoUrl != widget.videoUrl ||
-        oldWidget.coverPrefersVideo != widget.coverPrefersVideo) {
+        oldWidget.coverPrefersVideo != widget.coverPrefersVideo ||
+        oldWidget.imageUrls.isEmpty != widget.imageUrls.isEmpty) {
       _showVideo = _hasVideo &&
           (widget.coverPrefersVideo || widget.imageUrls.isEmpty);
     }
@@ -68,6 +69,14 @@ class _MyPageCoverGalleryState extends State<MyPageCoverGallery> {
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
+        final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+        // Bucket widths so resizing the window reuses decoded images.
+        int decodeWidth(double width, int limit) {
+          if (!width.isFinite) return limit;
+          final buckets = (width * pixelRatio / 64).ceil();
+          return (buckets * 64).clamp(64, limit).toInt();
+        }
+
         final coverH = (w * 0.56).clamp(188.0, 320.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -98,6 +107,7 @@ class _MyPageCoverGalleryState extends State<MyPageCoverGallery> {
                             : null,
                         child: Image.network(
                           images[i],
+                          cacheWidth: decodeWidth(w, 2048),
                           fit: BoxFit.cover,
                           width: w,
                           height: coverH,
@@ -194,6 +204,7 @@ class _MyPageCoverGalleryState extends State<MyPageCoverGallery> {
                               borderRadius: BorderRadius.circular(9),
                               child: Image.network(
                                 images[n],
+                                cacheWidth: decodeWidth(thumbW, 512),
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity,

@@ -28,6 +28,10 @@
     "**/.dart_tool/**": true,
     "**/.firebase/**": true,
     "**/.gradle/**": true,
+    "**/.kotlin/**": true,
+    "**/[Ff]lutter/ephemeral/**": true,
+    "**/.plugin_symlinks/**": true,
+    "**/Pods/**": true,
     "**/build/**": true,
     "**/coverage/**": true,
     "**/node_modules/**": true

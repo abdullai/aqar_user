@@ -30,3 +30,19 @@ No database changes, deployment, live charges or external requests were made.
 - Six Node helper tests passed. Handler syntax parsed after type stripping.
   Git whitespace check passed. Memory remained below 500 MiB (374 MiB at
   verification). Dart analysis, Flutter and full integration tests deferred.
+
+## Resource and acceptance review
+
+Windows reported 2924 MiB total and 352 MiB free at the Flutter check.
+VS Code stayed open. No application was terminated or disk cache deleted.
+Additional generated folders are excluded from editor file watching.
+Cover and thumbnail decode widths now depend on display size and density.
+Verify image fidelity and memory on a device, including switching between
+video and images after refreshing a listing. No measured savings yet.
+
+Run `node scripts/verify_development.cjs` for the light checks. All 32 sections
+and 519 entries in [the checklist](PROJECT_ACCEPTANCE_AR.md) were counted,
+editor settings parsed and six renewal tests passed. Node warned about
+module type detection. With `--flutter`, the tool deferred analysis and
+tests below 500 MiB. Resume with that flag once sufficient RAM is available.
+The check runs before each Flutter command, not continuously during it.
