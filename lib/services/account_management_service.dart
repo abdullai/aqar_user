@@ -795,15 +795,23 @@ class AccountManagementService {
 
   Future<Map<String, dynamic>> upsertRealEstateTaxSettings(
     Map<String, dynamic> patch,
+  ) => _saveTaxSettings(
+    'upsert_real_estate_tax_settings', 'rate_basis_points', patch,
+  );
+
+  Future<Map<String, dynamic>> _saveTaxSettings(
+    String rpc,
+    String rateKey,
+    Map<String, dynamic> patch,
   ) async {
+    final data = taxSettingsPatch(patch);
+    final error = taxDateError(data);
+    if (error != null) return {'ok': false, 'error': error};
     try {
-      final raw = await _client.rpc(
-        'upsert_real_estate_tax_settings',
-        params: {'p_patch': taxSettingsPatch(patch)},
-      );
-      return taxSettingsResult(raw, 'rate_basis_points');
-    } catch (e) {
-      return {'ok': false, 'error': e.toString()};
+      final raw = await _client.rpc(rpc, params: {'p_patch': data});
+      return taxSettingsResult(raw, rateKey);
+    } catch (_) {
+      return const {'ok': false, 'error': 'save_unconfirmed'};
     }
   }
 
@@ -822,17 +830,7 @@ class AccountManagementService {
 
   Future<Map<String, dynamic>> upsertVatSettings(
     Map<String, dynamic> patch,
-  ) async {
-    try {
-      final raw = await _client.rpc(
-        'upsert_vat_settings',
-        params: {'p_patch': taxSettingsPatch(patch)},
-      );
-      return taxSettingsResult(raw, 'vat_rate_basis_points');
-    } catch (e) {
-      return {'ok': false, 'error': e.toString()};
-    }
-  }
+  ) => _saveTaxSettings('upsert_vat_settings', 'vat_rate_basis_points', patch);
 
   Future<Map<String, dynamic>> upsertVatServiceClassification({
     required String serviceKey,

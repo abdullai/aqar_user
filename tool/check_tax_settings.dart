@@ -41,6 +41,35 @@ void main() {
     check(
         taxSaveMessage('forbidden', isAr: isAr) != unknown, 'permission error');
   }
+  check(validVatNumberInput('', enabled: false), 'disabled without VAT ID');
+  check(!validVatNumberInput('', enabled: true), 'missing VAT ID');
+  check(!validVatNumberInput('123', enabled: false), 'invalid VAT ID');
+  check(validVatNumberInput('300000000000003', enabled: true), 'VAT ID format');
+  for (final invalid in [
+    '2025-02-29',
+    '2024-02-30',
+    '2026-13-10',
+    '2026-01-01T24:00:00Z'
+  ]) {
+    check(taxDateError({'effective_from': invalid}) == 'invalid_date', invalid);
+  }
+  check(taxDateError({'registration_date': '2024-02-29'}) == null, 'leap day');
+  check(
+      taxDateError({'registration_date': '2024-02-29T00:00:00Z'}) ==
+          'invalid_date',
+      'registration is date only');
+  for (final prefix in ['', 'rate_']) {
+    String? range(String start, String end) => taxDateError({
+          '${prefix}effective_from': start,
+          '${prefix}effective_to': end,
+        });
+    check(range('2026-02-01', '2026-01-31') == 'invalid_date_range',
+        'reverse dates');
+    check(range('2026-02-01T02:00:00+03:00', '2026-02-01T00:00:00Z') == null,
+        'compare instants');
+    check(range('2026-02-01', '2026-02-01T00:00:00Z') == 'mixed_timezones',
+        'avoid device-specific timezone comparison');
+  }
   const patch = {
     'registration_date': '  ',
     'effective_to': null,

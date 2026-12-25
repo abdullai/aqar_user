@@ -195,7 +195,7 @@ class _VatAdminTabState extends State<VatAdminTab> {
 
   Future<void> _save() async {
     final vatNumber = normalizeAsciiDigits(_vatNumber.text.trim());
-    if (!RegExp(r'^3\d{13}3$').hasMatch(vatNumber)) {
+    if (!validVatNumberInput(vatNumber, enabled: _enabled)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

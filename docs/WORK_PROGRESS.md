@@ -2,6 +2,20 @@
 
 Last updated: 2026-12-25.
 
+## Editor diagnostics and tax input follow-up
+
+- Commit ef1a469 fixed five multi-line if statements and three relative
+  lib imports. The lightweight source checks detected all eight occurrences
+  before the fix and none afterward. Scanned 811 Dart files for those two
+  patterns. This does not substitute for Flutter analysis or IDE diagnostics.
+- VAT number validation now allows an empty number only when VAT is disabled.
+  Both forms validate calendar dates and pairs of effective timestamps before
+  invoking the save RPC. Empty dates preserve server values. Cross-checking
+  omitted bounds against stored dates still needs server-side validation.
+- Passed 57 tax checks, 20 subscription access checks and 9 Node tests.
+  Node module detection and experimental API warnings remain. Available
+  memory was 392 MiB. Full Flutter analysis and integration tests deferred.
+
 ## Keyboard and tax forms, local verification
 
 - Hardware scroll handlers now skip ordinary typing, shortcuts and text
