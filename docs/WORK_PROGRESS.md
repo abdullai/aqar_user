@@ -127,3 +127,19 @@ exclusions. A lightweight Node JSON check passed and confirmed the selected
 source paths were not excluded. No payment, tax or database code was changed.
 Available memory was approximately 233 MB after that check; heavy tests and
 builds remain deferred.
+
+## 2026-12-25 | Development OTP and saved cards
+
+- Bound OTP notice parsing to the user and challenge, removed automatic copying
+  and legacy login code storage, and guarded delayed verification responses.
+  Failed login resends release the timer. Device verification uses serial retries.
+- Removed automatic mock card deletion on reads. Payment screens invalidate on
+  account change, ignore stale loads and select eligible cards only.
+- Local light checks passed on 816 Dart files for the two reported patterns,
+  plus 20 access, 57 tax, 10 OTP, 7 card, 6 renewal and 3 preflight cases.
+  Dart formatter parsed edited sources. No database writes, payment or deployment.
+- Available RAM fell to 172 MiB. Defer heavy work under 500 MiB. Next run full
+  analysis and Flutter tests one at a time when resources permit. On verified
+  staging exercise OTP delivery, resend failures, device removal, fast PIN,
+  account changes mid-checkout, sandbox cards, offline recovery and responsive
+  keyboard layouts. Remaining acceptance items require independent verification.

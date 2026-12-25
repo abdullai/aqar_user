@@ -5711,7 +5711,6 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
       _otpController.clear();
     });
 
-    final requestedAt = DateTime.now().toUtc();
     try {
       final challenge =
           await AuthChallengeService.startFastPinSettingsChallenge(
@@ -5737,7 +5736,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
 
       var code = InAppOtpHandoff.digitsFromAny(challenge.devCode);
       code ??= await InAppOtpHandoff.pollLatestCode(
-        requestedAtUtc: requestedAt,
+        userId: _otpOwner!,
         challengeId: id,
       );
       if (!mounted || !_sameOtpOwner || _challengeId != id || _secondsLeft <= 0) {

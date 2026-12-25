@@ -23,22 +23,16 @@ abstract final class InAppOtpHandoff {
     return only.length >= len ? only.substring(0, len) : only;
   }
 
-
   /// أحدث رمز OTP للمختبر في بيئة internal فقط عبر RPC peek — ليس من جدول الإشعارات.
   static Future<String?> fetchLatestCode({
-    DateTime? notBeforeUtc,
-    String? challengeId,
+    required String challengeId,
   }) async {
     if (!allowDevelopmentOtp) return null;
     try {
       final auth = Supabase.instance.client.auth;
       final uid = auth.currentUser?.id;
       if (uid == null || auth.currentSession == null) return null;
-      var id = (challengeId ?? '').trim();
-      if (id.isEmpty) {
-        final pending = await AuthChallengeService.readPending();
-        id = (pending.challengeId ?? '').trim();
-      }
+      final id = challengeId.trim();
       if (id.isEmpty) return null;
       final peeked = await AuthChallengeService.peekDevCode(id);
       if (auth.currentUser?.id != uid) return null;
@@ -48,23 +42,20 @@ abstract final class InAppOtpHandoff {
   }
 
   static Future<String?> pollLatestCode({
-    required DateTime requestedAtUtc,
-    String? challengeId,
+    required String challengeId,
+    required String userId,
     List<int> delaysMs = const [0, 70, 160, 280, 450, 700, 1100],
   }) async {
     if (!allowDevelopmentOtp) return null;
-    final auth = Supabase.instance.client.auth;
-    final uid = auth.currentUser?.id;
-    if (uid == null) return null;
-    for (final ms in delaysMs) {
-      if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
-      if (auth.currentUser?.id != uid) return null;
-      final code = await fetchLatestCode(
-        notBeforeUtc: requestedAtUtc,
-        challengeId: challengeId,
-      );
-      if (code != null && code.length >= otpLen) return code;
-    }
+    try {
+      final auth = Supabase.instance.client.auth;
+      for (final ms in delaysMs) {
+        if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
+        if (auth.currentUser?.id != userId) return null;
+        final code = await fetchLatestCode(challengeId: challengeId);
+        if (code != null && code.length == otpLen) return code;
+      }
+    } catch (_) {}
     return null;
   }
 

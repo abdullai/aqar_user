@@ -1461,7 +1461,12 @@ class _VerifyScreenState extends State<VerifyScreen>
 
   Future<void> _submit() async {
     if (!await _ensureInternetOrShow()) return;
-    if (_submitting) return;
+    if (!mounted || _submitting) return;
+    final auth = Supabase.instance.client.auth;
+    final owner = auth.currentUser?.id;
+    final id = _challengeId;
+    if (owner == null || id.isEmpty) return;
+    bool current() => mounted && auth.currentUser?.id == owner && id == _challengeId;
 
     var entered = _otpDigitsFromUi();
     if (entered.length != _otpLen) {
@@ -1495,6 +1500,7 @@ class _VerifyScreenState extends State<VerifyScreen>
       final uRaw = digitsOnly(normalizeAsciiDigits(_username.trim()));
       // يجب أن يطابق p_username في request_inapp_otp — صف الملف قد يحمل username مختلفاً (معرف عام/قديم).
       final canonical = await AuthService.securityUsernameForDeviceFlow(uRaw);
+      if (!current()) return;
       var digits = entered.replaceAll(RegExp(r'\D'), '');
       if (digits.length > _otpLen) {
         digits = digits.substring(0, _otpLen);
@@ -1505,9 +1511,10 @@ class _VerifyScreenState extends State<VerifyScreen>
       String? verifyError;
       final verified = await AuthChallengeService.verify(
         code: c,
-        challengeId: _challengeId.isEmpty ? null : _challengeId,
+        challengeId: id,
         username: canonical,
       );
+      if (!current()) return;
       ok = verified.ok;
       verifyError = verified.error;
       if (verified.locked) {
@@ -1587,6 +1594,7 @@ class _VerifyScreenState extends State<VerifyScreen>
       }
 
       await _resetOtpFailStateInDb();
+      if (!current()) return;
 
       final sb = Supabase.instance.client;
       final uid = sb.auth.currentUser?.id;
@@ -1740,6 +1748,8 @@ class _VerifyScreenState extends State<VerifyScreen>
       return;
     }
 
+    if (!mounted || _submitting) return;
+    _removeBanner();
     _didResendOtp = true;
 
     setState(() {
@@ -1763,7 +1773,16 @@ class _VerifyScreenState extends State<VerifyScreen>
     _startOrResumeTimer();
 
     await _requestOtpFromServer(force: true);
-    if (!mounted || _challengeId.isEmpty) return;
+    if (!mounted) return;
+    if (_challengeId.isEmpty) {
+      _timer?.cancel();
+      setState(() {
+        _secondsLeft = 0;
+        _expiresAt = DateTime.now().toUtc();
+      });
+      await _persistTimerOnly();
+      return;
+    }
     await _waitForFirstOtpOrFetchFallback();
 
     _toast(_isAr ? 'تم إرسال إشعار برمز جديد' : 'A new in-app code was sent');
