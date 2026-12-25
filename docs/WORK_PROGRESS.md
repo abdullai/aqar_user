@@ -1,5 +1,334 @@
 # Subscription work progress
 
+## 2026-12-25 | Migration reconciliation checkpoint
+
+- User requested applying every unrecorded migration to the current database.
+  Not executed: available memory was 293 MiB, and prior read-only checks show
+  non-idempotent create statements for objects that already exist, an existing
+  payment-intent RPC that would be replaced, and unresolved access behavior in
+  the deal-visibility migration. No verified restorable backup or isolated
+  test is available. Do not blanket-push or manually mark versions applied;
+  next prerequisite is schema reconciliation plus isolated migration tests
+  and a verified backup.
+- User requested remote/cloud isolation. Supabase documentation confirms
+  branches have separate credentials and no production data by default, but
+  copy deployed Edge Functions/configuration and enable database webhooks;
+  they may also build schema from incomplete migration history. A branch is
+  not yet verified safe for this project. A separate empty project is another
+  candidate, subject to quota/cost and verifying disabled live integrations
+  before migrations. Available local memory was 263 MiB; no cloud project or
+  branch was created and no test or production migration was run.
+- User suggested isolating tests on D:. The drive has approximately 41 GiB
+  free, but available RAM was 486 MiB and then 404 MiB, below the working
+  threshold; Docker and psql are unavailable. A directory alone does not
+  isolate database jobs, webhooks or external payment connections. No database
+  or deployment change was made; recheck resources and establish a verified
+  isolated database before running tests.
+- Rechecked available memory for the requested final preview and migration
+  workflow: 278 MiB. No new build, isolated database test, backup
+  verification or production migration was performed. The next dependency
+  remains sufficient resources and a verified isolated test environment.
+- User requested an app preview. A HEAD request to the configured hosted web
+  app returned HTTP 200; no app flow was exercised. The existing local web
+  build predates the current changes and available memory was 214 MiB, so no
+  new build was started. The hosted app is potentially live and does not
+  establish that local changes or pending database migrations are deployed;
+  avoid real payments and write-side tests without isolation.
+- With the user's permission, sent a graceful close request to the current
+  account's Chrome window and confirmed the browser process exited. Available
+  memory rose briefly to 431 MiB and then measured 411 MiB, still below the
+  500 MB minimum. VS Code, Copilot, system and other users' processes were not
+  stopped. No database changes, tests or backup operations were performed.
+- User requested freeing resources and rechecking. Available memory was
+  294 MiB; no programs or other users' processes were stopped. The assistant
+  has no running shell jobs to release. Heavy work remains blocked until at
+  least 500 MB is available; no migration or database test was run.
+- Rechecked available memory: 331 MiB, subsequently 234 MiB, still below the 500 MB threshold.
+  The Supabase CLI supports creating a standalone project, but no project was
+  provisioned and no database tests or backup restoration were run. Next,
+  after resources recover, establish and verify isolation before testing;
+  verified production backup and separate approval remain prerequisites.
+- Latest resource check: 248 MiB free, below the 500 MB minimum. Continue only
+  lightweight inspection; provisioning and migration testing remain blocked.
+  No production migration or history repair has been executed.
+- User is unsure whether the available test environment is isolated. Treat it
+  as potentially live until project identity, scheduled jobs and all outbound
+  payment/notification integrations are independently verified. Do not execute
+  fixture writes or migrations there; no new database writes were performed.
+- User-provided fixture-schema metadata shows the request/property tables have
+  enabled saved-search notification triggers and quota/inventory triggers;
+  offers also have quota and deal-slot triggers. Never create fixture rows in
+  the linked database, even inside a rollback-only transaction: external
+  effects cannot be assumed reversible. Use synthetic data in a verified
+  isolated non-production environment before testing participant visibility.
+  Available memory was subsequently 186 MiB; heavy work remains stopped.
+- User-provided schema metadata identifies non-default required columns for
+  properties, market requests and offers to plan synthetic RLS fixtures.
+  Constraint-compatible values, side-effecting triggers and an isolated
+  database still need verification before those fixtures can be used.
+- User-provided metadata confirms the current participant RPC is SECURITY
+  DEFINER, its owner can SELECT both request and offer tables, and that owner
+  is exempt from their RLS. Its own authentication and offer checks therefore
+  govern the shown path. The pending RPC narrows completed requests to the
+  selected offer; test that change and direct participant RLS in isolation.
+  Available memory was 239 MiB; no database test or migration was run.
+- User-provided deployed participant RPC definition checks for authentication,
+  then permits the requester or an account with any offer on the request; it
+  does not check completion or selected offer. The pending migration changes
+  this rule for completed requests. The effective definer/table RLS context,
+  caller behavior and impact must be checked before interpreting the change
+  as either safe or vulnerable.
+- User-provided deployed policy-helper definitions show public property
+  eligibility excludes status sold; the marketing helper requires a qualifying
+  marketing relationship. A sold property's buyer who is neither owner nor a
+  qualifying marketer therefore has no shown permissive SELECT policy. The
+  planned restrictive participant policy cannot grant that access. The
+  selected offerer similarly lacks a shown direct SELECT policy for completed
+  requests, although some client paths use the participant RPC. Design and
+  verify the fix in isolation before applying the pending migration.
+- Rechecked local test prerequisites: available memory was 284 MiB, Docker
+  and psql are unavailable, and the configured supabase/seed.sql is absent.
+  No isolated database, migration test, backup verification or production
+  change was performed. Next restore at least 500 MB free memory, establish a
+  verified non-production environment with jobs and external services isolated,
+  verify a restorable backup, and test the participant RLS and pending
+  migrations before requesting separate production approval.
+- User-provided properties and market-request policies show RLS enabled. The
+  proposed completed-request restrictive policy cannot itself grant SELECT;
+  the shown permissive policies do not generally grant a selected non-owner
+  offerer access to a completed request. Some application paths use the
+  participant RPC, but end-to-end visibility is unverified. Likewise, buyer
+  property access depends on existing permissive policies. Test both parties
+  and outsiders before applying 20261225100000. No database changes were made.
+  Available memory was 190 MiB, so heavy work remains stopped.
+- User-provided withdrawal metadata reports the three backfill columns NOT
+  NULL and an 8192-byte main table with unknown row estimate. Together with
+  the validated foreign key and unique constraint, this addresses those
+  specific null, reference and duplicate-key assumptions; data behavior and
+  all other migration effects remain untested.
+- User-provided backfill metadata shows validated auth.users foreign keys on
+  all three source user-ID columns, plus a validated unique withdrawal
+  (user_id, market_request_id) constraint. Estimates are 11 reservations,
+  14 offers and unknown (-1) withdrawals; these are not exact row counts.
+  Nullability and other backfill assumptions remain unverified.
+- User-provided cron function extraction found candidates for all 11 active
+  jobs, including campaign dispatch, viewing reminders and subscription
+  expiry. Local historical migrations show campaign and reminder side effects
+  and schedule jobs; deployed function equivalence and indirect external
+  integrations remain unverified. Do not provision a branch that can run
+  copied services/jobs against live resources. Available memory was 274 MiB.
+- User-provided cron aggregation reports 11 active jobs, including two whose
+  command text matches notification-related keywords; no commands matched the
+  narrow payment/renewal or network keywords. Classifications can miss
+  indirect calls and are not proof of isolation. No job was changed or run.
+- User-provided isolation preflight reports pg_cron, cron.job and pg_net
+  present; supabase_functions.hooks absent and no enabled trigger matches the
+  narrow network-trigger metadata filter. This does not exclude wrapper
+  functions, scheduled network calls or external integrations; actual
+  non-production isolation remains unverified.
+- User-provided 20261223010000 metadata reports the version unrecorded,
+  supabase_realtime present without all-table publication, and public.ads not
+  published. The ads table has RLS enabled, default replica identity, and
+  anon/authenticated table-level SELECT. Realtime delivery and policy effects
+  have not been tested; no publication change was made.
+- User-provided real_estate_tax_settings metadata shows the expected columns,
+  defaults, nullability and three validated constraints, with RLS enabled and
+  no policies. Anon has no listed table privileges, while authenticated has
+  all listed table privileges including TRUNCATE; RLS does not govern TRUNCATE.
+  Accessible SQL paths, complete grants and isolated tax behavior remain
+  unverified. Available memory was 289 MiB; do not start heavy work.
+- User-provided 20261225100000 preflight reports its version, choices table,
+  new policies and triggers absent, with all checked columns present. The
+  existing participant-request RPC would be replaced and currently has
+  anon/authenticated EXECUTE. Backfill integrity, RLS effects, other
+  dependencies and behavior remain unverified; no migration was applied.
+- User-provided 20261225090000 preflight reports the migration, review table
+  and four named indexes absent, with seven checked dependency tables and the
+  checked index columns present. The existing status-setting RPC would be
+  replaced and currently has anon/authenticated EXECUTE. Its behavior and all
+  dependencies remain unverified; isolated subscription and role tests remain
+  required before any application.
+- User-provided staff-policy inspection reports RLS enabled on both staff
+  tables, not forced, with only authenticated SELECT policies. Direct row
+  writes by ordinary non-bypass roles are therefore subject to default-deny
+  RLS, while the separately observed TRUNCATE grants are not governed by RLS.
+  Accessible SQL/RPC paths and SECURITY DEFINER behavior remain unverified.
+- User-provided 20261225080000 preflight reports the migration and owner
+  guard trigger absent, with required staff columns present. Both anon and
+  authenticated have effective table-level INSERT, UPDATE, DELETE and
+  TRUNCATE on platform_staff and its audit log; the staff grant, revoke and
+  audit functions are executable by both roles. RLS does not govern TRUNCATE,
+  but SQL access paths and policy behavior are not established by these grants.
+  Inspect RLS policies and exposure before proposing any authorization change;
+  no production SQL or role test was run.
+- User-provided 20261225070000 preflight reports the version, development
+  payment table, three new functions and reset triggers absent; runtime config,
+  Realtime and checked dependency columns exist. Both auth-config helpers and
+  the audit helper exist with anon/authenticated EXECUTE. Revocation impacts
+  and non-production isolation have not been tested; no payment was run.
+- User-provided direct comparison confirms the deployed public tax snapshot
+  body matches the local file after CRLF and outer-whitespace normalization.
+  All six checked bodies now match under the relevant normalization, but
+  table definition, complete grants, dependencies and tax behavior remain
+  unverified. The migration remains unrecorded; no history repair was made.
+- User reports the pasted expected snapshot body matches the deployed body
+  after normalizing line endings and outer whitespace, but its untrimmed hash
+  does not match the local file hash. A locally computed checksum with the
+  same trimming is needed to verify the actual file comparison.
+- User-provided line comparison of the public tax snapshot shows CR characters
+  at the ends of the pasted expected lines but not the database lines; the prior
+  comparison normalized only the database side, so its false result is
+  inconclusive. Normalize both sides and verify the pasted expected body against
+  the local file checksum before considering reconciliation.
+- User supplied the deployed public real-estate tax snapshot definition. Its
+  displayed SQL appears to match the local statement, despite the prior body
+  checksum mismatch; line endings and surrounding whitespace need comparison.
+  Displayed similarity is not proof of byte-for-byte or behavioral equivalence.
+- User-provided 20261225060000 comparison reports its version unrecorded, the
+  tax settings table and RLS present, both listing triggers enabled, and five
+  of six function bodies matching locally. The deployed public tax snapshot
+  body differs; its exact definition and behavior remain unverified. Both
+  internal checked functions are executable by anon; authorization needs
+  review. Do not repair history or overwrite the differing function based on
+  this inspection.
+- User-provided 20261225050000 preflight reports its version, three new tables,
+  ten of the eleven checked functions, and the VAT trigger absent. The billing
+  table and checked input columns exist. The existing payment-intent function
+  returns jsonb and is executable by anon and authenticated; the migration
+  would replace it, so compare authorization and behavior in isolation before
+  any change. The checklist's unresolved financial issues remain open.
+- User-provided 20261223050000 preflight reports its version, proposals table
+  and five notification functions absent. The staff permission helper,
+  auth.uid() and checked staff columns exist. No notification delivery or
+  role behavior was tested, and no migration was applied.
+- User-provided 20261223040000 preflight reports its version, scheduling
+  columns, constraint and relevant function signatures absent. The function
+  it renames is also absent until 20261223030000 is applied, so ordering and
+  isolated testing remain necessary; nothing was applied or repaired.
+- User-provided 20261223030000 preflight reports its publication/review
+  tables, index, four new RPCs and listed new policies absent; its two staff
+  helpers exist and the legacy publish RPC returns jsonb. The migration is
+  unrecorded. This is not a full dependency, data, authorization or behavioral
+  test and does not authorize applying it to the linked project.
+- User-provided targeted 20261223020000 audit shows its media table columns,
+  defaults, constraints, bucket settings and five named policies correspond to
+  the local definitions; the ad-management function body matches and the old
+  publish RPC is unavailable to anon/authenticated. The version is still not
+  recorded. Remaining grants, dependencies and behavior need isolated checks;
+  do not infer that migration-history repair is safe from this comparison.
+- User-provided targeted comparison shows both 20261219070000 session RPC
+  bodies match the local file after CRLF normalization, with expected
+  signatures, defaults, definer configuration and anonymous/authenticated
+  EXECUTE results. Versions 20261219070000 and 20261219073000 remain
+  unrecorded; dependency behavior has not been tested or history repaired.
+- User-provided targeted comparison for 20261219061500 reported the function
+  body exactly matches the local file after CRLF normalization, with expected
+  security-definer, language, search path, service-role and client grants.
+  The migration version remains unrecorded. This does not verify dependencies,
+  scheduled execution or behavior, and no history repair was performed.
+- Further ordering review: 20261223040000 renames the exact
+  `platform_staff_save_ad_media` signature created by 20261223030000, then
+  adds an owner wrapper. Skipping or repairing either version without checking
+  both definitions can break ad submission and approval. No test branch is
+  available; memory was 181 MiB and Docker/psql are unavailable.
+- Further read-only review found historical migrations that schedule campaign,
+  subscription-expiry and viewing-reminder jobs. `supabase/config.toml` enables
+  seeding and points to `supabase/seed.sql`, which is not present locally.
+  Supabase documents copied Edge Functions and enabled database webhooks for
+  new branches. Confirm job, webhook and gateway isolation before provisioning;
+  no automatic migration or test was run. Available memory was 199 MiB.
+- User agreed to trying a separate empty test database despite possible
+  charges. No branch was created: available memory was 237 MiB and Supabase
+  documents that branches deploy the base project's Edge Functions and enable
+  database webhooks. Before provisioning or testing, verify that scheduled
+  jobs, webhooks, notifications and payments cannot reach live services.
+  Production changes still require verified results and separate approval.
+- User supplied the result of the metadata audit. All 16 versions remain
+  unrecorded in that result. The ad-media table, its public-read policy,
+  storage policies and private bucket exist, so rerunning
+  20261223020000 as-is would conflict; later ad review tables are absent.
+  The real-estate tax table and its two listing triggers exist despite its
+  version being unrecorded. Their existence and hashes do not establish full
+  equivalence with the local migration.
+- The result shows VAT foundation, period-claim, development-payment,
+  staff-subscription-review and deal-home-choice tables absent. The ad
+  realtime publication does not include ads. Several internal security
+  definer functions show anon EXECUTE grants, which require authorization
+  review; table grants alone do not prove an RLS bypass. The user supplied
+  audit output is not independent proof of target identity.
+- The audit query executed successfully according to the supplied result.
+  No migration, history repair or database write was executed by the agent.
+  Available memory was 188 MiB and no isolated test environment was found.
+- Added `supabase/sql/20261225_pending_migrations_read_only_audit.sql` for
+  read-only inspection of the 16 pending versions and related metadata.
+  Lightweight checks confirmed that all 16 referenced files exist and that
+  the script has one read-only statement with balanced parentheses. The user
+  subsequently supplied its results; hashes and object existence alone do not
+  prove equivalence or replace isolated behavioral tests.
+- Read-only Supabase migration list and linked dry run both identify 16 local
+  migration versions not recorded remotely, from 20261219034000 through
+  20261225100000. A table-stat inspection shows that
+  public.real_estate_tax_settings exists; this is not proof its definition
+  matches the unrecorded migration. Earlier manual application was reported.
+- The pending files include billing and VAT triggers, staff permissions and
+  subscription changes, and restrictive listing policies. Applying them all
+  or marking them applied without a schema and behavior comparison is unsafe.
+- The account lists one linked project and no preview branches. Docker and
+  psql are unavailable; available memory was 315 MiB. No database changes,
+  history repairs, tests, production deployments, or payments were executed.
+  Next obtain an isolated non-production database and a restorable backup,
+  reconcile definitions and history, then test the pending migrations and
+  rollback scripts before seeking separate approval for production.
+
+## 2026-12-25 | Shorts reports and migration history
+
+- Replaced the Shorts report success placeholder with existing property and
+  market-request report forms. A market-request insertion failure now reaches
+  the form instead of being silently reported as success; property RPC results
+  must be maps. The market-request report table is not defined in the local
+  migration files and its deployed availability and permissions are unverified.
+- Added photo download with a stamped JPEG; failed decoding cannot return the
+  unmarked source. Video download with a moving watermark is not implemented.
+  Added two export tests, not run because available memory fell to 201 MiB.
+  The editor Problems tool reported no errors in the changed Dart files or test.
+  Runtime, device downloads and report submission have not been tested.
+- Publisher names and avatars are no longer fetched or shown when the
+  corresponding public-name flag is disabled; cached profile fetches now
+  trigger a repaint. Validate publisher identity and consent on staging.
+- A read-only linked migration list succeeded and listed 16 local versions
+  missing from remote migration history. This does not establish whether their
+  SQL has already been executed manually; notably 20261225060000 was reported
+  previously as manually applied. The linked environment is not verified as
+  non-production. No migrations were applied; Docker is unavailable. Reconcile
+  schema and history and test on isolated staging before any deployment.
+- The previous Shorts completion summary overstated the implementation:
+  moving-watermark video export and several playback and identity interactions
+  remain unverified. Do not treat the feature or a release build as complete.
+
+## 2026-12-25 | Shorts diagnostic cleanup
+
+- Added braces to the six reported conditionals in home_shorts_feed_page.dart.
+  The editor Problems tool reported no errors in that file and git diff
+  --check passed. Available memory was 267 MiB; a fresh analyzer run and
+  Flutter build were deferred.
+- Migration history and target environment remain unverified. Next reconcile
+  the target against a verified non-production database and test there before
+  seeking separate production approval. No SQL or deployment was performed.
+
+## 2026-12-25 | Shorts quick-browse controls
+
+- Added persistent playback-speed preference, contextual three-dot options,
+  auto-advance toggle, hold-to-speed gestures, middle-area playback toggle,
+  and side-only details actions in the quick-browse feed.
+- Added live deduplication and ended/deleted listing/request filtering,
+  moving platform/photographer media watermarks, publisher identity rows,
+  full-screen publisher image/profile sheets, and automatic media-slide
+  advancement when enabled.
+- Verified Dart formatting and targeted analyzer checks: no errors in the four
+  modified Shorts/preference/player/watermark files. Full Flutter build,
+  device interaction, native video, Supabase profiles, and database behavior
+  remain unverified. No migration or payment/database change was executed.
+
 Last updated: 2026-12-25.
 
 ## Editor diagnostics and tax input follow-up

@@ -1873,8 +1873,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
       _showNotification(
         widget.isAr ? 'تمت إضافة الإعلان إلى صفقاتك' : 'Added to My deals',
         widget.isAr
-            ? 'العرض في «صفقاتي» ← «عروضي». سحبه يعيد الإعلان للرئيسية فوراً.'
-            : 'The offer is in My deals → My offers. Withdrawing it returns the listing to Home immediately.',
+            ? 'العرض في «صفقاتي» ← «عروضي». عند السحب يمكنك طلب إظهار الإعلان إذا تبقت لك محاولات.'
+            : 'Find your offer in My deals → My offers. On withdrawal you can restore the listing if you have attempts left.',
         playSound: true,
       );
     } catch (e) {
@@ -1998,8 +1998,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
         widget.isAr ? 'تمت إضافة الطلب إلى صفقاتك' : 'Added to My deals',
         added
             ? (widget.isAr
-                ? 'العرض في «صفقاتي» ← «عروضي». سحبه يعيد الطلب للرئيسية فوراً.'
-                : 'The offer is in My deals → My offers. Withdrawing it returns the request to Home immediately.')
+                ? 'العرض في «صفقاتي» ← «عروضي». عند السحب يمكنك طلب إظهار الطلب إذا تبقت لك محاولات.'
+                : 'Find your offer in My deals → My offers. On withdrawal you can restore the request if you have attempts left.')
             : (widget.isAr
                 ? 'الطلب موجود بالفعل في «صفقاتي».'
                 : 'This request is already in My deals.'),
@@ -2569,47 +2569,31 @@ extension _UserDashboardStateActions on _UserDashboardState {
       return;
     }
 
-    final previousCart = List<Map<String, dynamic>>.from(_cart);
-    final previousCount = _cartCount;
     final propertyId = (r['property_id'] ?? '').toString().trim();
-    final previousHold =
-        propertyId.isEmpty ? null : _activeReservationByPropertyId[propertyId];
-    _ss(() => _commitDealCardBackToHome(propertyId: propertyId));
-
+    if (propertyId.isEmpty) return;
+    final uid = _uid;
+    final epoch = _dashboardAccountEpoch;
+    final choice = await chooseDealReappearance(context, widget.isAr);
+    if (choice == null || !_isCurrentDashboardAccount(uid, epoch)) return;
     try {
       await ReservationsService.cancelReservation(id);
-      _propertyCache.clear();
+      if (!_isCurrentDashboardAccount(uid, epoch)) return;
+      final visible = await saveDealReappearance(_sb, 'listing', propertyId, choice);
+      if (!_isCurrentDashboardAccount(uid, epoch)) return;
+      _ss(() => _commitDealCardBackToHome(propertyId: propertyId, hideListingFinally: visible != true));
+      _propertyCache.remove(propertyId);
       unawaited(Future.wait([
-        _loadCart(force: true),
-        _loadHome(force: true),
-        _loadMineAndOffers(force: true),
+        _loadCart(force: true, silent: true),
+        if (visible == true) _loadHome(force: true, silent: true),
       ]));
       if (!mounted) return;
       _showNotification(
-        widget.isAr ? 'عاد الإعلان إلى الرئيسية' : 'Listing returned to Home',
-        widget.isAr
-            ? 'تم سحب عرضك فوراً.'
-            : 'Your offer was withdrawn immediately.',
+        widget.isAr ? 'تم سحب العرض' : 'Offer withdrawn',
+        dealWithdrawalNotice(widget.isAr, visible),
         playSound: true,
       );
     } catch (e) {
-      if (!mounted) return;
-      _ss(() {
-        _cart = previousCart;
-        _cartCount = previousCount;
-        if (propertyId.isNotEmpty) {
-          _cancelledListingIdsAwaitingServer.remove(propertyId);
-          _dealListingIdsAwaitingServer.add(propertyId);
-          if (previousHold != null) {
-            _activeReservationByPropertyId[propertyId] = previousHold;
-          }
-        }
-        _markDashboardFeedDirty();
-        _tabIndex = 3;
-        _cartPaneIndex = _UserDashboardState.dealPaneListings;
-        _dealSide = _UserDashboardState.dealSideSubmitted;
-        _dealAsset = _UserDashboardState.dealAssetListings;
-      });
+      if (!_isCurrentDashboardAccount(uid, epoch)) return;
       _showNotification(
         widget.isAr ? 'فشل الإلغاء' : 'Cancel Failed',
         RpcUserMessage.of(e, isAr: widget.isAr),
@@ -2637,11 +2621,35 @@ extension _UserDashboardStateActions on _UserDashboardState {
       _tryReleaseHomeFeedIdentity(accountEpoch);
       return;
     }
-    final hp = await UserListingPreferencesService.hiddenPropertyIds();
-    final hr = await UserListingPreferencesService.hiddenMarketRequestIds();
-    final hc =
-        await UserListingPreferencesService.hiddenCompletedDealPropertyIds();
-    final ho = await UserListingPreferencesService.hiddenCartMarketOfferIds();
+    final version = ++_visibilityVersion;
+    Future<void> readVisibility() async {
+      try {
+        final state = await _sb.rpc('get_my_deal_visibility');
+        if (!_isCurrentDashboardAccount(requestUid, accountEpoch) ||
+            version != _visibilityVersion ||
+            state is! Map ||
+            state['hidden_listing_ids'] is! List ||
+            state['hidden_request_ids'] is! List) {
+          return;
+        }
+        _dealHiddenListings =
+            (state['hidden_listing_ids'] as List).whereType<String>().toSet();
+        _dealHiddenRequests =
+            (state['hidden_request_ids'] as List).whereType<String>().toSet();
+        _hasDealSnapshot = true;
+        _markDashboardFeedDirty();
+      } catch (_) {
+        // Older databases still require both cart and offer tracking.
+      }
+    }
+
+    final (hp, hr, hc, ho, _) = await (
+      UserListingPreferencesService.hiddenPropertyIds(),
+      UserListingPreferencesService.hiddenMarketRequestIds(),
+      UserListingPreferencesService.hiddenCompletedDealPropertyIds(),
+      UserListingPreferencesService.hiddenCartMarketOfferIds(),
+      readVisibility(),
+    ).wait;
     if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
     _ssHomeFeed(() {
       _hiddenPropertyIds = hp;
@@ -2703,45 +2711,16 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
   }
 
-  /// «حذف وإرجاع للرئيسية»: يسحب عرض المستخدم على طلب سوق ويُعيد ظهور الطلب في الرئيسية.
-  ///
-  /// - يُؤكّد العملية للمستخدم.
-  /// - يستدعي [withdraw_my_market_request_offer] لتحرير الحصة وحذف العرض.
-  /// - يُزيل الطلب من قائمة الإخفاء المحلية بعد سحبتين كي يظهر من جديد فور التحديث.
-  /// - يُعيد تحميل البيانات اللازمة لتنعكس النتيجة على «صفقاتي» و«الرئيسية».
-  Future<void> _withdrawCartMarketOffer(
-    String requestId,
-    String offerId,
-  ) async {
+  Future<void> _withdrawCartMarketOffer(String requestId, String offerId) async {
     final rid = requestId.trim();
     if (rid.isEmpty) return;
     final ar = widget.isAr;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        title:
-            Text(ar ? 'حذف العرض وإرجاع الطلب للرئيسية' : 'Delete & restore'),
-        content: Text(
-          ar
-              ? 'سيتم سحب عرضك من السوق العقاري، وسيعود الطلب للظهور في الرئيسية مع ملاحظة «سبق وأن قدّمت عرضاً». لا يمكن السحب لو اختارك صاحب الطلب لإتمام الصفقة، وبعد سحبتين على نفس الطلب لن يظهر لك مجدداً.'
-              : 'Your offer will be withdrawn and the request will return to Home with a "previously offered" marker. Withdrawal is blocked if the requester selected you for the deal; after two withdrawals on the same request it will not show again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx, false),
-            child: Text(ar ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dCtx, true),
-            child: Text(ar ? 'حذف وإرجاع' : 'Delete & restore'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
+    final uid = _uid;
+    final epoch = _dashboardAccountEpoch;
+    final choice = await chooseDealReappearance(context, ar);
+    if (choice == null || !_isCurrentDashboardAccount(uid, epoch)) return;
     final res = await IndividualMarketOfferService(_sb).withdrawMyOffer(rid);
-    if (!mounted) return;
+    if (!_isCurrentDashboardAccount(uid, epoch)) return;
     final ok = res['ok'] == true;
     if (!ok) {
       final code = (res['error'] ?? '').toString();
@@ -2754,7 +2733,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
       return;
     }
 
-    final isFinal = res['final'] == true;
+    final visible = await saveDealReappearance(_sb, 'request', rid, choice && res['final'] != true);
+    if (!_isCurrentDashboardAccount(uid, epoch)) return;
+    final isFinal = visible != true;
     _ss(() {
       _commitDealCardBackToHome(
         requestId: rid,
@@ -2774,14 +2755,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     unawaited(_loadMarketHomeRequests(force: true));
 
     _showNotification(
-      ar ? 'تم الحذف' : 'Deleted',
-      isFinal
-          ? (ar
-              ? 'تم سحب عرضك. لن يظهر لك هذا الطلب مرة أخرى (الحد سحبتان لكل طلب).'
-              : 'Offer withdrawn. This request will no longer appear (limit: 2 withdrawals per request).')
-          : (ar
-              ? 'تم سحب عرضك وأُعيد الطلب إلى الرئيسية.'
-              : 'Offer withdrawn and the request was restored to Home.'),
+      ar ? 'تم سحب العرض' : 'Offer withdrawn',
+      dealWithdrawalNotice(ar, visible),
       playSound: true,
     );
   }

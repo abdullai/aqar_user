@@ -148,10 +148,36 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints constraints) {
     final cs = Theme.of(context).colorScheme;
     final urls = _urls;
     final total = _total;
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : MediaQuery.sizeOf(context).width;
+    final ratio = widget.aspectRatio.isFinite && widget.aspectRatio > 0
+        ? widget.aspectRatio
+        : 16 / 10;
+    final bounded = constraints.hasBoundedHeight;
+    const stripHeight = 56.0;
+    const gap = 8.0;
+    final thumbnails = total > 1 &&
+        (!bounded || constraints.maxHeight >= 132 + stripHeight + gap);
+    final available =
+        constraints.maxHeight - (thumbnails ? stripHeight + gap : 0);
+    final height = widget.fillAvailableHeight && bounded
+        ? available
+        : (width / ratio)
+            .clamp(0.0, widget.maxHeight.clamp(0.0, available))
+            .toDouble();
+    if (width <= 0 || height <= 0) return const SizedBox.shrink();
+
+    Widget framed(Widget child) => ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: SizedBox(width: width, height: height, child: child),
+        );
 
     if (total == 0) {
       final empty = widget.emptyChild ??
@@ -162,18 +188,7 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
               errorIcon: Icons.image_not_supported_outlined,
             ),
           );
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: widget.fillAvailableHeight
-            ? SizedBox.expand(child: empty)
-            : ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: widget.maxHeight),
-                child: AspectRatio(
-                  aspectRatio: widget.aspectRatio,
-                  child: empty,
-                ),
-              ),
-      );
+      return framed(empty);
     }
 
     final slideContent = Stack(
@@ -191,7 +206,8 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
                 color: cs.surfaceContainerHighest,
                 child: InkWell(
                   onTap: onTap,
-                  child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -223,6 +239,8 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
               onTap: widget.onOpenImage ?? () => _openLightbox(imageIndex),
               child: CrystalListingMedia(
                 url: urls[imageIndex],
+                logicalCacheWidth: width,
+                logicalCacheHeight: height,
                 fit: widget.fit,
                 error: ColoredBox(
                   color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -288,7 +306,8 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
             ),
           ),
         ),
-        if (!_isVideoSlide(_index) && !_isTourSlide(_index))
+        if (width >= 180 && height >= 112 &&
+            !_isVideoSlide(_index) && !_isTourSlide(_index))
           PositionedDirectional(
             top: 8,
             end: 52,
@@ -309,29 +328,17 @@ class _ListingMediaGalleryState extends State<ListingMediaGallery> {
       ],
     );
 
-    final frame = ClipRRect(
-      borderRadius: BorderRadius.circular(widget.borderRadius),
-      child: widget.fillAvailableHeight
-          ? SizedBox.expand(child: slideContent)
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: widget.maxHeight),
-              child: AspectRatio(
-                aspectRatio: widget.aspectRatio,
-                child: slideContent,
-              ),
-            ),
-    );
-
-    if (total <= 1) return frame;
+    final frame = framed(slideContent);
+    if (!thumbnails) return frame;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.fillAvailableHeight) Expanded(child: frame) else frame,
-        const SizedBox(height: 8),
+        frame,
+        const SizedBox(height: gap),
         SizedBox(
-          height: 56,
+          height: stripHeight,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 2),

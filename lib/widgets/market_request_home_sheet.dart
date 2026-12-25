@@ -92,6 +92,42 @@ Future<void> showMarketRequestHomeSheet({
   );
 }
 
+Future<bool?> chooseDealReappearance(BuildContext context, bool ar) {
+  return showAppDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: Text(ar ? 'سحب العرض' : 'Withdraw offer'),
+      content: Text(ar
+          ? 'هل تريد ظهور البطاقة في الرئيسية بعد سحب عرضك؟ ستظهر فقط إذا تبقت لك محاولات. اختيار «لا» يخفيها نهائيًا عنك.'
+          : 'Show this card on Home after withdrawing? It can return only if you have attempts left. Choosing No hides it permanently for you.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'تراجع' : 'Back')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'لا، اسحب وأخفِ' : 'No, withdraw and hide')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'نعم، اسحب وأظهر' : 'Yes, withdraw and show')),
+      ],
+    ),
+  );
+}
+
+Future<bool?> saveDealReappearance(SupabaseClient sb, String kind, String cardId, bool show) async {
+  try {
+    final result = await sb.rpc('set_my_deal_reappearance', params: {
+      'p_kind': kind, 'p_card_id': cardId, 'p_show': show,
+    });
+    if (result is Map && result['ok'] == true) return show && result['visible'] == true;
+  } catch (_) {}
+  return null;
+}
+
+String dealWithdrawalNotice(bool ar, bool? visible) {
+  if (visible == null) {
+    return ar ? 'تم السحب وتعذّر تأكيد خيار الظهور.' : 'Offer withdrawn. Visibility could not be confirmed.';
+  }
+  if (visible) return ar ? 'تم سحب العرض وعادت البطاقة إلى الرئيسية.' : 'Offer withdrawn. The card returned to Home.';
+  return ar ? 'تم السحب ولن تظهر البطاقة في الرئيسية.' : 'Offer withdrawn. The card stays hidden from Home.';
+}
+
 class _MarketRequestSheetBody extends StatefulWidget {
   const _MarketRequestSheetBody({
     required this.row,
@@ -482,28 +518,9 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
   }
 
   Future<void> _withdrawMyOffer() async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        title: Text(widget.isAr ? 'حذف عرضي' : 'Withdraw my offer'),
-        content: Text(
-          widget.isAr
-              ? 'سيتم سحب عرضك وإعادة الطلب إلى الرئيسية مع ملاحظة أنك سبق وأن قدّمت عرضاً عليه. لا يمكن السحب لو اختارك صاحب الطلب لإتمام الصفقة، وبعد سحبتين على نفس الطلب لن يظهر لك مجدداً.'
-              : 'Your offer will be withdrawn and the request will return to Home with a note that you previously offered. Withdrawal is blocked if the requester selected you for the deal; after two withdrawals on the same request it will not show again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx, false),
-            child: Text(widget.isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dCtx, true),
-            child: Text(widget.isAr ? 'سحب العرض' : 'Withdraw'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final uid = widget.sb.auth.currentUser?.id;
+    final choice = await chooseDealReappearance(context, widget.isAr);
+    if (!mounted || choice == null || uid == null || uid != widget.sb.auth.currentUser?.id) return;
     final res = await IndividualMarketOfferService(widget.sb)
         .withdrawMyOffer(widget.row.id);
     if (!mounted) return;
@@ -515,21 +532,13 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
           : individualOfferShortReasonEn(code));
       return;
     }
-    final isFinal = res['final'] == true;
-    widget.onOfferWithdrawn?.call(isFinal);
+    if (uid != widget.sb.auth.currentUser?.id) return;
+    final visible = await saveDealReappearance(widget.sb, 'request', widget.row.id, choice && res['final'] != true);
+    if (!mounted || uid != widget.sb.auth.currentUser?.id) return;
+    widget.onOfferWithdrawn?.call(visible != true);
     widget.onDidChange?.call();
-    await Future.wait([
-      _reloadOffers(),
-      _reloadPriorWithdrawCount(),
-    ]);
-    if (!mounted) return;
-    _toast(isFinal
-        ? (widget.isAr
-            ? 'تم السحب. لن يظهر لك هذا الطلب مرة أخرى (الحد سحبتان لكل طلب).'
-            : 'Withdrawn. This request will no longer appear (limit: 2 withdrawals per request).')
-        : (widget.isAr
-            ? 'تم سحب عرضك. سيظهر الطلب في الرئيسية مع علامة «سبق أن قدّمت عرضاً».'
-            : 'Offer withdrawn. The request will reappear in Home with a "previously offered" marker.'));
+    _toast(dealWithdrawalNotice(widget.isAr, visible));
+    Navigator.of(context).pop();
   }
 
   Future<void> _submitOfferDialog() async {

@@ -12,6 +12,8 @@ abstract final class ShortsFeedPrefs {
   static const _seenListPrefix = 'shorts_seen_ids_v1_';
   static const sessionActiveKey = 'shorts_session_active_v1';
   static const sessionUidKey = 'shorts_session_uid_v1';
+  static const playbackSpeedKey = 'shorts_playback_speed_v1';
+  static const autoAdvanceKey = 'shorts_auto_advance_v1';
 
   static const maxSeen = 400;
   static const recycleAfter = Duration(hours: 48);
@@ -179,6 +181,37 @@ abstract final class ShortsFeedPrefs {
         await p.remove(sessionActiveKey);
         await p.remove(sessionUidKey);
       }
+    } catch (_) {}
+  }
+
+  static Future<double> loadPlaybackSpeed() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final v = p.getDouble(playbackSpeedKey) ?? 1;
+      if ([0.5, 1.0, 1.25, 1.5, 2.0].contains(v)) return v;
+    } catch (_) {}
+    return 1;
+  }
+
+  static Future<void> savePlaybackSpeed(double v) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setDouble(playbackSpeedKey, v);
+    } catch (_) {}
+  }
+
+  static Future<bool> loadAutoAdvance() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getBool(autoAdvanceKey) ?? false;
+    } catch (_) {}
+    return false;
+  }
+
+  static Future<void> saveAutoAdvance(bool v) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(autoAdvanceKey, v);
     } catch (_) {}
   }
 }

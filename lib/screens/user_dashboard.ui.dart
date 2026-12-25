@@ -175,6 +175,24 @@ class _UserDashboardState extends State<UserDashboard>
   bool _resumeQuickBrowseHandled = false;
   bool _reloading = false;
   int _dashboardAccountEpoch = 0;
+  int _visibilityVersion = 0;
+  bool _hasDealSnapshot = false;
+  Set<String> _dealHiddenListings = {};
+  Set<String> _dealHiddenRequests = {};
+  int _navigationRevision = 0;
+  final _dashboardLoads = DashboardLoads();
+
+  Future<void> _shareDashboardLoad(
+    String name,
+    Future<void> Function() load, {
+    bool force = false,
+  }) {
+    final uid = _uid;
+    final epoch = _dashboardAccountEpoch;
+    return _dashboardLoads.run(uid, epoch, name, () async {
+      if (_isCurrentDashboardAccount(uid, epoch)) await load();
+    }, force: force);
+  }
   bool _homeFeedIdentityReady = false;
   bool _homeCartVisibilityLoaded = false;
   bool _homeRequestTrackingLoaded = false;
@@ -455,8 +473,8 @@ class _UserDashboardState extends State<UserDashboard>
       return;
     }
     final ready = _accountRoleLoaded &&
-        _homeCartVisibilityLoaded &&
-        _homeRequestTrackingLoaded &&
+        (_hasDealSnapshot ||
+            (_homeCartVisibilityLoaded && _homeRequestTrackingLoaded)) &&
         _homeHiddenPreferencesLoaded;
     _homeFeedIdentityReady = ready;
     if (ready) _homeFeedIdentityError = null;
@@ -992,6 +1010,8 @@ class _UserDashboardState extends State<UserDashboard>
 
   Future<T?> _keepCurrentTab<T>(Future<T?> Function() action) async {
     final place = _captureDashboardPlace();
+    final revision = _navigationRevision;
+    final epoch = _dashboardAccountEpoch;
     if (_overlayNavDepth == 0) {
       DashboardReturnMemory.pin(place.tab);
     } else {
@@ -1007,7 +1027,9 @@ class _UserDashboardState extends State<UserDashboard>
         _dashboardPlaceStack.removeLast();
       }
       _suppressFeedReloadUntil = DateTime.now().add(const Duration(seconds: 2));
-      final userMoved = _userChoseDashboardTab;
+      final userMoved = _userChoseDashboardTab ||
+          revision != _navigationRevision ||
+          epoch != _dashboardAccountEpoch;
       if (_overlayNavDepth <= 0) {
         _holdTabPaint = true;
         Future<void>.delayed(const Duration(milliseconds: 420), () {
@@ -1017,20 +1039,13 @@ class _UserDashboardState extends State<UserDashboard>
         });
       }
       if (mounted) {
-        if (userMoved) {
-          if (_overlayNavDepth <= 0) {
-            _userChoseDashboardTab = false;
-          }
-        } else {
-          _restoreDashboardPlace(place);
-        }
+        if (!userMoved) _restoreDashboardPlace(place);
         if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
           _ss(() => _bottomNavTransientIndex = null);
         }
       }
       if (_overlayNavDepth <= 0 && mounted && !userMoved) {
         _armCloseReturn(place);
-        _schedulePlaceReapply(place);
       }
     }
   }
@@ -1084,24 +1099,6 @@ class _UserDashboardState extends State<UserDashboard>
     controller.index = index;
   }
 
-  void _schedulePlaceReapply(_DashboardPlace place) {
-    void apply() {
-      if (!mounted || _overlayNavDepth > 0) return;
-      if (_userChoseDashboardTab || _dashboardTabWriteAllowed) return;
-      final until = _closeReturnUntil;
-      if (until == null || !DateTime.now().isBefore(until)) return;
-      if (_tabIndex == 0 && place.tab != 0) {
-        _ss(() {
-          _tabIndex = place.tab.clamp(0, _kDashboardTabCount - 1);
-          _bottomNavTransientIndex = null;
-          _webVisitedTabs.add(_tabIndex);
-        });
-      }
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => apply());
-    Future<void>.delayed(const Duration(milliseconds: 280), apply);
-  }
 
   Future<T?> _pushRootOverlay<T extends Object?>(Route<T> route) {
     return _keepCurrentTab(
@@ -1167,6 +1164,7 @@ class _UserDashboardState extends State<UserDashboard>
       SchedulerBinding.instance.addPostFrameCallback((_) {
         _flushHomeFeedMutations();
       });
+      SchedulerBinding.instance.ensureVisualUpdate();
     }
   }
 
@@ -1255,6 +1253,8 @@ class _UserDashboardState extends State<UserDashboard>
       final pid = listing.id.trim();
       if (pid.isNotEmpty) {
         _cancelledListingIdsAwaitingServer.remove(pid);
+        _visibilityVersion++;
+        _dealHiddenListings.add(pid);
         _dealListingIdsAwaitingServer.add(pid);
       }
       _applyLocalListingDealToCart(listing, basePrice: price);
@@ -1263,6 +1263,8 @@ class _UserDashboardState extends State<UserDashboard>
       final rid = request.id.trim();
       if (rid.isNotEmpty) {
         _withdrawnRequestIdsAwaitingServer.remove(rid);
+        _visibilityVersion++;
+        _dealHiddenRequests.add(rid);
         _dealRequestIdsAwaitingServer.add(rid);
       }
       _applyLocalMarketRequestDealToCart(
@@ -1274,6 +1276,7 @@ class _UserDashboardState extends State<UserDashboard>
     _markDashboardFeedDirty();
     _bumpDealFeedSurfaces(openCart: openCart && _showBottomNavCart);
     if (openCart && _showBottomNavCart) {
+      _navigationRevision++;
       _dashboardTabWriteAllowed = true;
       _cartPaneIndex = listing != null ? dealPaneListings : dealPaneRequests;
       _dealSide = dealSideSubmitted;
@@ -1282,17 +1285,24 @@ class _UserDashboardState extends State<UserDashboard>
     _requestQuietPaint();
   }
 
-  /// بعد السحب: البطاقة تعود لرئيسية هذا المستخدم فوراً، ما لم تكن السحبة الثانية.
+  /// بعد السحب تبقى الشاشة الحالية، وظهور البطاقة يتبع قرار الخادم.
   void _commitDealCardBackToHome({
     String? requestId,
     String? propertyId,
     bool hideRequestFinally = false,
+    bool hideListingFinally = false,
   }) {
     final rid = (requestId ?? '').trim();
     final pid = (propertyId ?? '').trim();
     if (rid.isNotEmpty) {
       _dealRequestIdsAwaitingServer.remove(rid);
       _withdrawnRequestIdsAwaitingServer.add(rid);
+      _visibilityVersion++;
+      if (hideRequestFinally) {
+        _dealHiddenRequests.add(rid);
+      } else {
+        _dealHiddenRequests.remove(rid);
+      }
       _marketRequestIdsWithMyPendingOffer = {
         ..._marketRequestIdsWithMyPendingOffer,
       }..remove(rid);
@@ -1318,6 +1328,12 @@ class _UserDashboardState extends State<UserDashboard>
     if (pid.isNotEmpty) {
       _dealListingIdsAwaitingServer.remove(pid);
       _cancelledListingIdsAwaitingServer.add(pid);
+      _visibilityVersion++;
+      if (hideListingFinally) {
+        _dealHiddenListings.add(pid);
+      } else {
+        _dealHiddenListings.remove(pid);
+      }
       _cart = _cart
           .where((r) => (r['property_id'] ?? '').toString().trim() != pid)
           .toList();
@@ -1326,8 +1342,6 @@ class _UserDashboardState extends State<UserDashboard>
     }
     _markDashboardFeedDirty();
     _bumpDealFeedSurfaces();
-    _dashboardTabWriteAllowed = true;
-    _tabIndex = 0;
     _requestQuietPaint();
   }
 
@@ -1699,12 +1713,14 @@ class _UserDashboardState extends State<UserDashboard>
       _showLoginDialog();
       return;
     }
-    await _loadFavoritesList(force: true);
-    if (!mounted) return;
-    final favItems = filterListDashboard(
-      _favoritesList,
-      excludePropertiesInCart: true,
-    );
+    final epoch = _dashboardAccountEpoch;
+    final uid = _uid;
+    Future<void> prepareFavorites() async {
+      if (!_favoritesLoaded) await _loadFavoritesForUid();
+      if (_isCurrentDashboardAccount(uid, epoch)) await _loadFavoritesList();
+    }
+
+    final ready = prepareFavorites();
     await _pushBody<void>(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: '/dashboard/favorites'),
@@ -1719,12 +1735,20 @@ class _UserDashboardState extends State<UserDashboard>
               ),
               title: Text(loc.navFavorites),
             ),
-            body: Builder(
-              builder: (inner) {
-                final host =
-                    inner.findAncestorStateOfType<_UserDashboardState>();
-                if (host == null) return const SizedBox.shrink();
-                return host._buildFavoritesBody(favItems);
+            body: FutureBuilder<void>(
+              future: ready,
+              builder: (inner, snapshot) {
+                if (!_isCurrentDashboardAccount(uid, epoch)) {
+                  return const SizedBox.shrink();
+                }
+                if (snapshot.connectionState != ConnectionState.done &&
+                    _favoritesList.isEmpty) {
+                  return const PropertyCardSkeletonList(count: 4, topPadding: 16);
+                }
+                return _buildFavoritesBody(filterListDashboard(
+                  _favoritesList,
+                  excludePropertiesInCart: true,
+                ));
               },
             ),
           );
@@ -2196,6 +2220,7 @@ class _UserDashboardState extends State<UserDashboard>
   DateTime? _lastMineFetch;
   DateTime? _lastCartFetch;
   DateTime? _lastFavoritesFetch;
+  DateTime? _lastSubmissionsFetch;
   static const Duration _cacheDuration = Duration(minutes: 1);
 
   // =========================
@@ -4047,10 +4072,9 @@ class _UserDashboardState extends State<UserDashboard>
         _loadHome(force: true, userInitiated: true, silent: true),
         _loadMarketHomeRequests(force: true, silent: true),
       ];
-      // ويب: سخّن mine + طلباتي مع الرئيسية حتى طلباتي/إعلاناتي فوري عند أول نقرة.
-      if (!_isGuest && kIsWeb) {
-        phase1.add(_loadMineAndOffers(force: true));
-        phase1.add(_loadMyMarketSubmissions(force: false));
+      if (!_isGuest) {
+        unawaited(_loadMyMarketSubmissions());
+        unawaited(_loadFavoritesForUid());
       }
       if (!_isGuest) {
         phase1.addAll([
@@ -4062,6 +4086,7 @@ class _UserDashboardState extends State<UserDashboard>
         ]);
       }
       await Future.wait(phase1);
+      if (!mounted || initialAccountEpoch != _dashboardAccountEpoch) return;
       _tryReleaseHomeFeedIdentity(initialAccountEpoch);
       _flushHomeFeedMutationsSync();
       WebBootstrapDiag.log(
@@ -4089,8 +4114,6 @@ class _UserDashboardState extends State<UserDashboard>
           final otherLoads = Future.wait([
             _loadNotifications(),
             _refreshAppAudienceOnlineApprox(),
-            if (!kIsWeb) _loadMineAndOffers(force: true),
-            _loadFavoritesForUid(),
           ]);
           await roleLoad;
           if (!mounted) return;
@@ -4341,7 +4364,7 @@ class _UserDashboardState extends State<UserDashboard>
             );
       final mineFut = (!force && _mine.isNotEmpty && !_loadingMine)
           ? Future<void>.value()
-          : _loadMineAndOffers(force: force || _mine.isEmpty).timeout(
+          : _loadMineAndOffers(force: force).timeout(
               const Duration(seconds: 8),
               onTimeout: () =>
                   WebBootstrapDiag.warn('my_ads.lazy', 'mine timeout'),
@@ -4899,6 +4922,9 @@ class _UserDashboardState extends State<UserDashboard>
     final previousUid = _lastAuthUserId;
     _lastAuthUserId = uid;
     final reloadEpoch = ++_dashboardAccountEpoch;
+    _navigationRevision++;
+    _userChoseDashboardTab = false;
+    _hasDealSnapshot = false;
     _notificationWatchReady = false;
     _seenNotificationIds.clear();
     _chatUnreadPrimed = false;
@@ -5028,12 +5054,17 @@ class _UserDashboardState extends State<UserDashboard>
         _dealRequestIdsAwaitingServer.clear();
         _dealListingIdsAwaitingServer.clear();
         _withdrawnRequestIdsAwaitingServer.clear();
+        _visibilityVersion++;
+        _dealHiddenListings = {};
+        _dealHiddenRequests = {};
         _cancelledListingIdsAwaitingServer.clear();
         _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
         _marketRequestIdsPreviouslyOffered = <String>{};
         _hiddenCartMarketOfferIds = <String>{};
         _myPendingMarketOffersForCart = <Map<String, dynamic>>[];
         _myArchivedMarketOffersForCart = <Map<String, dynamic>>[];
+        _lastSubmissionsFetch = null;
+        _lastFavoritesFetch = null;
         _lastMineFetch = null;
         _lastHomeFetch = null;
         _lastCartFetch = null;
@@ -5069,7 +5100,7 @@ class _UserDashboardState extends State<UserDashboard>
         await Future.wait([
           _reloadAll(silent: true, deferTabs: false),
           _loadAccountRole(),
-          _loadMineAndOffers(force: true, silent: true),
+          if (kIsWeb) _loadMineAndOffers(force: true, silent: true),
           _reloadHiddenFeedPreferences(),
           _maybeApplyPreferredExploreCity(),
           _loadNotifications(),
@@ -5310,6 +5341,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _jumpDashboardTab(int tab) {
     if (!mounted || tab < 0 || tab >= _kDashboardTabCount) return;
+    _navigationRevision++;
     final fromTab = _tabIndex;
     if (_tabIndex != tab) {
       setState(() {
@@ -5602,6 +5634,9 @@ class _UserDashboardState extends State<UserDashboard>
         _loadingHome,
         _loadingMarketRequests,
         _homeFeedIdentityReady,
+        _homeFeedIdentityError,
+        _dealHiddenListings,
+        _dealHiddenRequests,
         _lastHomeFetch == null,
         _errorMarketRequests,
       ),
@@ -5677,6 +5712,14 @@ class _UserDashboardState extends State<UserDashboard>
     );
     final hubChanged = _webTabChildrenHubSig != hubSig;
     final cartSig = Object.hashAll([
+      _cart,
+      _offers,
+      _completedCart,
+      _excludedUserReservationsForCart,
+      _incomingMarketOffersOnMine,
+      _myMarketSubmissions,
+      _myArchivedMarketOffersForCart,
+      _myPendingMarketOffersForCart,
       _cart.length,
       _cartCount,
       _loadingCart,
@@ -7621,6 +7664,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _onDashboardBottomNavSelected(List<DashboardBottomSlot> slots, int i) {
     AppRefreshBlockingOverlay.dismiss();
+    final revision = ++_navigationRevision;
     _userChoseDashboardTab = true;
     _tabUserLockUntil = DateTime.now().add(const Duration(seconds: 3));
     final tabBeforeSelection = _tabIndex;
@@ -7663,6 +7707,7 @@ class _UserDashboardState extends State<UserDashboard>
           slot == DashboardBottomSlot.addListing;
       if (!opensShorts) {
         final ok = await _popBodyRoutesWithFormGuard();
+        if (revision != _navigationRevision) return;
         if (!ok || !mounted) {
           if (mounted) {
             setState(() {
@@ -7744,8 +7789,6 @@ class _UserDashboardState extends State<UserDashboard>
           );
           return;
         }
-        // أول ما يُفتح صفحتي من الشريط: أول تبويب فرعي فوراً (لا يعتمد على _tabIndex بعد instantTab).
-        _focusMyPageFirstSubTab();
         goTab(1);
         if (!_isGuest) {
           _ensureSubTabControllers();
@@ -7768,15 +7811,9 @@ class _UserDashboardState extends State<UserDashboard>
         }
         if (kIsWeb) _ensureSubTabControllers();
         goTab(2);
-        // طلباتي: حمّل mine + طلباتي السوق المخصّصة فوراً.
         if (!_isGuest) {
-          unawaited(() async {
-            await Future.wait([
-              _loadMineAndOffers(force: true, silent: true),
-              _loadMyMarketSubmissions(force: true, silent: true),
-            ]);
-            if (mounted) setState(() {});
-          }());
+          unawaited(_loadMineAndOffers(silent: true));
+          unawaited(_loadMyMarketSubmissions(silent: true));
         }
         break;
       case DashboardBottomSlot.addListing:
@@ -7808,10 +7845,12 @@ class _UserDashboardState extends State<UserDashboard>
           _dealAsset = dealAssetListings;
         }
         goTab(3);
-        unawaited(_loadCart(force: true, silent: true));
-        unawaited(_loadMyMarketRequestOfferTracking());
-        unawaited(_loadMineAndOffers(force: true, silent: true));
-        unawaited(_loadMyMarketSubmissions(force: true, silent: true));
+        if (_shouldFetchCart()) {
+          unawaited(_loadCart(silent: true));
+          unawaited(_loadMyMarketRequestOfferTracking());
+        }
+        unawaited(_loadMineAndOffers(silent: true));
+        unawaited(_loadMyMarketSubmissions(silent: true));
         break;
       case DashboardBottomSlot.support:
         unawaited(_openSupportHubOverlay());
@@ -9141,21 +9180,17 @@ class _UserDashboardState extends State<UserDashboard>
       return const SizedBox.shrink();
     }
     if (!_isGuest && !_homeFeedIdentityReady) {
-      final waitingForFirstCards =
-          _all.isEmpty && _marketHomeRequests.isEmpty && _lastHomeFetch == null;
-      if (waitingForFirstCards) {
-        final identityError = _homeFeedIdentityError;
-        if (identityError != null) {
-          return _simpleErrorBox(
-            title: _isArabic
-                ? 'تعذّر تجهيز الرئيسية لهذا الحساب'
-                : 'Could not prepare this account’s home feed',
-            err: identityError,
-            onRetry: () => unawaited(_retryHomeFeedIdentity()),
-          );
-        }
-        return const PropertyCardSkeletonList(count: 6, topPadding: 16);
+      final identityError = _homeFeedIdentityError;
+      if (identityError != null) {
+        return _simpleErrorBox(
+          title: _isArabic
+              ? 'تعذّر تجهيز الرئيسية لهذا الحساب'
+              : 'Could not prepare this account’s home feed',
+          err: identityError,
+          onRetry: () => unawaited(_retryHomeFeedIdentity()),
+        );
       }
+      return const PropertyCardSkeletonList(count: 6, topPadding: 16);
     }
     final onboardingScroll =
         _scrollControllerForOnboardingTab(0) ?? _homeFeedScrollCtrl;
@@ -12916,12 +12951,14 @@ class _UserDashboardState extends State<UserDashboard>
 
         // --- Exclusions tab items ---
         final excludedOffersOnMine = _incomingMarketOffersOnMine.where((o) {
+          if (closedReqIds.contains(o['market_request_id'])) return false;
           final st = (o['status'] ?? '').toString().toLowerCase().trim();
           final reason = (o['owner_rejection_reason'] ?? '').toString().trim();
           return st == 'rejected' || st == 'excluded' || reason.isNotEmpty;
         }).toList(growable: false);
 
         final excludedReservationsOnMine = _offers.where((r) {
+          if (soldPropIds.contains(r['property_id'])) return false;
           final st = (r['status'] ?? '').toString().toLowerCase().trim();
           final reason = (r['owner_rejection_reason'] ?? '').toString().trim();
           final buyer = (r['user_id'] ?? '').toString().trim();
@@ -12931,6 +12968,9 @@ class _UserDashboardState extends State<UserDashboard>
         }).toList(growable: false);
 
         final excludedMyOffers = _myArchivedMarketOffersForCart.where((o) {
+          if (closedReqIds.contains(o['market_request_id'])) return false;
+          final status = (o['_request_status'] ?? '').toString().toLowerCase();
+          if (status == 'completed' || status == 'closed') return false;
           final st = (o['status'] ?? '').toString().toLowerCase().trim();
           final reason = (o['owner_rejection_reason'] ?? '').toString().trim();
           return st == 'rejected' || st == 'excluded' || reason.isNotEmpty;
@@ -12999,7 +13039,7 @@ class _UserDashboardState extends State<UserDashboard>
                     ),
               ),
             );
-        final incomingRequestChildren = <Widget>[
+        late final incomingRequestChildren = <Widget>[
           _dealsSharedFilterBar(),
           if (requestGroups.isEmpty && ownedOpenReqs.isEmpty)
             laneEmpty(l10nCart.cartLaneOnMyRequestsEmpty)
@@ -13018,7 +13058,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
           ],
         ];
-        final incomingListingChildren = <Widget>[
+        late final incomingListingChildren = <Widget>[
           _dealsSharedFilterBar(),
           if (listingGroups.isEmpty && ownedOpenListings.isEmpty)
             laneEmpty(l10nCart.cartLaneOnMyListingsEmpty)
@@ -13058,32 +13098,32 @@ class _UserDashboardState extends State<UserDashboard>
           ];
         }
 
-        final completedMineRequests = typedLane(
+        late final completedMineRequests = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [
             for (final r in visibleCompletedReqs)
               _buildCompletedOwnedMarketRequestCard(r),
           ],
         );
-        final completedMineListings = typedLane(
+        late final completedMineListings = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [for (final p in soldMine) _buildSoldListingMineCard(p)],
         );
-        final completedSubmittedRequests = typedLane(
+        late final completedSubmittedRequests = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [
             for (final o in visibleCompletedOffers)
               _buildCompletedMarketOfferCard(o),
           ],
         );
-        final completedSubmittedListings = typedLane(
+        late final completedSubmittedListings = typedLane(
           empty: l10nCart.cartCompletedEmpty,
           cards: [
             for (final r in visibleCompletedProps)
               _buildCompletedPurchaseCard(r),
           ],
         );
-        final excludedMineRequests = typedLane(
+        late final excludedMineRequests = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final o in excludedOffersOnMine)
@@ -13091,7 +13131,7 @@ class _UserDashboardState extends State<UserDashboard>
                   isListing: false, isOwnerExcluding: true),
           ],
         );
-        final excludedMineListings = typedLane(
+        late final excludedMineListings = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final r in excludedReservationsOnMine)
@@ -13099,7 +13139,7 @@ class _UserDashboardState extends State<UserDashboard>
                   isListing: true, isOwnerExcluding: true),
           ],
         );
-        final excludedSubmittedRequests = typedLane(
+        late final excludedSubmittedRequests = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final o in excludedMyOffers)
@@ -13110,7 +13150,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
           ],
         );
-        final excludedSubmittedListings = typedLane(
+        late final excludedSubmittedListings = typedLane(
           empty: l10nCart.cartExcludedEmpty,
           cards: [
             for (final r in excludedMyReservations)
@@ -13121,7 +13161,7 @@ class _UserDashboardState extends State<UserDashboard>
               ),
           ],
         );
-        final generalRequestChildren = <Widget>[
+        late final generalRequestChildren = <Widget>[
           _dealsSharedFilterBar(),
           if (myActiveRequests.isEmpty)
             laneEmpty(l10nCart.cartLaneMyRequestOffersEmpty)
@@ -13129,7 +13169,7 @@ class _UserDashboardState extends State<UserDashboard>
             for (final o in myActiveRequests)
               _buildCartPendingMarketOfferCard(o),
         ];
-        final generalListingChildren = <Widget>[
+        late final generalListingChildren = <Widget>[
           _dealsSharedFilterBar(),
           if (myActiveListings.isEmpty)
             laneEmpty(l10nCart.cartLaneMyListingOffersEmpty)
@@ -13137,27 +13177,13 @@ class _UserDashboardState extends State<UserDashboard>
             for (final r in myActiveListings)
               _buildCartActiveReservationCard(r),
         ];
-        final crossListingLeaf = <Widget>[
-          _dealsSharedFilterBar(),
-          laneEmpty(l10nCart.cartCrossListingLeaf),
-        ];
-        final crossRequestLeaf = <Widget>[
-          _dealsSharedFilterBar(),
-          laneEmpty(l10nCart.cartCrossRequestLeaf),
-        ];
         final paneChildren = switch (pane) {
-          0 => switch ((side, asset)) {
-              (dealSideMine, dealAssetRequests) => incomingRequestChildren,
-              (dealSideMine, _) => crossListingLeaf,
-              (dealSideSubmitted, dealAssetRequests) => generalRequestChildren,
-              _ => crossListingLeaf,
-            },
-          1 => switch ((side, asset)) {
-              (dealSideMine, dealAssetListings) => incomingListingChildren,
-              (dealSideMine, _) => crossRequestLeaf,
-              (dealSideSubmitted, dealAssetListings) => generalListingChildren,
-              _ => crossRequestLeaf,
-            },
+          0 => side == dealSideMine
+              ? incomingRequestChildren
+              : generalRequestChildren,
+          1 => side == dealSideMine
+              ? incomingListingChildren
+              : generalListingChildren,
           2 => switch ((side, asset)) {
               (dealSideMine, dealAssetRequests) => completedMineRequests,
               (dealSideMine, _) => completedMineListings,
@@ -13174,8 +13200,10 @@ class _UserDashboardState extends State<UserDashboard>
             },
         };
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return ListView(
+          controller: onboardingScroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 12),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -13197,8 +13225,11 @@ class _UserDashboardState extends State<UserDashboard>
                         ),
                         onSelected: (_) => setState(() {
                           _cartPaneIndex = value;
-                          _dealSide = dealSideMine;
-                          _dealAsset = dealAssetListings;
+                          if (value == dealPaneRequests) {
+                            _dealAsset = dealAssetRequests;
+                          } else if (value == dealPaneListings) {
+                            _dealAsset = dealAssetListings;
+                          }
                         }),
                       ),
                     );
@@ -13275,7 +13306,6 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                       onSelected: (_) => setState(() {
                         _dealSide = dealSideMine;
-                        _dealAsset = dealAssetListings;
                       }),
                     ),
                   ),
@@ -13296,7 +13326,8 @@ class _UserDashboardState extends State<UserDashboard>
                 ],
               ),
             ),
-            Padding(
+            if (pane >= 2)
+              Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
               child: Row(
                 children: [
@@ -13365,16 +13396,12 @@ class _UserDashboardState extends State<UserDashboard>
                       ),
                 ),
               ),
-            Expanded(
-              child: ListView(
-                controller: onboardingScroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.manual,
-                padding: const EdgeInsets.all(12),
-                children: paneChildren,
+            const SizedBox(height: 8),
+            for (final child in paneChildren)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: child,
               ),
-            ),
           ],
         );
       },

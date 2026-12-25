@@ -9,6 +9,104 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get opsDeskTeamEdit => 'Manage permissions';
+
+  @override
+  String get opsDeskTeamSave => 'Save permissions';
+
+  @override
+  String get opsDeskTeamHint =>
+      'Select one or more permissions. Pausing keeps these selections.';
+
+  @override
+  String get opsDeskTeamConfirmRevoke =>
+      'Remove all permissions and disable staff access?';
+
+  @override
+  String get opsDeskTeamFailure =>
+      'Could not confirm permissions. Refresh the team and try again.';
+
+  @override
+  String get opsSubTitle => 'Subscription management';
+
+  @override
+  String get opsSubUser => 'User ID, leave empty for recent subscriptions';
+
+  @override
+  String get opsSubInvalidUser => 'Enter a valid user ID';
+
+  @override
+  String get opsSubStop => 'Request suspension';
+
+  @override
+  String get opsSubRestore => 'Request reactivation';
+
+  @override
+  String get opsSubReason => 'Reason, 4–300 characters';
+
+  @override
+  String get opsSubApprove => 'Approve';
+
+  @override
+  String get opsSubReject => 'Reject';
+
+  @override
+  String get opsSubPending => 'Awaiting independent approval';
+
+  @override
+  String get opsSubSubmitted => 'Request submitted';
+
+  @override
+  String get opsSubRecorded => 'Decision recorded';
+
+  @override
+  String get opsSubFailed =>
+      'Could not complete the action. Refresh and check your permissions.';
+
+  @override
+  String get opsSubEmpty => 'No matching subscriptions';
+
+  @override
+  String get opsSubConfirm => 'Confirm';
+
+  @override
+  String get opsSubClose => 'Close';
+
+  @override
+  String get opsSubTerms =>
+      'Suspension stops automatic renewal. Reactivation restores only the remaining term. A different staff member must approve.';
+
+  @override
+  String get opsSubEnd => 'End date';
+
+  @override
+  String get opsSubPendingStop => 'Suspension awaiting review';
+
+  @override
+  String get opsSubPendingRestore => 'Reactivation awaiting review';
+
+  @override
+  String get opsDeskDevPaymentTitle => 'Test payments';
+
+  @override
+  String get opsDeskDevPaymentHint =>
+      'The server must allow test mode first. Hiding test cards keeps them saved.';
+
+  @override
+  String get developmentPaymentDisabled =>
+      'Test payments are disabled or their settings could not be verified.';
+
+  @override
+  String get opsDeskDevPaymentEnable => 'Allow test payments';
+
+  @override
+  String get opsDeskDevPaymentCards => 'Show test cards';
+
+  @override
+  String get opsDeskDevPaymentError =>
+      'Could not confirm settings. Refresh before trying again.';
+
+  @override
   String get appTitle => 'Mawthuq Line Real Estate App';
 
   @override
@@ -4114,96 +4212,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get opsDeskIdleHint =>
       'Normal broadcasts skip anyone idle 90 days. Use the idle reminder to reach them by name or account type.';
-
-  @override
-  String get opsDeskDevPaymentTitle => 'Test payments';
-
-  @override
-  String get opsDeskDevPaymentHint => 'The server must allow test mode first. Hiding test cards keeps them saved.';
-
-  @override
-  String get developmentPaymentDisabled => 'Test payments are disabled or their settings could not be verified.';
-
-  @override
-  String get opsDeskDevPaymentEnable => 'Allow test payments';
-
-  @override
-  String get opsDeskDevPaymentCards => 'Show test cards';
-
-  @override
-  String get opsDeskDevPaymentError => 'Could not confirm settings. Refresh before trying again.';
-
-  @override
-  String get opsDeskTeamEdit => 'Manage permissions';
-
-  @override
-  String get opsDeskTeamSave => 'Save permissions';
-
-  @override
-  String get opsDeskTeamHint => 'Select one or more permissions. Pausing keeps these selections.';
-
-  @override
-  String get opsDeskTeamConfirmRevoke => 'Remove all permissions and disable staff access?';
-
-  @override
-  String get opsDeskTeamFailure => 'Could not confirm permissions. Refresh the team and try again.';
-
-  @override
-  String get opsSubTitle => 'Subscription management';
-
-  @override
-  String get opsSubUser => 'User ID, leave empty for recent subscriptions';
-
-  @override
-  String get opsSubInvalidUser => 'Enter a valid user ID';
-
-  @override
-  String get opsSubStop => 'Request suspension';
-
-  @override
-  String get opsSubRestore => 'Request reactivation';
-
-  @override
-  String get opsSubReason => 'Reason, 4–300 characters';
-
-  @override
-  String get opsSubApprove => 'Approve';
-
-  @override
-  String get opsSubReject => 'Reject';
-
-  @override
-  String get opsSubPending => 'Awaiting independent approval';
-
-  @override
-  String get opsSubSubmitted => 'Request submitted';
-
-  @override
-  String get opsSubRecorded => 'Decision recorded';
-
-  @override
-  String get opsSubFailed => 'Could not complete the action. Refresh and check your permissions.';
-
-  @override
-  String get opsSubEmpty => 'No matching subscriptions';
-
-  @override
-  String get opsSubConfirm => 'Confirm';
-
-  @override
-  String get opsSubClose => 'Close';
-
-  @override
-  String get opsSubTerms => 'Suspension stops automatic renewal. Reactivation restores only the remaining term. A different staff member must approve.';
-
-  @override
-  String get opsSubEnd => 'End date';
-
-  @override
-  String get opsSubPendingStop => 'Suspension awaiting review';
-
-  @override
-  String get opsSubPendingRestore => 'Reactivation awaiting review';
 
   @override
   String get opsDeskWatchHint =>

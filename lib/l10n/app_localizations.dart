@@ -98,6 +98,186 @@ abstract class AppLocalizations {
     Locale('en')
   ];
 
+  /// No description provided for @opsDeskTeamEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage permissions'**
+  String get opsDeskTeamEdit;
+
+  /// No description provided for @opsDeskTeamSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save permissions'**
+  String get opsDeskTeamSave;
+
+  /// No description provided for @opsDeskTeamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select one or more permissions. Pausing keeps these selections.'**
+  String get opsDeskTeamHint;
+
+  /// No description provided for @opsDeskTeamConfirmRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all permissions and disable staff access?'**
+  String get opsDeskTeamConfirmRevoke;
+
+  /// No description provided for @opsDeskTeamFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm permissions. Refresh the team and try again.'**
+  String get opsDeskTeamFailure;
+
+  /// No description provided for @opsSubTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription management'**
+  String get opsSubTitle;
+
+  /// No description provided for @opsSubUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User ID, leave empty for recent subscriptions'**
+  String get opsSubUser;
+
+  /// No description provided for @opsSubInvalidUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid user ID'**
+  String get opsSubInvalidUser;
+
+  /// No description provided for @opsSubStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Request suspension'**
+  String get opsSubStop;
+
+  /// No description provided for @opsSubRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Request reactivation'**
+  String get opsSubRestore;
+
+  /// No description provided for @opsSubReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason, 4–300 characters'**
+  String get opsSubReason;
+
+  /// No description provided for @opsSubApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get opsSubApprove;
+
+  /// No description provided for @opsSubReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get opsSubReject;
+
+  /// No description provided for @opsSubPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting independent approval'**
+  String get opsSubPending;
+
+  /// No description provided for @opsSubSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Request submitted'**
+  String get opsSubSubmitted;
+
+  /// No description provided for @opsSubRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Decision recorded'**
+  String get opsSubRecorded;
+
+  /// No description provided for @opsSubFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete the action. Refresh and check your permissions.'**
+  String get opsSubFailed;
+
+  /// No description provided for @opsSubEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching subscriptions'**
+  String get opsSubEmpty;
+
+  /// No description provided for @opsSubConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get opsSubConfirm;
+
+  /// No description provided for @opsSubClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get opsSubClose;
+
+  /// No description provided for @opsSubTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspension stops automatic renewal. Reactivation restores only the remaining term. A different staff member must approve.'**
+  String get opsSubTerms;
+
+  /// No description provided for @opsSubEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End date'**
+  String get opsSubEnd;
+
+  /// No description provided for @opsSubPendingStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspension awaiting review'**
+  String get opsSubPendingStop;
+
+  /// No description provided for @opsSubPendingRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivation awaiting review'**
+  String get opsSubPendingRestore;
+
+  /// No description provided for @opsDeskDevPaymentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Test payments'**
+  String get opsDeskDevPaymentTitle;
+
+  /// No description provided for @opsDeskDevPaymentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The server must allow test mode first. Hiding test cards keeps them saved.'**
+  String get opsDeskDevPaymentHint;
+
+  /// No description provided for @developmentPaymentDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Test payments are disabled or their settings could not be verified.'**
+  String get developmentPaymentDisabled;
+
+  /// No description provided for @opsDeskDevPaymentEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow test payments'**
+  String get opsDeskDevPaymentEnable;
+
+  /// No description provided for @opsDeskDevPaymentCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Show test cards'**
+  String get opsDeskDevPaymentCards;
+
+  /// No description provided for @opsDeskDevPaymentError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm settings. Refresh before trying again.'**
+  String get opsDeskDevPaymentError;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
@@ -7592,66 +7772,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Normal broadcasts skip anyone idle 90 days. Use the idle reminder to reach them by name or account type.'**
   String get opsDeskIdleHint;
-
-  String get developmentPaymentDisabled;
-
-  String get opsDeskDevPaymentTitle;
-
-  String get opsDeskDevPaymentHint;
-
-  String get opsDeskDevPaymentEnable;
-
-  String get opsDeskDevPaymentCards;
-
-  String get opsDeskDevPaymentError;
-
-  String get opsDeskTeamEdit;
-
-  String get opsDeskTeamSave;
-
-  String get opsDeskTeamHint;
-
-  String get opsDeskTeamConfirmRevoke;
-
-  String get opsDeskTeamFailure;
-
-  String get opsSubTitle;
-
-  String get opsSubUser;
-
-  String get opsSubInvalidUser;
-
-  String get opsSubStop;
-
-  String get opsSubRestore;
-
-  String get opsSubReason;
-
-  String get opsSubApprove;
-
-  String get opsSubReject;
-
-  String get opsSubPending;
-
-  String get opsSubSubmitted;
-
-  String get opsSubRecorded;
-
-  String get opsSubFailed;
-
-  String get opsSubEmpty;
-
-  String get opsSubConfirm;
-
-  String get opsSubClose;
-
-  String get opsSubTerms;
-
-  String get opsSubEnd;
-
-  String get opsSubPendingStop;
-
-  String get opsSubPendingRestore;
 
   /// No description provided for @opsDeskWatchHint.
   ///

@@ -68,15 +68,19 @@ class ShortsFeedVideoPlayer extends StatefulWidget {
     required this.videoUrl,
     required this.playing,
     required this.muted,
+    this.playbackRate = 1,
     this.onHasAudio,
     this.pooled = false,
+    this.onCompleted,
   });
 
   final String videoUrl;
   final bool playing;
   final bool muted;
+  final double playbackRate;
   final ValueChanged<bool>? onHasAudio;
   final bool pooled;
+  final VoidCallback? onCompleted;
 
   @override
   State<ShortsFeedVideoPlayer> createState() => _ShortsFeedVideoPlayerState();
@@ -87,6 +91,7 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
   VideoPlayerController? _owned;
   bool _failed = false;
   bool _audioNotified = false;
+  bool _completionSent = false;
 
   @override
   void initState() {
@@ -107,6 +112,7 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
 
   Future<void> _attach() async {
     _failed = false;
+    _completionSent = false;
     final url = widget.videoUrl.trim();
     VideoPlayerController? vp;
     if (widget.pooled) {
@@ -155,6 +161,9 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
     if (vp == null || !vp.value.isInitialized) return;
     try {
       await vp.setVolume(widget.muted ? 0 : 1);
+      await vp.setPlaybackSpeed(widget.playbackRate.clamp(0.5, 2).toDouble());
+      vp.removeListener(_listenPosition);
+      vp.addListener(_listenPosition);
       if (widget.playing) {
         if (!vp.value.isPlaying) await vp.play();
       } else if (vp.value.isPlaying) {
@@ -168,6 +177,17 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
         final c = _vp;
         if (c != null) _emitAudio(c, forceProbe: true);
       });
+    }
+  }
+
+  void _listenPosition() {
+    final vp = _vp;
+    if (vp == null || _completionSent) return;
+    final v = vp.value;
+    if (v.duration <= Duration.zero) return;
+    if (v.position >= v.duration - const Duration(milliseconds: 220)) {
+      _completionSent = true;
+      widget.onCompleted?.call();
     }
   }
 
@@ -189,6 +209,7 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
 
   @override
   void dispose() {
+    _vp?.removeListener(_listenPosition);
     _vp = null;
     _owned?.dispose();
     _owned = null;
@@ -219,7 +240,8 @@ class _ShortsFeedVideoPlayerState extends State<ShortsFeedVideoPlayer> {
       color: Colors.black,
       child: Center(
         child: _failed
-            ? Icon(appGlyph(Icons.videocam_off_rounded), color: Colors.white38, size: 40)
+            ? Icon(appGlyph(Icons.videocam_off_rounded),
+                color: Colors.white38, size: 40)
             : const SizedBox(
                 width: 28,
                 height: 28,

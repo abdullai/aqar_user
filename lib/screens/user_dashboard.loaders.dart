@@ -12,7 +12,10 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
   // =========================================================
   String _favKey(String uid) => 'fav_ids_$uid';
 
-  Future<void> _loadFavoritesForUid() async {
+  Future<void> _loadFavoritesForUid() =>
+      _shareDashboardLoad('favoriteIds', _readFavoriteIds);
+
+  Future<void> _readFavoriteIds() async {
     final uid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
 
@@ -1531,31 +1534,6 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
         _activeReservationByPropertyId[e.key] = e.value;
       }
 
-      if (!_isGuest) {
-        await UserListingPreferencesService.pruneHiddenAgainstKnownPropertyIds(
-          propIds,
-        );
-        if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
-
-        // إن كانت قائمة «إخفاء من الرئيسية» تغطي كل ما جلبه الخادم، تصبح الشبكة
-        // فارغة دون فلاتر علوية — نمسح إخفاء الرئيسية تلقائياً (مرة لكل جلب ناجح).
-        final hiddenAfterPrune =
-            await UserListingPreferencesService.hiddenPropertyIds();
-        if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
-        final loadedIdSet = propIds.toSet();
-        if (loadedIdSet.isNotEmpty &&
-            loadedIdSet.every(hiddenAfterPrune.contains)) {
-          await UserListingPreferencesService.clearHomeFeedHideSets();
-          if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
-          if (kDebugMode) {
-            print(
-              '[DBG][HOME] cleared home-feed hide set (all loaded rows were hidden)',
-            );
-          }
-          if (mounted) await _reloadHiddenFeedPreferences();
-        }
-      }
-
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
       if (!kIsWeb) {
         _ssHomeFeed(() {
@@ -1564,10 +1542,6 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           _lastHomeFetch = DateTime.now();
           _rebuildFavoritesFromCache();
         });
-      }
-      // الضيف يتجاهل قائمة الإخفاء محلياً — لا تحملها من الجهاز (كانت تورّث من جلسة سابقة).
-      if (mounted && !_isGuest) {
-        unawaited(_reloadHiddenFeedPreferences());
       }
     } catch (e) {
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
@@ -1629,6 +1603,20 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
   Future<void> _loadMyMarketSubmissions({
     bool force = false,
     bool silent = false,
+  }) {
+    final last = _lastSubmissionsFetch;
+    if (!force && last != null &&
+        DateTime.now().difference(last) < _UserDashboardState._cacheDuration) {
+      return Future<void>.value();
+    }
+    return _shareDashboardLoad('submissions',
+        () => _readMyMarketSubmissions(force: force, silent: silent),
+        force: force);
+  }
+
+  Future<void> _readMyMarketSubmissions({
+    required bool force,
+    required bool silent,
   }) async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
@@ -1670,6 +1658,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
               ))
           .where((r) => r.id.isNotEmpty)
           .toList(growable: false);
+      _lastSubmissionsFetch = DateTime.now();
       _ss(() => _myMarketSubmissions = list);
       unawaited(_loadIncomingMarketOffersOnMine());
     } catch (e) {
@@ -1859,9 +1848,6 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
           }
         }());
       }
-      if (mounted) {
-        unawaited(_reloadHiddenFeedPreferences());
-      }
     } catch (e) {
       if (!_isCurrentDashboardAccount(requestUid, accountEpoch)) return;
       if (kDebugMode) {
@@ -1886,7 +1872,12 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
   // =========================================================
   // Favorites list
   // =========================================================
-  Future<void> _loadFavoritesList({bool force = false}) async {
+  Future<void> _loadFavoritesList({bool force = false}) =>
+      _shareDashboardLoad('FavoritesList',
+          () => _readFavoritesList(force: force),
+          force: force);
+
+  Future<void> _readFavoritesList({bool force = false}) async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
     if (_isGuest || requestUid.isEmpty || _favoriteIds.isEmpty) {
@@ -1979,10 +1970,16 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
   // Mine + offers
   // =========================================================
   Future<void> _loadMineAndOffers(
+      {bool force = false, bool silent = false}) =>
+      _shareDashboardLoad('MineAndOffers',
+          () => _readMineAndOffers(force: force, silent: silent),
+          force: force);
+
+  Future<void> _readMineAndOffers(
       {bool force = false, bool silent = false}) async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
-    if (!force && !_shouldFetchMine() && _mine.isNotEmpty) return;
+    if (!force && !_shouldFetchMine()) return;
 
     if (!silent) {
       _ss(() {
@@ -2305,7 +2302,12 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
   // =========================================================
   // Cart
   // =========================================================
-  Future<void> _loadCart({bool force = false, bool silent = false}) async {
+  Future<void> _loadCart({bool force = false, bool silent = false}) =>
+      _shareDashboardLoad('Cart',
+          () => _readCart(force: force, silent: silent),
+          force: force);
+
+  Future<void> _readCart({bool force = false, bool silent = false}) async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
     if (!force && !_shouldFetchCart()) return;
@@ -2782,6 +2784,7 @@ extension _UserDashboardStateLoaders on _UserDashboardState {
     bool deferTabs = true,
   }) async {
     PropertiesHomeFeedService.resetCircuit();
+    if (!_isGuest && deferTabs) unawaited(_reloadHiddenFeedPreferences());
 
     if (_isGuest) {
       _ss(() {

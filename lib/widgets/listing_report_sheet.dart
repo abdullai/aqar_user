@@ -180,6 +180,8 @@ Future<void> showPropertyListingReportSheet(
               throw StateError(err.isEmpty ? 'report_failed' : err);
             }
             inserted = {'id': m['id']};
+          } else {
+            throw StateError('report_failed');
           }
         } on PostgrestException catch (e) {
           if (e.code == '23505') {
@@ -188,7 +190,7 @@ Future<void> showPropertyListingReportSheet(
           rethrow;
         }
 
-        final rid = (inserted?['id'] ?? '').toString().trim();
+        final rid = (inserted['id'] ?? '').toString().trim();
         if (rid.isNotEmpty) {
           await UserListingPreferencesService.setPendingPropertyReportRow(
             property.id,
@@ -300,19 +302,17 @@ Future<void> showMarketRequestReportSheet(
       title: l10n.listingReportRequestSheetTitle,
       subtitle: l10n.listingReportRequestSheetSubtitle,
       onSubmit: (keys, note) async {
+        await sb.from('market_request_user_reports').insert({
+          'request_id': request.id,
+          'reporter_user_id': sb.auth.currentUser?.id,
+          'reason_keys': keys,
+          'note': note.trim().isEmpty ? null : note.trim(),
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        await UserListingPreferencesService.recordMarketRequestReportSubmitted(
+          request.id,
+        );
         await UserListingPreferencesService.addHiddenMarketRequest(request.id);
-        try {
-          await sb.from('market_request_user_reports').insert({
-            'request_id': request.id,
-            'reporter_user_id': sb.auth.currentUser?.id,
-            'reason_keys': keys,
-            'note': note.trim().isEmpty ? null : note.trim(),
-            'created_at': DateTime.now().toUtc().toIso8601String(),
-          });
-          await UserListingPreferencesService.recordMarketRequestReportSubmitted(
-            request.id,
-          );
-        } catch (_) {}
       },
       onDone: onDone,
     ),

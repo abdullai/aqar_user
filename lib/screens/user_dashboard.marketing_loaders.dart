@@ -366,7 +366,13 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     } catch (_) {}
   }
 
-  Future<void> _loadAccountRole() async {
+  Future<void> _loadAccountRole() => _shareDashboardLoad('role', () async {
+        final epoch = _dashboardAccountEpoch;
+        await _readAccountRole();
+        if (!_homeFeedIdentityReady) _tryReleaseHomeFeedIdentity(epoch);
+      });
+
+  Future<void> _readAccountRole() async {
     final requestUid = _uid;
     final accountEpoch = _dashboardAccountEpoch;
     if (_isGuest || requestUid.isEmpty) {

@@ -648,6 +648,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         facets != null ? _parseFilterNumber(facets.areaMax) : _areaMaxFilter;
 
     final filtered = src.where((r) {
+      if (!forMySubmissions && _dealHiddenRequests.contains(r.id)) return false;
       if (applySharedFacets &&
           q.isEmpty &&
           _isFreshPublishRevealRequest(r.id)) {
@@ -892,6 +893,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         : null;
 
     final filtered = src.where((p) {
+      if (excludePropertiesInCart && _dealHiddenListings.contains(p.id)) return false;
       // كشف بعد النشر العام فقط — لا تُدخَل معاينات التسويق/72 ساعة للرئيسية.
       if (applySharedFacets &&
           q.isEmpty &&

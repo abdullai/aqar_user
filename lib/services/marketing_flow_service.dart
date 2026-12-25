@@ -545,12 +545,7 @@ class MarketingFlowService {
         st == 'withdrawn') {
       return false;
     }
-    if (selectedOfferId.isNotEmpty &&
-        offerId.isNotEmpty &&
-        selectedOfferId != offerId) {
-      return false;
-    }
-    return true;
+    return offerId.isNotEmpty && selectedOfferId == offerId;
   }
 
   /// صف واحد من `market_property_requests` (مثلاً فتح الطلب من السلة بعد إخفائه عن الرئيسية).

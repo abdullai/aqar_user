@@ -39,7 +39,9 @@ abstract final class ShortsBrandedExport {
     required String idLine,
   }) {
     final decoded = im.decodeImage(raw);
-    if (decoded == null) return raw;
+    if (decoded == null) {
+      throw const FormatException('Unsupported image');
+    }
     final w = decoded.width;
     final h = decoded.height;
     final bar = (h * 0.11).round().clamp(36, 96);

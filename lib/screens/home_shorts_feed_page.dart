@@ -15,8 +15,10 @@ import '../core/listing/listing_media_urls.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/navigation/safe_overlay_pop.dart';
 import '../core/shorts/shorts_canned_comments.dart';
+import '../core/shorts/shorts_branded_export.dart';
 import '../core/shorts/shorts_feed_layout.dart';
 import '../core/shorts/shorts_feed_prefs.dart';
+import '../core/shorts/shorts_feed_logic.dart';
 import '../core/utils/app_money.dart';
 import '../l10n/app_localizations.dart';
 import '../models/market_property_request_row.dart';
@@ -27,6 +29,7 @@ import '../widgets/aqar_text_field.dart';
 import '../widgets/deal_clasp_icon.dart';
 import '../widgets/in_app_tour_viewer.dart';
 import '../widgets/listing_watermark_overlay.dart';
+import '../widgets/listing_report_sheet.dart';
 import '../widgets/shorts_feed_video_player.dart';
 import '../widgets/shorts_tour_pane.dart';
 
@@ -111,20 +114,39 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   String _purpose = 'all';
   late List<HomeShortsItem> _live;
   final Map<String, int> _slideOf = {};
+  final Map<String, Map<String, String?>> _publisherCache = {};
   bool _hasNewer = false;
   Timer? _freshTimer;
+  Timer? _advanceTimer;
+  double _playbackSpeed = 1;
+  double _heldSpeed = 1;
+  double _heldBaseSpeed = 1;
+  bool _autoAdvance = false;
+  bool _downloading = false;
   Offset? _ptrDown;
 
   @override
   void initState() {
     super.initState();
     _favs = {...widget.favoriteIds};
-    _live = List<HomeShortsItem>.of(widget.items);
+    final seen = <String>{};
+    _live = widget.items.where((item) {
+      if (item.isProperty && ShortsFeedLogic.propertyGone(item.property!)) {
+        return false;
+      }
+      if (!item.isProperty && ShortsFeedLogic.requestGone(item.request!)) {
+        return false;
+      }
+      return seen.add(item.id);
+    }).toList();
     _index = widget.initialIndex.clamp(0, (_live.length - 1).clamp(0, 9999));
     _page = PageController(initialPage: _index);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    unawaited(_loadPlaybackPrefs());
     unawaited(_loadCommentCounts());
+    unawaited(_warmPublisherProfiles());
     _warmAround(_live, _index);
+    _scheduleAutoAdvance();
     HomeShortsFeedPage.externalFeedTick.addListener(_onExternalFeed);
     _freshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       unawaited(_pullNewer());
@@ -139,10 +161,67 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   void dispose() {
     HomeShortsFeedPage.externalFeedTick.removeListener(_onExternalFeed);
     _freshTimer?.cancel();
+    _advanceTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _page.dispose();
     unawaited(ShortsVideoWarmPool.disposeAll());
     super.dispose();
+  }
+
+  Future<void> _loadPlaybackPrefs() async {
+    final speed = await ShortsFeedPrefs.loadPlaybackSpeed();
+    final auto = await ShortsFeedPrefs.loadAutoAdvance();
+    if (!mounted) return;
+    setState(() {
+      _playbackSpeed = speed;
+      _autoAdvance = auto;
+    });
+    _scheduleAutoAdvance();
+  }
+
+  void _scheduleAutoAdvance() {
+    _advanceTimer?.cancel();
+    if (!_autoAdvance || _paused || !mounted) return;
+    final items = _visible;
+    if (_index < 0 || _index >= items.length) return;
+    final item = items[_index];
+    final slides = _slidesFor(item);
+    if (slides.isEmpty) return;
+    final slideAt = (_slideOf[item.id] ?? 0).clamp(0, slides.length - 1);
+    final slide = slides[slideAt];
+    if (slide.kind == _ShortKind.video) return;
+    final isPhoto = slide.kind == _ShortKind.photo;
+    final ms = isPhoto ? 6500 : 10000;
+    _advanceTimer = Timer(Duration(milliseconds: ms), () {
+      if (!mounted || !_autoAdvance || _paused) return;
+      _advanceCurrentMedia();
+    });
+  }
+
+  void _advanceCurrentMedia() {
+    final items = _visible;
+    if (items.isEmpty) return;
+    final item = items[_index.clamp(0, items.length - 1)];
+    final slides = _slidesFor(item);
+    final slideAt = (_slideOf[item.id] ?? 0).clamp(0, slides.length - 1);
+    if (slideAt < slides.length - 1) {
+      setState(() => _slideOf[item.id] = slideAt + 1);
+      _scheduleAutoAdvance();
+      return;
+    }
+    if (_index < items.length - 1) {
+      _page.animateToPage(
+        _index + 1,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
+    _page.animateToPage(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _pullNewer({bool refetch = true}) async {
@@ -161,7 +240,16 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     }
     if (!mounted || next.isEmpty) return;
     final known = _live.map((e) => e.id).toSet();
-    final fresh = next.where((e) => e.id.isNotEmpty && !known.contains(e.id));
+    final fresh = next.where((e) {
+      if (e.id.isEmpty || known.contains(e.id)) return false;
+      if (e.isProperty && ShortsFeedLogic.propertyGone(e.property!)) {
+        return false;
+      }
+      if (!e.isProperty && ShortsFeedLogic.requestGone(e.request!)) {
+        return false;
+      }
+      return true;
+    });
     if (fresh.isEmpty) return;
     setState(() {
       _live = [...fresh, ..._live];
@@ -183,9 +271,17 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
       _hasNewer = false;
       _paused = false;
     });
+    _scheduleAutoAdvance();
   }
 
-  void _togglePause() => setState(() => _paused = !_paused);
+  void _togglePause() {
+    setState(() => _paused = !_paused);
+    if (_paused) {
+      _advanceTimer?.cancel();
+    } else {
+      _scheduleAutoAdvance();
+    }
+  }
 
   List<_ShortSlide> _slidesFor(HomeShortsItem item) {
     final out = <_ShortSlide>[];
@@ -206,6 +302,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     final index = slides.indexWhere((slide) => slide.kind == kind);
     if (index < 0) return;
     setState(() => _slideOf[id] = index);
+    _scheduleAutoAdvance();
   }
 
   void _onMediaPointerUp(String id, int count, Offset up) {
@@ -218,6 +315,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     final next = (current + (delta.dx < 0 ? 1 : -1)).clamp(0, count - 1);
     if (next == current) return;
     setState(() => _slideOf[id] = next);
+    _scheduleAutoAdvance();
   }
 
   bool _requireLoginIfGuest() {
@@ -261,7 +359,15 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   }
 
   List<HomeShortsItem> get _visible {
+    final used = <String>{};
     return _live.where((e) {
+      if (e.isProperty && ShortsFeedLogic.propertyGone(e.property!)) {
+        return false;
+      }
+      if (!e.isProperty && ShortsFeedLogic.requestGone(e.request!)) {
+        return false;
+      }
+      if (!used.add(e.id)) return false;
       if (_scope == 'listings' && !e.isProperty) return false;
       if (_scope == 'requests' && e.isProperty) return false;
       if (_scope == 'mine' && !widget.mineIds.contains(e.id)) return false;
@@ -373,6 +479,85 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     );
   }
 
+  Future<void> _warmPublisherProfiles() async {
+    final ids = <String>{};
+    for (final item in _live) {
+      if (item.property != null) {
+        if (!item.property!.canShowAdvertiserName) continue;
+        final id = item.property!.publishedByMarketerId ??
+            item.property!.selectedMarketerId ??
+            item.property!.ownerId;
+        if (id.trim().isNotEmpty) ids.add(id.trim());
+      } else if (item.request != null &&
+          item.request!.showRequesterName &&
+          item.request!.requesterId.trim().isNotEmpty) {
+        ids.add(item.request!.requesterId.trim());
+      }
+    }
+    if (ids.isEmpty) return;
+    for (final id in ids.take(30)) {
+      try {
+        final row = await Supabase.instance.client
+            .from('users_profiles')
+            .select(
+              'user_id,full_name,full_name_ar,full_name_en,office_name,avatar_url',
+            )
+            .eq('user_id', id)
+            .maybeSingle();
+        if (!mounted || row == null) continue;
+        final name = widget.isAr
+            ? (row['office_name'] ??
+                    row['full_name_ar'] ??
+                    row['full_name'] ??
+                    '')
+                .toString()
+                .trim()
+            : (row['office_name'] ??
+                    row['full_name_en'] ??
+                    row['full_name'] ??
+                    '')
+                .toString()
+                .trim();
+        _publisherCache[id] = {
+          'name': name,
+          'avatar': (row['avatar_url'] ?? '').toString().trim(),
+        };
+        if (mounted) setState(() {});
+      } catch (_) {}
+    }
+  }
+
+  Map<String, String?> _publisherFor(HomeShortsItem item) {
+    if (item.property != null) {
+      final p = item.property!;
+      if (!p.canShowAdvertiserName) return const {};
+      final id = p.publishedByMarketerId ?? p.selectedMarketerId ?? p.ownerId;
+      final cached = _publisherCache[id.trim()];
+      final fallbackName = Property.marketerEntityLineFromLicenseSnapshot(
+            p.marketingLicenseSnapshot,
+            widget.isAr,
+          ) ??
+          p.visibleAdvertiserName;
+      return {
+        'id': id.trim(),
+        'name': cached?['name']?.trim().isNotEmpty == true
+            ? cached!['name']
+            : fallbackName,
+        'avatar': cached?['avatar'] ?? '',
+      };
+    }
+    final r = item.request!;
+    if (!r.showRequesterName) return const {};
+    final cached = _publisherCache[r.requesterId.trim()];
+    return {
+      'id': r.requesterId.trim(),
+      'name': cached?['name']?.trim().isNotEmpty == true
+          ? cached!['name']
+          : (r.requesterPublicName ?? ''),
+      'avatar': cached?['avatar'] ?? r.requesterAvatarUrl ?? '',
+    };
+  }
+
   double? _priceAmount(HomeShortsItem item) {
     if (item.property != null) {
       final p = item.property!;
@@ -390,6 +575,314 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
       (item.property?.currency ?? 'SAR').trim().isEmpty
           ? 'SAR'
           : (item.property?.currency ?? 'SAR');
+
+  Future<void> _reportItem(HomeShortsItem item) async {
+    if (_requireLoginIfGuest()) return;
+    void onDone() {
+      if (!mounted) return;
+      setState(() {
+        _live.removeWhere((entry) =>
+            entry.id == item.id && entry.isProperty == item.isProperty);
+        final count = _visible.length;
+        _index = count == 0 ? 0 : _index.clamp(0, count - 1);
+      });
+      if (_page.hasClients && _visible.isNotEmpty) {
+        _page.jumpToPage(_index);
+      }
+      _scheduleAutoAdvance();
+    }
+
+    final property = item.property;
+    if (property != null) {
+      await showPropertyListingReportSheet(
+        context,
+        sb: Supabase.instance.client,
+        property: property,
+        onDone: onDone,
+      );
+    } else {
+      await showMarketRequestReportSheet(
+        context,
+        sb: Supabase.instance.client,
+        request: item.request!,
+        onDone: onDone,
+      );
+    }
+  }
+
+  Future<void> _downloadPhoto(HomeShortsItem item, String url) async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final raw = await ShortsBrandedExport.fetchSafeImage(url);
+      if (raw == null) throw StateError('image_fetch_failed');
+      final jpeg = ShortsBrandedExport.stamp(
+        raw: raw,
+        brandLine: 'Mawthuq Line',
+        idLine: item.property?.listingPublicCode ??
+            item.request?.requestPublicCode ??
+            '',
+      );
+      await ShortsBrandedExport.saveJpeg(jpeg, 'mawthuq');
+    } catch (error) {
+      debugPrint('Shorts image export failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(widget.isAr
+              ? 'تعذر حفظ الصورة بعلامة مائية. حاول مجددًا.'
+              : 'Could not save the watermarked image. Please try again.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _showOptionsSheet(HomeShortsItem item) async {
+    final slides = _slidesFor(item);
+    final hasVideo = slides.any((e) => e.kind == _ShortKind.video);
+    final slideAt = slides.isEmpty
+        ? 0
+        : (_slideOf[item.id] ?? 0).clamp(0, slides.length - 1);
+    final currentSlide = slides.isEmpty ? null : slides[slideAt];
+    await showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      useSafeArea: false,
+      backgroundColor: const Color(0xFF121212),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, sheetSetState) {
+          Widget option({
+            required IconData icon,
+            required String label,
+            required VoidCallback onTap,
+            bool selected = false,
+          }) {
+            return ListTile(
+              leading: Icon(icon,
+                  color: selected ? const Color(0xFF7EE0D6) : Colors.white),
+              title: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? const Color(0xFF7EE0D6) : Colors.white,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              onTap: onTap,
+            );
+          }
+
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (hasVideo) ...[
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          'سرعة التشغيل',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          for (final speed in const <double>[
+                            0.5,
+                            1,
+                            1.25,
+                            1.5,
+                            2
+                          ])
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: ChoiceChip(
+                                label: Text('${speed}x'),
+                                selected: _playbackSpeed == speed,
+                                onSelected: (_) {
+                                  setState(() => _playbackSpeed = speed);
+                                  sheetSetState(() {});
+                                  unawaited(
+                                      ShortsFeedPrefs.savePlaybackSpeed(speed));
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    option(
+                      icon: Icons.high_quality_rounded,
+                      label:
+                          widget.isAr ? 'الجودة الأصلية' : 'Original quality',
+                      selected: true,
+                      onTap: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                  option(
+                    icon: Icons.autorenew_rounded,
+                    label: widget.isAr ? 'التشغيل التلقائي' : 'Auto advance',
+                    selected: _autoAdvance,
+                    onTap: () {
+                      final next = !_autoAdvance;
+                      setState(() => _autoAdvance = next);
+                      sheetSetState(() {});
+                      unawaited(ShortsFeedPrefs.saveAutoAdvance(next));
+                      if (next) {
+                        _scheduleAutoAdvance();
+                      } else {
+                        _advanceTimer?.cancel();
+                      }
+                    },
+                  ),
+                  option(
+                    icon: Icons.ios_share_rounded,
+                    label: widget.isAr ? 'مشاركة' : 'Share',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      if (widget.isGuest) {
+                        widget.onRequireLogin?.call();
+                      } else {
+                        widget.onShare?.call(item);
+                      }
+                    },
+                  ),
+                  if (currentSlide?.kind == _ShortKind.photo &&
+                      currentSlide?.url != null)
+                    option(
+                      icon: Icons.download_rounded,
+                      label: widget.isAr ? 'تنزيل الصورة' : 'Download photo',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        unawaited(_downloadPhoto(item, currentSlide!.url!));
+                      },
+                    ),
+                  option(
+                    icon: Icons.flag_outlined,
+                    label: widget.isAr ? 'إبلاغ عن المنشور' : 'Report',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_reportItem(item));
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showPublisherProfile(
+    HomeShortsItem item,
+    Map<String, String?> publisher,
+  ) async {
+    final wasPaused = _paused;
+    if (!_paused) setState(() => _paused = true);
+    _advanceTimer?.cancel();
+    final name = (publisher['name'] ?? '').trim();
+    final avatar = (publisher['avatar'] ?? '').trim();
+    await showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      useSafeArea: false,
+      backgroundColor: const Color(0xFF121212),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * 0.82,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (avatar.isNotEmpty)
+              CachedNetworkImage(
+                imageUrl: avatar,
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) => const ColoredBox(
+                  color: Color(0xFF1A1A1A),
+                  child: Center(
+                    child: Icon(Icons.person, color: Colors.white38, size: 96),
+                  ),
+                ),
+              )
+            else
+              const ColoredBox(
+                color: Color(0xFF1A1A1A),
+                child: Center(
+                  child: Icon(Icons.person, color: Colors.white38, size: 96),
+                ),
+              ),
+            Positioned(
+              top: MediaQuery.paddingOf(ctx).top + 8,
+              right: 12,
+              child: AppPageCloseButton(
+                isArabic: widget.isAr,
+                color: Colors.white,
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 18 + MediaQuery.paddingOf(ctx).bottom,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name.isEmpty
+                            ? (widget.isAr ? 'الناشر' : 'Publisher')
+                            : name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.isAr
+                            ? 'هوية الناشر وتقييمه الشخصي متاحة ضمن موثوق'
+                            : 'Publisher identity and personal rating are available in Mawthuq',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _paused = wasPaused);
+    if (!wasPaused) _scheduleAutoAdvance();
+  }
 
   Future<void> _openItem(HomeShortsItem item) async {
     final p = item.property;
@@ -473,6 +966,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                       _paused = false;
                       if (i == 0) _hasNewer = false;
                       _warmAround(items, i);
+                      _scheduleAutoAdvance();
                     }),
                     itemCount: items.length,
                     itemBuilder: (context, i) {
@@ -517,12 +1011,37 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                           Positioned.fill(
                             child: Listener(
                               behavior: HitTestBehavior.translucent,
-                              onPointerDown: (e) => _ptrDown = e.position,
-                              onPointerUp: (e) => _onMediaPointerUp(
-                                item.id,
-                                slides.length,
-                                e.position,
-                              ),
+                              onPointerDown: (e) {
+                                _ptrDown = e.position;
+                                final w = MediaQuery.sizeOf(context).width;
+                                final double speed = e.position.dx < w * 0.28
+                                    ? 0.5
+                                    : (e.position.dx > w * 0.72 ? 2 : 1);
+                                if (speed != 1) {
+                                  _heldBaseSpeed = _playbackSpeed;
+                                  _heldSpeed = speed;
+                                  setState(() => _playbackSpeed = speed);
+                                }
+                              },
+                              onPointerUp: (e) {
+                                _onMediaPointerUp(
+                                  item.id,
+                                  slides.length,
+                                  e.position,
+                                );
+                                if (_heldSpeed != 1) {
+                                  setState(
+                                      () => _playbackSpeed = _heldBaseSpeed);
+                                  _heldSpeed = 1;
+                                }
+                              },
+                              onPointerCancel: (_) {
+                                if (_heldSpeed != 1) {
+                                  setState(
+                                      () => _playbackSpeed = _heldBaseSpeed);
+                                  _heldSpeed = 1;
+                                }
+                              },
                               child: showTour
                                   ? inAppTour != null
                                       ? InAppTourViewer(
@@ -541,7 +1060,13 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                           videoUrl: slide!.url!,
                                           playing: i == _index && !_paused,
                                           muted: false,
+                                          playbackRate: _heldSpeed == 1
+                                              ? _playbackSpeed
+                                              : _heldSpeed,
                                           pooled: true,
+                                          onCompleted: _autoAdvance
+                                              ? _advanceCurrentMedia
+                                              : null,
                                         )
                                       : (slide?.url ?? '').isNotEmpty
                                           ? _ShortsFittedPhoto(url: slide!.url!)
@@ -573,26 +1098,21 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                               ),
                             ),
                           ),
-                          if (photographerCredit.isNotEmpty)
-                            Positioned.fill(
-                              child: ListingWatermarkOverlay(
-                                headline: widget.isAr
-                                    ? 'حقوق الصورة: $photographerCredit'
-                                    : 'Photo credit: $photographerCredit',
-                                isAr: widget.isAr,
-                              ),
+                          Positioned.fill(
+                            child: ListingWatermarkOverlay(
+                              headline: photographerCredit.isNotEmpty
+                                  ? (widget.isAr
+                                      ? 'حقوق الصورة: $photographerCredit'
+                                      : 'Photo credit: $photographerCredit')
+                                  : (widget.isAr ? 'عقار موثوق' : 'Mawthuq'),
+                              isAr: widget.isAr,
                             ),
+                          ),
                           if (!showTour)
                             Positioned.fill(
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
-                                onTap: () {
-                                  if (showVideo) {
-                                    _togglePause();
-                                    return;
-                                  }
-                                  unawaited(_openItem(item));
-                                },
+                                onTap: showVideo ? _togglePause : null,
                               ),
                             ),
                           if (showVideo)
@@ -659,21 +1179,15 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                           _mediaChip(
                                             widget.isAr ? 'صور' : 'Photos',
                                             slide?.kind == _ShortKind.photo,
-                                            () => _jumpSlide(
-                                              item.id,
-                                              slides,
-                                              _ShortKind.photo,
-                                            ),
+                                            () => _jumpSlide(item.id, slides,
+                                                _ShortKind.photo),
                                           ),
                                         if (video != null)
                                           _mediaChip(
                                             widget.isAr ? 'فيديو' : 'Video',
                                             showVideo,
-                                            () => _jumpSlide(
-                                              item.id,
-                                              slides,
-                                              _ShortKind.video,
-                                            ),
+                                            () => _jumpSlide(item.id, slides,
+                                                _ShortKind.video),
                                           ),
                                         if (tour != null || inAppTour != null)
                                           _mediaChip(
@@ -681,60 +1195,111 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                                 ? 'جولة 360'
                                                 : '360 tour',
                                             showTour,
-                                            () => _jumpSlide(
-                                              item.id,
-                                              slides,
-                                              _ShortKind.tour,
-                                            ),
+                                            () => _jumpSlide(item.id, slides,
+                                                _ShortKind.tour),
                                           ),
                                       ],
                                     ),
                                   ),
-                                IgnorePointer(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _title(item),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: layout.titleSize,
-                                          height: 1.25,
-                                          shadows: const [
-                                            Shadow(
-                                              blurRadius: 8,
-                                              color: Colors.black54,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (amount != null) ...[
-                                        const SizedBox(height: 8),
-                                        AppMoneyLine(
-                                          amount: amount,
-                                          currencyCode: _priceCurrency(item),
-                                          isAr: widget.isAr,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 20,
-                                            shadows: [
-                                              Shadow(
-                                                blurRadius: 8,
-                                                color: Colors.black54,
+                                Builder(builder: (context) {
+                                  final publisher = _publisherFor(item);
+                                  final name = (publisher['name'] ?? '').trim();
+                                  final avatar =
+                                      (publisher['avatar'] ?? '').trim();
+                                  if (name.isEmpty && avatar.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: GestureDetector(
+                                      onTap: () =>
+                                          unawaited(_showPublisherProfile(
+                                        item,
+                                        publisher,
+                                      )),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (avatar.isNotEmpty)
+                                            ClipOval(
+                                              child: CachedNetworkImage(
+                                                imageUrl: avatar,
+                                                width: 38,
+                                                height: 38,
+                                                fit: BoxFit.cover,
+                                                errorWidget: (_, __, ___) =>
+                                                    const ColoredBox(
+                                                  color: Colors.white24,
+                                                  child: Icon(
+                                                    Icons.person,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
+                                            ),
+                                          if (avatar.isNotEmpty &&
+                                              name.isNotEmpty)
+                                            const SizedBox(width: 8),
+                                          if (name.isNotEmpty)
+                                            Flexible(
+                                              child: Text(
+                                                name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w900,
+                                                  fontSize: 14,
+                                                  shadows: [
+                                                    Shadow(
+                                                      blurRadius: 8,
+                                                      color: Colors.black54,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }),
+                                Text(
+                                  _title(item),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: layout.titleSize,
+                                    height: 1.25,
+                                    shadows: const [
+                                      Shadow(
+                                        blurRadius: 8,
+                                        color: Colors.black54,
+                                      ),
                                     ],
                                   ),
                                 ),
+                                if (amount != null) ...[
+                                  const SizedBox(height: 8),
+                                  AppMoneyLine(
+                                    amount: amount,
+                                    currencyCode: _priceCurrency(item),
+                                    isAr: widget.isAr,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 20,
+                                      shadows: [
+                                        Shadow(
+                                          blurRadius: 8,
+                                          color: Colors.black54,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -868,6 +1433,21 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                     ? 'إيقاف الشورتز'
                                     : 'Close Shorts',
                                 onPressed: _stopShortsAndPop,
+                              ),
+                              const Spacer(),
+                              Material(
+                                color: Colors.black45,
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  tooltip: widget.isAr ? 'خيارات' : 'Options',
+                                  onPressed: () => unawaited(_showOptionsSheet(
+                                      items[
+                                          _index.clamp(0, items.length - 1)])),
+                                  icon: Icon(
+                                    appGlyph(Icons.more_horiz_rounded),
+                                    color: Colors.white,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
