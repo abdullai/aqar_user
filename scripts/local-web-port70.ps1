@@ -70,6 +70,8 @@ if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE
 }
 
+node (Join-Path $PSScriptRoot 'prepare_web_loader.cjs')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $swSrc = Join-Path $root "web\firebase-messaging-sw.js"
 $swDst = Join-Path $root "build\web\firebase-messaging-sw.js"
 if ((Test-Path $swSrc) -and -not (Test-Path $swDst)) {

@@ -37,7 +37,7 @@ import '../../core/payment/payment_account_guard.dart';
 import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/app_page_close_button.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/aqar_text_field.dart';
@@ -264,7 +264,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
   @override
   void dispose() {
     DevelopmentPaymentSettings.instance.removeListener(_testSettingsChanged);
-    _hideProcessingOverlay();
+    if (_processingOverlayShown) PaymentOverlay.clearBusy();
     _session?.removeListener(_onConnectivityRestored);
     _promoCtrl.dispose();
     super.dispose();
@@ -1219,62 +1219,16 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     }
   }
 
-  OverlayEntry? _payShield;
-
   void _showProcessingOverlay() {
     if (_processingOverlayShown || !mounted) return;
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
-    _processingOverlayShown = true;
     PaymentOverlay.markBusy();
-    final isAr = _isAr;
-    final entry = OverlayEntry(
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return Stack(
-          children: [
-            const ModalBarrier(
-              dismissible: false,
-              color: Color(0x7A000000),
-            ),
-            Center(
-              child: Material(
-                color: cs.surface,
-                elevation: 8,
-                borderRadius: BorderRadius.circular(18),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppLogoLoading(compact: true, size: 44),
-                      const SizedBox(height: 14),
-                      Text(
-                        isAr ? 'جاري إكمال الدفع' : 'Completing payment',
-                        style: const TextStyle(fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-    _payShield = entry;
-    overlay.insert(entry);
+    setState(() => _processingOverlayShown = true);
   }
 
   void _hideProcessingOverlay() {
-    if (!_processingOverlayShown && _payShield == null) {
-      PaymentOverlay.clearBusy();
-      return;
-    }
-    _processingOverlayShown = false;
+    if (!_processingOverlayShown) return;
     PaymentOverlay.clearBusy();
-    _payShield?.remove();
-    _payShield = null;
+    if (mounted) setState(() => _processingOverlayShown = false);
   }
 
   Future<void> _complete() async {
@@ -1895,8 +1849,14 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
 
     final body = AbsorbPointer(
       absorbing: _paying || _completionRequestInProgress,
-      child: _loading
-          ? const Center(child: AppLogoLoading())
+      child: _loading || _processingOverlayShown
+          ? Semantics(
+              liveRegion: _processingOverlayShown,
+              label: _processingOverlayShown
+                  ? (_isAr ? 'جارٍ إكمال الدفع' : 'Processing payment')
+                  : null,
+              child: const CartRowSkeletonList(count: 4),
+            )
           : AppKeyboardPad(
               extra: 16,
               child: AqarPrimaryScrollScope(
@@ -2391,13 +2351,14 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     );
 
     return PaymentPopGuard(
-      busy: _paying || _completionRequestInProgress,
+      busy: _paying || _completionRequestInProgress || _processingOverlayShown,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
           automaticallyImplyLeading: false,
           leading: AppPageCloseButton(
             isArabic: _isAr,
+            enabled: !_processingOverlayShown && !_paying && !_completionRequestInProgress,
             onPressed: () {
               if (_paying || _completionRequestInProgress) return;
               SafeOverlayPop.pop(context);

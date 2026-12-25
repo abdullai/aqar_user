@@ -8,7 +8,8 @@ void Function({required bool isForward, required bool leavingOrigin})?
 StreamSubscription<html.Event>? _sub;
 int _idx = 0;
 int _hold = 0;
-int _programmaticBackPending = 0;
+int? _programmaticBackTarget;
+int _queuedBacks = 0;
 Timer? _programmaticBackTimer;
 
 void installWebInAppHistory({
@@ -19,7 +20,8 @@ void installWebInAppHistory({
   _sub?.cancel();
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackPending = 0;
+  _programmaticBackTarget = null;
+  _queuedBacks = 0;
   _hold = 0;
   try {
     html.window.history.scrollRestoration = 'manual';
@@ -30,18 +32,13 @@ void installWebInAppHistory({
     if (currentIndex != null && currentIndex > 0) {
       _idx = currentIndex;
     } else {
-      _idx = 0;
-      html.window.history.replaceState(
-        _stateWithIndex(state, 0),
-        '',
-        html.window.location.href,
-      );
-      html.window.history.pushState(
-        _stateWithIndex(state, 1),
-        '',
-        html.window.location.href,
-      );
+      // The current document is the first entry. Do not synthesize a visit.
       _idx = 1;
+      html.window.history.replaceState(
+        _stateWithIndex(state, _idx),
+        '',
+        html.window.location.href,
+      );
     }
   } catch (_) {}
   _sub = html.window.onPopState.listen(_onPopState);
@@ -53,7 +50,8 @@ void disposeWebInAppHistory() {
   _onTraverse = null;
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackPending = 0;
+  _programmaticBackTarget = null;
+  _queuedBacks = 0;
   _hold = 0;
 }
 
@@ -71,29 +69,24 @@ void webInAppHistoryPushEntry() {
 
 void webInAppHistoryGoBack() {
   // لا نغادر أصل التطبيق عند إغلاق صفحة داخلية (تفاصيل/خريطة).
-  if (_idx <= 1) return;
-  final previousIndex = _idx - 1;
-  // كل history.back من زر X يُبتلع لاحقاً. عدّاد حتى لا يُغلق popstate الثاني صفحة أخرى.
-  _programmaticBackPending++;
-  _programmaticBackTimer?.cancel();
-  _programmaticBackTimer = Timer(const Duration(seconds: 2), () {
-    _programmaticBackPending = 0;
-    _programmaticBackTimer = null;
-  });
-  final currentIndex = _idx;
-  _idx = previousIndex;
+  if (_idx <= 1 + _queuedBacks) return;
+  if (_programmaticBackTarget != null) {
+    if (_idx <= 2 + _queuedBacks) return;
+    _queuedBacks++;
+    return;
+  }
+  _programmaticBackTarget = _idx - 1;
+  _programmaticBackTimer = Timer(const Duration(seconds: 2), _clearProgrammaticBack);
   try {
     html.window.history.back();
   } catch (_) {
-    _idx = currentIndex;
-    if (_programmaticBackPending > 0) _programmaticBackPending--;
     _clearProgrammaticBack();
   }
 }
 
 void webInAppHistoryTrapLeaving() {
   try {
-    html.window.history.pushState(
+    html.window.history.replaceState(
       _stateWithIndex(html.window.history.state, _idx),
       '',
       html.window.location.href,
@@ -116,33 +109,33 @@ void webInAppHistorySealAuth({
 }) {
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackPending = 0;
+  _programmaticBackTarget = null;
+  _queuedBacks = 0;
   _idx = 0;
   try {
     final loc = html.window.location;
     final h = hash.startsWith('#') ? hash : '#$hash';
     final next = '${loc.pathname}${clearQuery ? '' : loc.search}$h';
     final state = html.window.history.state;
-    html.window.history.replaceState(_stateWithIndex(state, 0), '', next);
-    html.window.history.pushState(
-      _stateWithIndex(state, 1),
-      '',
-      html.window.location.href,
-    );
     _idx = 1;
+    html.window.history.replaceState(_stateWithIndex(state, _idx), '', next);
   } catch (_) {}
 }
 
 void _onPopState(html.Event _) {
   final i = _readIndex(html.window.history.state);
-  // رجوع زر X يزامن التاريخ فقط. كل popstate ناتج عنه يُبتلع
-  // حتى لا تُغلق الصفحة التي تحتها ولا تُفتح الرئيسية.
-  if (_programmaticBackPending > 0) {
-    _programmaticBackPending--;
-    if (i != null) _idx = i;
-    if (_programmaticBackPending == 0) _clearProgrammaticBack();
+  // Match the actual destination, not a time window after an X click.
+  if (i != null && _programmaticBackTarget == i) {
+    final remaining = _queuedBacks;
+    _idx = i;
+    _clearProgrammaticBack();
+    if (remaining > 0) {
+      _queuedBacks = remaining - 1;
+      webInAppHistoryGoBack();
+    }
     return;
   }
+  _clearProgrammaticBack();
   if (_hold > 0) {
     webInAppHistoryTrapLeaving();
     return;
@@ -197,5 +190,6 @@ Map<String, dynamic> _stateWithIndex(dynamic state, int index) {
 void _clearProgrammaticBack() {
   _programmaticBackTimer?.cancel();
   _programmaticBackTimer = null;
-  _programmaticBackPending = 0;
+  _programmaticBackTarget = null;
+  _queuedBacks = 0;
 }

@@ -9,9 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/gestures/app_keyboard_inset.dart';
-import '../../core/gestures/app_keyboard_popups.dart';
 import '../../core/navigation/payment_overlay_route.dart';
-import '../../core/navigation/safe_overlay_pop.dart';
 import '../../core/payment/moyasar_web_3ds.dart';
 import '../../core/payment/checkout_journey.dart';
 import '../../core/payment/invoice_document.dart';
@@ -24,7 +22,7 @@ import '../../services/instant_market_request_payment_service.dart';
 import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
-import '../../widgets/app_logo_loading.dart';
+import '../../widgets/app_shimmer.dart';
 import '../../widgets/app_page_close_button.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/aqar_text_field.dart';
@@ -130,7 +128,6 @@ class _OneTimePaymentCheckoutScreenState
     });
   }
 
-  NavigatorState? _payRootNav;
 
   @override
   void dispose() {
@@ -448,43 +445,14 @@ class _OneTimePaymentCheckoutScreenState
 
   void _showProcessingOverlay() {
     if (_processingOverlay || !mounted) return;
-    _processingOverlay = true;
-    _payRootNav = Navigator.of(context, rootNavigator: true);
     PaymentOverlay.markBusy();
-    unawaited(
-      showAppDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        useRootNavigator: true,
-        builder: (ctx) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(
-                  widget.isAr ? 'جاري إكمال الدفع...' : 'Processing payment...',
-                  style: Theme.of(ctx).textTheme.titleSmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    setState(() => _processingOverlay = true);
   }
 
   void _hideProcessingOverlay() {
     if (!_processingOverlay) return;
     _processingOverlay = false;
     PaymentOverlay.clearBusy();
-    final root = _payRootNav;
-    if (root == null || !root.mounted) return;
-    if (SafeOverlayPop.peekTop(root) is PopupRoute) {
-      root.pop();
-    }
   }
 
   String _paymentErrorMessage(String? code, {String? detail}) {
@@ -817,16 +785,23 @@ class _OneTimePaymentCheckoutScreenState
     }
     final cs = Theme.of(context).colorScheme;
     return PaymentPopGuard(
-      busy: _paying,
+      busy: _paying || _processingOverlay,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          leading: AppPageCloseButton(isArabic: widget.isAr),
+          leading: AppPageCloseButton(
+            isArabic: widget.isAr,
+            enabled: !_paying && !_processingOverlay,
+          ),
           title: Text(widget.isAr ? 'الدفع' : 'Payment'),
         ),
-        body: _paying
-            ? const Center(child: AppLogoLoading())
+        body: _paying || _processingOverlay
+            ? Semantics(
+                liveRegion: true,
+                label: widget.isAr ? 'جارٍ إكمال الدفع' : 'Processing payment',
+                child: const CartRowSkeletonList(count: 4),
+              )
             : AppKeyboardPad(
                 extra: 16,
                 child: AqarPrimaryScrollScope(

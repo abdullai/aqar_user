@@ -235,7 +235,6 @@ class _UserDashboardState extends State<UserDashboard>
   int _webTabChildrenFeedSig = -1;
   int _webTabChildrenHubSig = -1;
   int _webTabChildrenCartSig = -1;
-  int _webBuiltActiveTab = -1;
 
   /// آخر رسم للرئيسية كان فارغاً (هياكل). إن وصلت البطاقات بعدها نُعيد الرسم حتى وهي نفس التبويب.
   bool _homeSlotWasEmpty = true;
@@ -826,19 +825,24 @@ class _UserDashboardState extends State<UserDashboard>
     final assetBefore = _dealAsset;
     final dealsTypeBefore = _dealsTypeFilter;
     final dealsSortBefore = _dealsSortFilter;
+    final ongoingBefore = _dealsOngoingStatusFilter;
+    final exclusionBefore = _dealsExclusionRoleFilter;
+    final newestBefore = _incomingDealSortNewest;
     super.setState(() {
       fn();
       _holdDashboardTabAgainstStrayHome();
       final tabChanged = _tabIndex != tabBefore;
       if (!tabChanged &&
           _overlayNavDepth == 0 &&
-          !_holdTabPaint &&
           (_cartPaneIndex != paneBefore ||
               _dealSide != sideBefore ||
               _dealAsset != assetBefore ||
               _dealsTypeFilter != dealsTypeBefore ||
-              _dealsSortFilter != dealsSortBefore)) {
-        _quietPaint++;
+              _dealsSortFilter != dealsSortBefore ||
+              _dealsOngoingStatusFilter != ongoingBefore ||
+              _dealsExclusionRoleFilter != exclusionBefore ||
+              _incomingDealSortNewest != newestBefore)) {
+        _requestQuietPaint();
       }
       // إغلاق صفحة لا يُعد وصولاً لتبويب جديد: لا مسح فلاتر ولا قفز لأول تبويب فرعي.
       if (_arriveClean && tabChanged) {
@@ -961,7 +965,6 @@ class _UserDashboardState extends State<UserDashboard>
   bool _homeSlotStale = false;
   bool _cartSlotStale = false;
   final Set<int> _hubSlotStale = <int>{};
-  int _returnBreathSerial = 0;
   int _quietPaint = 0;
   bool _quietPaintDeferred = false;
 
@@ -969,7 +972,7 @@ class _UserDashboardState extends State<UserDashboard>
   void _requestQuietPaint() {
     if (!mounted) return;
     if (_overlayNavDepth > 0 || _holdTabPaint) {
-      if (_homeSlotWasEmpty) _quietPaintDeferred = true;
+      _quietPaintDeferred = true;
       return;
     }
     _quietPaint++;
@@ -1007,15 +1010,12 @@ class _UserDashboardState extends State<UserDashboard>
       final userMoved = _userChoseDashboardTab;
       if (_overlayNavDepth <= 0) {
         _holdTabPaint = true;
-        _returnBreathSerial++;
         Future<void>.delayed(const Duration(milliseconds: 420), () {
           if (!mounted) return;
           _holdTabPaint = false;
           _flushDeferredQuietPaint();
         });
       }
-      final tabBeforeReturn = _tabIndex;
-      final transientBeforeReturn = _bottomNavTransientIndex;
       if (mounted) {
         if (userMoved) {
           if (_overlayNavDepth <= 0) {
@@ -1027,12 +1027,6 @@ class _UserDashboardState extends State<UserDashboard>
         if (_overlayNavDepth <= 0 && _bottomNavTransientIndex != null) {
           _ss(() => _bottomNavTransientIndex = null);
         }
-      }
-      if (_overlayNavDepth <= 0 &&
-          mounted &&
-          _tabIndex == tabBeforeReturn &&
-          _bottomNavTransientIndex == transientBeforeReturn) {
-        _ss(() {});
       }
       if (_overlayNavDepth <= 0 && mounted && !userMoved) {
         _armCloseReturn(place);
@@ -1131,6 +1125,8 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   void _markDashboardFeedDirty() {
+    // The nested Navigator observes the paint revision, not the parent setState.
+    _requestQuietPaint();
     _nestedDashboardFeedCacheBuiltKey = -1;
     // نفس العدد مع محتوى جديد (تحديث) يجب أن يعيد الفلترة رغم ثبات الطول.
     _shownDashboardFeedKey = -1;
@@ -2362,7 +2358,6 @@ class _UserDashboardState extends State<UserDashboard>
     }
     if (_searchQuery == next || !mounted) return;
     _markDashboardFeedDirty();
-    _requestQuietPaint();
     setState(() => _searchQuery = next);
   }
 
@@ -5023,7 +5018,6 @@ class _UserDashboardState extends State<UserDashboard>
         _webTabChildrenFeedSig = -1;
         _webTabChildrenHubSig = -1;
         _webTabChildrenCartSig = -1;
-        _webBuiltActiveTab = -1;
         _homeFeedDataEpoch++;
         _marketHomeRequests = <MarketPropertyRequestRow>[];
         _loadingMyMarketSubmissions = false;
@@ -5417,9 +5411,6 @@ class _UserDashboardState extends State<UserDashboard>
     return _greetingNameCache.trim();
   }
 
-  /// سابقاً كان يضبط الصلاحيات «محمّلة» بنوع افتراضي user فيُخفي إدارتي/إعلاناتي.
-  /// التبويبات تبقى متفائلة حتى [_loadAccountRole] الحقيقي.
-  void _primeWebAccountRoleForInteraction() {}
 
   void _onDashboardDeepLinkPending() {
     final row = InAppDashboardDeepLink.pending.value;
@@ -5564,107 +5555,6 @@ class _UserDashboardState extends State<UserDashboard>
     });
   }
 
-  Future<void> _runWebBootstrapAfterFirstFrame() async {
-    if (!mounted) return;
-    WebBootstrapDiag.log('dashboard.bootstrap', 'first frame');
-    if (kIsWeb) {
-      WebInteractionRecovery.dismissStuckOverlaysOnce();
-    }
-    if (kIsWeb && !WebDashboardBootstrapGuard.tryStart()) {
-      // ثانوية دائماً: لا تحميل مزدوج (كان يفرّغ الرئيسية ويجمّد التبويبات).
-      WebBootstrapDiag.warn(
-        'dashboard.bootstrap',
-        'duplicate instance — abort load',
-      );
-      return;
-    }
-    _primeWebAccountRoleForInteraction();
-    _applyWebDashboardTabFromUrl();
-    await _webYieldUi();
-
-    _ensureSubTabControllers();
-    unawaited(_refreshOrgJoinRequestBadge());
-    _ensureOrgJoinBadgePolling();
-
-    unawaited(touchWebSessionActivity());
-    if (_isGuest) {
-      unawaited(touchWebGuestActivity());
-    }
-
-    InAppNotificationHub.onInboxInvalidate = () {
-      if (!mounted) return;
-      unawaited(_loadNotifications());
-      if (!_isGuest) {
-        unawaited(_loadOwnerRequestsBuckets(force: true, silent: true));
-      }
-    };
-    InAppNotificationHub.onMarkedRead = (id) {
-      if (!mounted || id.isEmpty) return;
-      var changed = false;
-      for (final row in _notifications) {
-        if ((row['id'] ?? '').toString() != id) continue;
-        if (row['is_read'] == true) continue;
-        row['is_read'] = true;
-        changed = true;
-      }
-      if (!changed) return;
-      setState(() {
-        if (_unreadNotificationsCount > 0) _unreadNotificationsCount--;
-      });
-    };
-
-    InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
-    if (kIsWeb) {
-      _notificationPoll ??= Timer.periodic(const Duration(seconds: 8), (_) {
-        if (!mounted || _isGuest || _uid.isEmpty) return;
-        unawaited(_loadNotifications());
-      });
-    } else {
-      _ensureChatBadgeRealtime();
-    }
-
-    MarketingWorkflowHub.bucketsRevision
-        .addListener(_onMarketingWorkflowBucketsRevision);
-
-    unawaited(_loadDashboardGesturePreferences());
-    unawaited(_loadPackageVersionLine());
-
-    if (kIsWeb) {
-      AppWebSoftRefresh.register(() async {
-        if (!mounted) return;
-        // لا تحجب الواجهة عند العودة من الخلفية / F5 — حدّث في الخلفية فوراً.
-        unawaited(_reloadAll(silent: true));
-        unawaited(PresenceHeartbeatService.ping(_sb));
-        unawaited(_refreshAppAudienceOnlineApprox());
-      });
-    }
-
-    await _runInitialLoad();
-    if (!mounted) return;
-    await _webYieldUi();
-    WebBootstrapDiag.log('dashboard.bootstrap', 'initial load finished');
-    // لا إعادة feed.cache هنا — [_runInitialLoad] جدولها مرة واحدة.
-
-    unawaited(ListingDeepLink.openIfQueued(context, lang: widget.lang));
-    // بعد اكتمال الرئيسية — لا ننافس طلبات التحميل بـ get_active_legal_version.
-    Future<void>.delayed(const Duration(seconds: 6), () {
-      if (!mounted) return;
-      unawaited(_runLoggedInFirstRunPrompts());
-    });
-
-    _appAudiencePollTimer?.cancel();
-    _appAudiencePollTimer = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (!mounted) return;
-      unawaited(_refreshAppAudienceOnlineApprox());
-    });
-    unawaited(_refreshAppAudienceOnlineApprox());
-
-    _authSub = _sb.auth.onAuthStateChange.listen((data) async {
-      if (!mounted) return;
-      if (data.event == AuthChangeEvent.tokenRefreshed) return;
-      _handleAuthReloadIfNeeded(event: data.event);
-    });
-  }
 
   Widget _webTabSlot(int index, Widget child) {
     return KeyedSubtree(
@@ -5673,35 +5563,6 @@ class _UserDashboardState extends State<UserDashboard>
     );
   }
 
-  List<Widget> _buildWebTabChildren({
-    required List<Property> homeItems,
-    required List<MarketPropertyRequestRow> homeRequestsFiltered,
-    required int homeLoadedPropertyRows,
-  }) {
-    Widget slot(int i, Widget Function() build) {
-      if (!_webVisitedTabs.contains(i)) {
-        return _webTabSlot(i, const SizedBox.shrink());
-      }
-      return _webTabSlot(i, build());
-    }
-
-    return <Widget>[
-      slot(
-        0,
-        () => _buildHomeBody(
-          homeItems,
-          homeRequestsFiltered,
-          loadedPropertyRows: homeLoadedPropertyRows,
-          loadedRequestRows: _marketHomeRequests.length,
-        ),
-      ),
-      slot(1, _buildMyAdsHub),
-      slot(2, _buildMySubmissionsBody),
-      slot(3, _buildCartBody),
-      slot(4, _buildSupportHubBody),
-      slot(5, _buildDeskBody),
-    ];
-  }
 
   Widget _buildDashboardTabBody({
     required List<Property> homeItems,
@@ -5776,6 +5637,9 @@ class _UserDashboardState extends State<UserDashboard>
             _mkPublished.isNotEmpty,
       ),
       Object.hashAll([
+        _ownerTabsCtrl?.index,
+        _marketerTabsCtrl?.index,
+        _myPageRoleTabsCtrl?.index,
         _submissionsSearchQuery,
         _submissionsAdvanced.city,
         _submissionsAdvanced.type,
@@ -5823,6 +5687,8 @@ class _UserDashboardState extends State<UserDashboard>
       _incomingMarketOffersOnMine.length,
       _completedOwnedMarketRequests.length,
       _cartPaneIndex,
+      _dealSide,
+      _dealAsset,
       _incomingDealSortNewest,
       _dealsTypeFilter,
       _dealsSortFilter,
@@ -5839,7 +5705,6 @@ class _UserDashboardState extends State<UserDashboard>
     ]);
     final cartChanged = _webTabChildrenCartSig != cartSig;
     final active = _tabIndex.clamp(0, _kDashboardTabCount - 1);
-    final tabSwitched = _webBuiltActiveTab != active;
     Widget buildSlot(int i) {
       switch (i) {
         case 1:
@@ -5899,7 +5764,7 @@ class _UserDashboardState extends State<UserDashboard>
             (isActive &&
                 (feedChanged ||
                     cardsArrived ||
-                    (tabSwitched && _homeSlotStale)))) {
+                    _homeSlotStale))) {
           _homeSlotStale = false;
           _webMaterializedTabs.add(0);
           _homeSlotWasEmpty = !hasCards;
@@ -5912,7 +5777,7 @@ class _UserDashboardState extends State<UserDashboard>
         if (cartChanged ||
             prev == null ||
             !_webMaterializedTabs.contains(3) ||
-            (isActive && tabSwitched && (_cartSlotStale || cartChanged))) {
+            (isActive && _cartSlotStale)) {
           _cartSlotStale = false;
           _webMaterializedTabs.add(3);
           return buildSlot(3);
@@ -5925,7 +5790,7 @@ class _UserDashboardState extends State<UserDashboard>
         if (hubChanged ||
             prev == null ||
             !_webMaterializedTabs.contains(i) ||
-            (isActive && tabSwitched && _hubSlotStale.contains(i))) {
+            (isActive && _hubSlotStale.contains(i))) {
           _hubSlotStale.remove(i);
           _webMaterializedTabs.add(i);
           return buildSlot(i);
@@ -5946,7 +5811,6 @@ class _UserDashboardState extends State<UserDashboard>
     }
     _webTabChildrenHubSig = hubSig;
     _webTabChildrenCartSig = cartSig;
-    _webBuiltActiveTab = active;
     _webTabChildren = next;
     return PrimaryScrollController.none(
       child: IndexedStack(
@@ -6357,7 +6221,6 @@ class _UserDashboardState extends State<UserDashboard>
       if (mounted &&
           back != null &&
           (_tabIndex != back || _bottomNavTransientIndex != null)) {
-        _holdTabPaint = true;
         setState(() {
           _bottomNavTransientIndex = null;
           _tabIndex = back;
@@ -7393,8 +7256,6 @@ class _UserDashboardState extends State<UserDashboard>
         bottom: false,
         child: Column(
           children: [
-            if (_returnBreathSerial > 0)
-              _ReturnBreathLine(key: ValueKey<int>(_returnBreathSerial)),
             if (dashboardAppBar != null)
               ClipRect(
                 child: TweenAnimationBuilder<double>(
@@ -15094,13 +14955,7 @@ class _DeferredTabBodyState extends State<_DeferredTabBody> {
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const Center(
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator(strokeWidth: 2.4),
-        ),
-      );
+      return const CartRowSkeletonList(count: 4, topPadding: 12);
     }
     return widget.builder(context);
   }
@@ -15147,66 +15002,6 @@ class _LiveDashboardBody extends StatelessWidget {
   }
 }
 
-/// إعادة بناء اللوحة عند تغيّر كدسة [Navigator] الداخلي لإخفاء شريط الترحيب
-/// عند وجود صفحة فوق الجذر — الصفحة الداخلية تعرض زر الإغلاق.
-/// خيط الرجوع: خط رفيع يؤكد أن الصفحة التي تحتها بقيت مكانها.
-class _ReturnBreathLine extends StatefulWidget {
-  const _ReturnBreathLine({super.key});
-
-  @override
-  State<_ReturnBreathLine> createState() => _ReturnBreathLineState();
-}
-
-class _ReturnBreathLineState extends State<_ReturnBreathLine>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 680),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl.forward();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final t = _ctrl.value;
-        final fade = t < 0.35 ? (t / 0.35) : (1 - ((t - 0.35) / 0.65));
-        return Opacity(
-          opacity: fade.clamp(0.0, 1.0),
-          child: const SizedBox(
-            height: 2,
-            width: double.infinity,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0x000F766E),
-                    Color(0xFF0F766E),
-                    Color(0xFFC4A35A),
-                    Color(0xFF0F766E),
-                    Color(0x000F766E),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 class _DashboardBodyNavObserver extends NavigatorObserver {
   _DashboardBodyNavObserver({required this.onChange});

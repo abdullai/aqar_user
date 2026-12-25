@@ -788,22 +788,29 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
       unawaited(_persistSubTabIndex(isMarketer: isMarketer, index: idx));
       // إعادة بناء الواجهة بحيث تنعكس قرارات اعتمدت على التبويب الفرعي الحالي
       // (مثل كشف/تمويه رقم جوّال المالك للمسوّق داخل تبويب «تصاريح 72 ساعة»).
-      if (mounted) _ss(() {});
+      if (mounted) {
+        _requestQuietPaint();
+        _ss(() {});
+      }
     });
   }
 
   Future<void> _restoreSubTabIndicesFromPrefs() async {
     try {
+      final uid = _uid;
+      if (uid.isEmpty || _isGuest) return;
+      final ownerBefore = _lastOwnerSubTabIndex;
+      final marketerBefore = _lastMarketerSubTabIndex;
       final prefs = await SharedPreferences.getInstance();
-      final owner = prefs.getInt(MarketingStateMixin._kPrefOwnerSubTabIndex);
-      final marketer =
-          prefs.getInt(MarketingStateMixin._kPrefMarketerSubTabIndex);
-      if (!mounted) return;
-      if (owner != null) {
-        _lastOwnerSubTabIndex = owner >= 6 ? 6 : owner.clamp(0, 5);
+      if (!mounted || _uid != uid) return;
+      final owner = prefs.getInt('${MarketingStateMixin._kPrefOwnerSubTabIndex}:$uid');
+      final marketer = prefs.getInt('${MarketingStateMixin._kPrefMarketerSubTabIndex}:$uid');
+      if (owner != null && _lastOwnerSubTabIndex == ownerBefore &&
+          _ownerTabsCtrl?.indexIsChanging != true) {
         final c = _ownerTabsCtrl;
-        if (c != null && c.length == 9) {
-          final clamped = owner.clamp(0, 8);
+        _lastOwnerSubTabIndex = owner.clamp(0, (c?.length ?? 7) - 1);
+        if (c != null) {
+          final clamped = _lastOwnerSubTabIndex;
           if (c.index != clamped) {
             try {
               c.index = clamped;
@@ -811,27 +818,12 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
           }
         }
       }
-      if (marketer != null) {
-        final schema = prefs.getInt('marketer_hub_tab_schema_v') ?? 4;
-        var mapped = marketer;
-        if (schema < 5) {
-          mapped = switch (marketer) {
-            0 => 0,
-            1 => 1,
-            2 || 3 || 4 => 2,
-            5 => 3,
-            _ => 4,
-          };
-          await prefs.setInt('marketer_hub_tab_schema_v', 5);
-          await prefs.setInt(
-            MarketingStateMixin._kPrefMarketerSubTabIndex,
-            mapped,
-          );
-        }
-        _lastMarketerSubTabIndex = mapped.clamp(0, 4);
+      if (marketer != null && _lastMarketerSubTabIndex == marketerBefore &&
+          _marketerTabsCtrl?.indexIsChanging != true) {
         final c = _marketerTabsCtrl;
-        if (c != null && c.length == 5) {
-          final clamped = mapped.clamp(0, 4);
+        _lastMarketerSubTabIndex = marketer.clamp(0, (c?.length ?? 5) - 1);
+        if (c != null) {
+          final clamped = _lastMarketerSubTabIndex;
           if (c.index != clamped) {
             try {
               c.index = clamped;
@@ -847,16 +839,14 @@ extension _UserDashboardStateMarketingLoaders on _UserDashboardState {
     required int index,
   }) async {
     try {
+      final uid = _uid;
+      if (uid.isEmpty || _isGuest) return;
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(
-        isMarketer
-            ? MarketingStateMixin._kPrefMarketerSubTabIndex
-            : MarketingStateMixin._kPrefOwnerSubTabIndex,
-        index,
-      );
-      if (isMarketer) {
-        await prefs.setInt('marketer_hub_tab_schema_v', 5);
-      }
+      if (!mounted || _uid != uid) return;
+      final key = isMarketer
+          ? MarketingStateMixin._kPrefMarketerSubTabIndex
+          : MarketingStateMixin._kPrefOwnerSubTabIndex;
+      await prefs.setInt('$key:$uid', index);
     } catch (_) {}
   }
 

@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/property.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../shared/core/supabase_schema_selects.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import 'property_details_page.dart';
 
 /// يحمّل عقارًا بالمعرّف ثم يعرض [PropertyDetailsPage] (زائر أو مستخدم مسجّل).
@@ -118,9 +118,7 @@ class _ListingLoaderPageState extends State<ListingLoaderPage> {
         appBar: AppBar(
           title: Text(_isAr ? 'جاري فتح الإعلان…' : 'Opening listing…'),
         ),
-        body: const Center(
-          child: AppLogoLoading(size: 88),
-        ),
+        body: const DetailPageSkeleton(),
       ),
     );
   }

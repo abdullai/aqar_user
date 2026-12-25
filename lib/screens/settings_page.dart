@@ -80,6 +80,7 @@ import '../services/user_install_session_service.dart';
 import '../services/user_listing_preferences_service.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/field_group_frame.dart';
 import '../widgets/publisher_identity_options_card.dart';
@@ -3494,7 +3495,7 @@ class _SettingsPageState extends State<SettingsPage> {
               SelectableText(line),
             ],
             if (_deviceLines.isEmpty && _appVersion.isEmpty)
-              Text(_isAr ? 'جارٍ التحميل…' : 'Loading…'),
+              const CartRowSkeleton(),
           ],
         ),
       ),
@@ -3527,7 +3528,7 @@ class _SettingsPageState extends State<SettingsPage> {
               const SizedBox(height: 6),
             ],
             if (_permissionLines.isEmpty)
-              Text(_isAr ? 'جارٍ التحميل…' : 'Loading…'),
+              const CartRowSkeleton(),
             TextButton(
               onPressed: () async {
                 if (kIsWeb) {

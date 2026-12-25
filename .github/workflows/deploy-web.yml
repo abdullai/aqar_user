@@ -34,6 +34,9 @@ jobs:
           --dart-define=MOYASAR_CALLBACK_URL="${{ secrets.MOYASAR_CALLBACK_URL }}"
           --dart-define=GOOGLE_MAPS_WEB_KEY="${{ secrets.GOOGLE_MAPS_WEB_KEY }}"
 
+      - name: Check Flutter text segmentation compatibility
+        run: node scripts/prepare_web_loader.cjs
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:

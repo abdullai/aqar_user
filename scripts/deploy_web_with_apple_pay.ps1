@@ -5,6 +5,9 @@ Set-Location (Join-Path $PSScriptRoot '..')
 
 Write-Host 'Building Flutter web...'
 flutter build web --release
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+node (Join-Path $PSScriptRoot 'prepare_web_loader.cjs')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host 'Copying Apple Pay domain verification file...'
 & (Join-Path $PSScriptRoot 'copy_apple_pay_domain_file.ps1')

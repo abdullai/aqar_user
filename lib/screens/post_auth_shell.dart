@@ -17,7 +17,7 @@ import '../services/account_completion_service.dart';
 import '../services/org_activity_service.dart';
 import '../services/legacy_data_quality_service.dart';
 import '../services/profile_compliance_service.dart';
-import '../widgets/app_logo_loading.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/fast_login_offer_host.dart';
 import '../services/compliance_legal_service.dart';
 import '../services/org_team_service.dart';
@@ -540,25 +540,12 @@ class _PostAuthShellState extends State<PostAuthShell>
 
     switch (step) {
       case PostAuthShellStep.checkingLoading:
-        if (kIsWeb) {
-          // ويب: اعرض اللوحة فوراً دون اقتراح الدخول السريع حتى تكتمل البوابات.
-          return widget.child;
-        }
-        return Directionality(
-          textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppLogoLoading(),
-                  const SizedBox(height: 16),
-                  Text(
-                    t?.postAuthChecking ??
-                        (_isAr ? 'جاري التحقق…' : 'Checking account…'),
-                  ),
-                ],
-              ),
+        // Mount the dashboard only once the account gates have resolved.
+        return Scaffold(
+          body: SafeArea(
+            child: Semantics(
+              label: t?.postAuthChecking,
+              child: const CartRowSkeletonList(count: 5, topPadding: 16),
             ),
           ),
         );
@@ -588,27 +575,16 @@ class _PostAuthShellState extends State<PostAuthShell>
         );
 
       case PostAuthShellStep.deviceRegistering:
-        if (!kIsWeb && !_deviceBusy) {
+        if (!_deviceBusy) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            unawaited(_ensureDevice());
+            if (mounted && !_deviceReady) unawaited(_ensureDevice());
           });
         }
-        // الويب: لا نحجب اللوحة حتى ينتهي تسجيل الجهاز (يُكمَل في الخلفية).
-        if (kIsWeb) {
-          return widget.child;
-        }
-        return Directionality(
-          textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppLogoLoading(size: 72),
-                  const SizedBox(height: 12),
-                  Text(t?.postAuthChecking ?? '…'),
-                ],
-              ),
+        return Scaffold(
+          body: SafeArea(
+            child: Semantics(
+              label: t?.postAuthChecking,
+              child: const CartRowSkeletonList(count: 5, topPadding: 16),
             ),
           ),
         );

@@ -68,6 +68,8 @@ Write-Host "  This may take 15-35 minutes..." -ForegroundColor DarkGray
 flutter build web --release --no-wasm-dry-run --pwa-strategy=none --no-tree-shake-icons
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+node (Join-Path $PSScriptRoot 'prepare_web_loader.cjs')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $mainJs = Join-Path $Root 'build\web\main.dart.js'
 if (-not (Test-Path $mainJs)) {
   Write-Host "  ERROR: build\web\main.dart.js not found" -ForegroundColor Red

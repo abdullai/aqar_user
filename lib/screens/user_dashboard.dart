@@ -59,7 +59,6 @@ import '../core/navigation/safe_overlay_pop.dart';
 import '../core/navigation/web_dashboard_mount_guard.dart';
 import '../core/navigation/web_in_app_nav.dart';
 import '../core/navigation/web_bootstrap_diag.dart';
-import '../core/navigation/web_interaction_recovery.dart';
 import '../core/session/web_session_ttl.dart';
 import '../models/property.dart';
 import '../models/market_property_request_row.dart';

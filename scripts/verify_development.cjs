@@ -70,7 +70,8 @@ const vm = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
   .flatMap(bin => [path.join(bin, vmName), path.join(bin, 'cache', 'dart-sdk', 'bin', vmName)])
   .find(file => path.isAbsolute(file) && fs.existsSync(file));
 if (vm) {
-  for (const suite of ['subscription_access', 'tax_settings', 'otp_notice', 'card_selection', 'promo_validity', 'development_payments']) {
+  for (const suite of ['subscription_access', 'tax_settings', 'otp_notice',
+    'card_selection', 'promo_validity', 'development_payments', 'staff_access']) {
     run(vm, ['--old_gen_heap_size=64', 'tool/check_' + suite + '.dart']);
   }
 } else {
@@ -78,6 +79,7 @@ if (vm) {
 }
 run(process.execPath, ['supabase/functions/subscription-renew-cron/renewal_period_test.ts']);
 run(process.execPath, ['scripts/renewal_preflight_test.cjs']);
+run(process.execPath, ['scripts/check_web_navigation.cjs']);
 if (process.argv.includes('--flutter')) {
   flutter(['analyze', '--no-pub']);
   flutter(['test', '--no-pub', '--concurrency=1']);

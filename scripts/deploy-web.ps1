@@ -50,6 +50,8 @@ if (-not $SkipBuild) {
   Write-Host ">> flutter build web --release --no-wasm-dry-run"
   flutter build web --release --no-wasm-dry-run
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  node (Join-Path $PSScriptRoot 'prepare_web_loader.cjs')
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $swSrc = Join-Path (Get-Location) "web\firebase-messaging-sw.js"

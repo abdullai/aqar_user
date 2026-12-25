@@ -35,10 +35,11 @@ abstract final class PostAuthNavigation {
   }) async {
     final resolved = resolveDashboardRoute(route);
     if (kIsWeb && resolved == '/') {
-      if (nav.canPop()) {
-        nav.popUntil((r) => r.isFirst);
-      }
+      // Resolve the protected root before revealing it under the OTP page.
       if (await StartRouterController.refreshInPlaceIfRegistered()) {
+        if (nav.mounted && nav.canPop()) {
+          nav.popUntil((r) => r.isFirst);
+        }
         return;
       }
     }
