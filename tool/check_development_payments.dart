@@ -2,7 +2,7 @@ import 'package:aqar_user/core/payment/development_payment_policy.dart';
 
 void main() {
   const valid = {'enabled': true, 'cards_visible': true, 'revision': 7};
-  final parse = DevelopmentPaymentPolicy.parse;
+  const parse = DevelopmentPaymentPolicy.parse;
   void check(bool condition, String label) {
     if (!condition) throw StateError(label);
   }
