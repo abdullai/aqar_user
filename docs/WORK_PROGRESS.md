@@ -143,3 +143,11 @@ builds remain deferred.
   staging exercise OTP delivery, resend failures, device removal, fast PIN,
   account changes mid-checkout, sandbox cards, offline recovery and responsive
   keyboard layouts. Remaining acceptance items require independent verification.
+
+## 2026-12-25 | Development payments and offer eligibility
+
+- Standing reference verified against the resubmitted brief. Track 32 sections and 519 acceptance entries in PROJECT_ACCEPTANCE_AR.md with later user overrides.
+- Implemented locally, integration pending. Billing tab owner controls, bilingual labels, revision checks, account invalidation, Realtime updates, reconnect, resume and timed refresh. Test mode defaults off without an authenticated successful read. Disabled test cards are hidden, never purged.
+- Promotion picker discards expired options on a timer and again on selection. Requires server eligibility and a fresh quote. Live campaign edits, concurrent redemptions and settlement still need integration tests.
+- Light verification passed on 821 Dart sources for two targeted rules, with 119 checks including 10 development settings and 6 promo validity cases. Formatter parsed changed Dart. Memory below 500 MiB. No full Flutter analysis, UI builds, SQL execution, deployment or external payments.
+- Next verify migration and rollback test on isolated staging. Check owner and ordinary accounts in simultaneous sessions, offline revocation and stale settings saves. Verify every gateway entry point independently before enabling. Automatic review rejected broad billing path replacement and multi-screen inheritance changes. Existing mock billing writes need independent server isolation. No change to Moyasar Edge authorization. Do not use a production database for testing.

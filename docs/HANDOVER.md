@@ -38,3 +38,7 @@ environment; design and test a transactional renewal claim per subscription
 period, cancellation and pending-payment recovery before changing charge timing.
 Do not process real payments during development. See `WORK_PROGRESS.md` and
 `CHATGPT_TECHNICAL_HANDOVER.md` for evidence, source excerpts and open questions.
+
+## 2026-12-25 | Test payment controls
+
+See WORK_PROGRESS.md and DATABASE_STATUS.md for the local owner panel and deployment prerequisites. Test payments will be unavailable until a verified non-production server supports the new settings and the owner enables them. Recheck billing authorization on the server. The client setting alone cannot enforce gateway policy.
