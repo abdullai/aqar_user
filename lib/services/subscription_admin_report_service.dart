@@ -8,6 +8,7 @@ import '../core/branding/branding_pdf.dart';
 import '../core/utils/date_helper.dart';
 import '../core/payment/invoice_copy.dart';
 import '../core/utils/app_money.dart';
+import 'account_management_service.dart';
 import 'billing_transaction_repository.dart';
 
 /// تقارير اشتراكات ومدفوعات لموظفي المنصة (RLS: `*_staff_read`).
@@ -87,13 +88,15 @@ class SubscriptionAdminReportService {
     return en[key] ?? key.replaceAll('_', ' ');
   }
 
-  Future<bool> isPlatformStaff() async {
-    try {
-      final r = await _sb.rpc('is_platform_staff');
-      return r == true;
-    } catch (_) {
-      return false;
-    }
+  Future<bool> canReadFinancialReports() async {
+    final uid = _sb.auth.currentUser?.id;
+    if (uid == null) return false;
+    final profile = await AccountManagementService(_sb).myStaffProfile();
+    return _sb.auth.currentUser?.id == uid &&
+        profile['ok'] == true &&
+        profile['is_staff'] == true &&
+        profile['is_active'] != false &&
+        (profile['is_owner'] == true || profile['can_finance'] == true);
   }
 
   Future<List<Map<String, dynamic>>> fetchBillingSuccess({
@@ -124,7 +127,7 @@ class SubscriptionAdminReportService {
     try {
       final rows = await _sb
           .from('subscription_lifecycle_events')
-          .select()
+          .select('id,user_id,subscription_id,event_type,created_at')
           .order('created_at', ascending: false)
           .limit(limit);
       return (rows as List)
@@ -246,13 +249,12 @@ class SubscriptionAdminReportService {
       sheet.appendRow([TextCellValue(line)]);
     }
     final headers = isAr
-        ? ['المعرف', 'المستخدم', 'الاشتراك', 'الحدث', 'الحمولة', 'الوقت']
+        ? ['المعرف', 'المستخدم', 'الاشتراك', 'الحدث', 'الوقت']
         : [
             'ID',
             'User',
             'Subscription',
             'Event',
-            'Details',
             'Time',
           ];
     sheet.appendRow(headers.map(TextCellValue.new).toList());
@@ -267,7 +269,6 @@ class SubscriptionAdminReportService {
             isAr: isAr,
           ),
         ),
-        TextCellValue('${r['payload'] ?? ''}'),
         TextCellValue(_fmt(r['created_at'], isAr: isAr)),
       ]);
     }

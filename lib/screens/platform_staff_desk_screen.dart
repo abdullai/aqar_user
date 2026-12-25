@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/auth/safe_sign_out_service.dart';
+import '../core/platform/staff_desk_access.dart';
 import '../core/branding/app_branding.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../core/l10n/locale_content.dart';
@@ -43,7 +44,7 @@ import '../widgets/occasion_theme_admin_panel.dart';
 import '../widgets/pdf_print_preview_overlay.dart';
 import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
-import '../widgets/subscription_staff_reports_panel.dart';
+import '../widgets/staff_subscription_desk.dart';
 import '../widgets/vat_admin_tab.dart';
 import '../widgets/real_estate_tax_admin_tab.dart';
 import '../widgets/support/support_labeled_table.dart';
@@ -263,6 +264,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   Timer? _userSearchDebounce;
   bool _loading = true;
   int _deskGeneration = 0;
+  int _searchGeneration = 0;
+  String? _loadedUser;
   bool _pollingDesk = false;
   String _dest = '';
   Map<String, dynamic> _profile = const {'ok': false, 'is_staff': false};
@@ -337,8 +340,12 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   void initState() {
     super.initState();
     langNotifier.addListener(_onLang);
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
-      if (!mounted) return;
+    final auth = Supabase.instance.client.auth;
+    _loadedUser = auth.currentUser?.id;
+    _authSub = auth.onAuthStateChange.listen((_) {
+      if (!mounted || auth.currentUser?.id == _loadedUser) return;
+      _loadedUser = auth.currentUser?.id;
+      _resetAccountData();
       unawaited(_load());
     });
     for (final c in [
@@ -365,6 +372,43 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       } finally {
         _pollingDesk = false;
       }
+    });
+  }
+
+  void _resetAccountData() {
+    _deskGeneration++;
+    _searchGeneration++;
+    _startNewAdDraft();
+    for (final controller in [
+      _userQ, _noticeTitleAr, _noticeTitleEn, _noticeBodyAr, _noticeBodyEn,
+      _noticeUserId, _promoCode, _promoValue, _promoTitleAr, _promoTitleEn,
+      _promoMax, _promoCampaign, _campTitleAr, _campTitleEn, _campBodyAr,
+      _campBodyEn, _campMedia, _campTarget,
+    ]) {
+      controller.clear();
+    }
+    _userSearchDebounce?.cancel();
+    for (final controller in _feeCtrls.values) {
+      controller.dispose();
+    }
+    _feeCtrls.clear();
+    setState(() {
+      _profile = const {'is_staff': false};
+      _loading = true;
+      _chimeReady = false;
+      _noticeTargetCaption = '';
+      _campaignAudience = '';
+      _campSendAll = false;
+      _campIdleNudge = false;
+      _campStart = _campEnd = _promoFrom = _promoTo = null;
+      _dest = _watchKind = '';
+      _userFilter = _teamFilter = 'all';
+      _marketRow = _intel = _billingWatch = const {};
+      _notificationProposalCaps = const {};
+      _ads = const [];
+      _complaints = const [];
+      _watchRows = _adReviews = _directory = _team = _audit = const [];
+      _reports = _roleChanges = _promos = _campaigns = _teamTime = const [];
     });
   }
 
@@ -412,16 +456,28 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Future<void> _load({bool quiet = false}) async {
-    if (quiet && _loading) return;
+    if (!mounted || (quiet && _loading)) return;
     final auth = Supabase.instance.client.auth;
     final uid = auth.currentUser?.id;
     final generation = ++_deskGeneration;
+    final searchAtStart = _searchGeneration;
     bool current() => mounted &&
         generation == _deskGeneration &&
         auth.currentUser?.id == uid;
     if (!quiet && mounted) setState(() => _loading = true);
     final p = await _acct.myStaffProfile();
     if (!current()) return;
+    final access = StaffDeskAccess(p);
+    final changed = !access.sameScope(StaffDeskAccess(_profile));
+    if (changed) {
+      _searchGeneration++;
+      setState(() {
+        _loading = true;
+        _profile = const {'is_staff': false};
+        _chimeReady = false;
+      });
+    }
+    final refreshLists = !quiet || changed;
     final market = await _acct.myMarketProfile();
     if (!current()) return;
     var complaints = <SupportTicketRow>[];
@@ -437,7 +493,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     var teamTime = <Map<String, dynamic>>[];
     var billingWatch = <String, dynamic>{};
     var notificationProposalCaps = <String, bool>{};
-    if (p['is_staff'] == true) {
+    if (access.staff) {
       try {
         notificationProposalCaps =
             await PlatformNotificationProposalsService(Supabase.instance.client)
@@ -445,43 +501,63 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       } catch (_) {
         // Hide this entry until its permissions can be verified.
       }
-      complaints = await _tickets.listForStaff();
-      reports = await _acct.listListingReports();
-      intel = await _acct.userIntel();
-      teamTime = await _acct.teamTime();
-      if (p['can_finance'] == true || p['is_owner'] == true) {
+      if (!current()) return;
+      if (access.support) complaints = await _tickets.listForStaff();
+      if (!current()) return;
+      if (access.moderation) reports = await _acct.listListingReports();
+      if (!current()) return;
+      if (access.team) {
+        intel = await _acct.userIntel();
+        if (!current()) return;
+        teamTime = await _acct.teamTime();
+      }
+      if (!current()) return;
+      if (access.finance) {
         billingWatch = await _acct.billingWatch();
       }
-      if (!quiet) {
-        team = await _acct.teamList();
-        try {
-          ads = await AdsService.loadPlatformAds(lang: widget.lang);
-        } catch (_) {
-          ads = _ads;
-        }
-        directory = await _acct.directory(
-          q: _userQ.text.trim(),
-          filter: _userFilter,
-        );
-        audit = await _acct.listAudit();
-        try {
-          final raw = await Supabase.instance.client
-              .from('account_role_changes')
-              .select(
-                'id,display_name,username,from_type,to_type,direction,listing_count,subscription_carried,subscription_ends_at,credit_halala,difference_halala,created_at',
-              )
-              .order('created_at', ascending: false)
-              .limit(30);
-          roleChanges = (raw as List)
-              .map((row) => Map<String, dynamic>.from(row as Map))
-              .toList();
-        } catch (_) {
-          roleChanges = const [];
-        }
-        promos = await _acct.listPromos();
-        campaigns = await _acct.listCampaigns();
+      if (!current()) return;
+      if (refreshLists) {
+        if (access.team) team = await _acct.teamList();
         if (!current()) return;
-        await _acct.runDueCampaigns();
+        try {
+          if (access.ads) {
+            ads = await AdsService.loadPlatformAds(lang: widget.lang);
+          }
+        } catch (_) {
+          if (!changed && access.ads) ads = _ads;
+        }
+        if (!current()) return;
+        if (access.directory) {
+          directory = await _acct.directory(
+            q: _userQ.text.trim(),
+            filter: _userFilter,
+          );
+        }
+        if (!current()) return;
+        if (access.team) {
+          audit = await _acct.listAudit();
+          if (!current()) return;
+          try {
+            final raw = await Supabase.instance.client
+                .from('account_role_changes')
+                .select(
+                  'id,display_name,username,from_type,to_type,direction,listing_count,subscription_carried,subscription_ends_at,credit_halala,difference_halala,created_at',
+                )
+                .order('created_at', ascending: false)
+                .limit(30);
+            roleChanges = (raw as List)
+                .map((row) => Map<String, dynamic>.from(row as Map))
+                .toList();
+          } catch (_) {
+            roleChanges = const [];
+          }
+        }
+        if (!current()) return;
+        if (access.promo) promos = await _acct.listPromos();
+        if (!current()) return;
+        if (access.campaigns) campaigns = await _acct.listCampaigns();
+        if (!current()) return;
+        if (access.campaigns && !quiet) await _acct.runDueCampaigns();
         if (mounted) {
           try {
             await context.read<PlatformFeeCatalog>().refresh();
@@ -511,7 +587,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       playInAppNotificationChime(kind: newTicket ? 'support' : 'alert');
     }
     setState(() {
-      _profile = p;
+      _profile = access.staff ? p : const {'is_staff': false};
       _notificationProposalCaps = notificationProposalCaps;
       _marketRow = market;
       _complaints = complaints;
@@ -525,24 +601,29 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       _intel = intel;
       _teamTime = teamTime;
       _billingWatch = billingWatch;
-      _directory = directory;
+      if (changed || !access.directory || searchAtStart == _searchGeneration) {
+        _directory = directory;
+      }
       _seenTicketIds = ids;
       _seenReportIds = reportIds;
       _chimeReady = true;
       _loading = false;
     });
-    if (!quiet && _isStaff && _canAds) unawaited(_refreshAdReviews());
+    if (refreshLists && _isStaff && _canAds) unawaited(_refreshAdReviews());
   }
 
   Future<void> _refreshAdReviews() async {
-    if (_adReviewsLoading) return;
+    if (_adReviewsLoading || !_canAds) return;
+    final owner = _loadedUser;
     setState(() {
       _adReviewsLoading = true;
       _adReviewsError = null;
     });
     try {
       final rows = await _acct.pendingAdReviews();
-      if (mounted) setState(() => _adReviews = rows);
+      if (mounted && owner == _loadedUser && _canAds) {
+        setState(() => _adReviews = rows);
+      }
     } catch (e) {
       if (mounted) setState(() => _adReviewsError = e.toString());
     } finally {
@@ -578,11 +659,19 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Future<void> _searchUsers() async {
-    final rows = await _acct.directory(
-      q: _userQ.text.trim(),
-      filter: _userFilter,
-    );
-    if (!mounted) return;
+    if (!mounted || !_canDirectory) return;
+    final request = ++_searchGeneration;
+    final auth = Supabase.instance.client.auth;
+    final uid = auth.currentUser?.id;
+    if (uid == null) return;
+    final query = _userQ.text.trim();
+    final filter = _userFilter;
+    final rows = await _acct.directory(q: query, filter: filter);
+    if (!mounted || request != _searchGeneration || !_canDirectory ||
+        auth.currentUser?.id != uid || _userFilter != filter ||
+        _userQ.text.trim() != query) {
+      return;
+    }
     setState(() => _directory = rows);
   }
 
@@ -1109,71 +1198,102 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     await _load();
   }
 
-  Future<void> _grantUser(String userId) async {
-    var support = true;
-    var moderate = false;
-    var finance = false;
-    var deputy = false;
-    var ads = false;
-    var promo = false;
-    var ban = false;
-    var teamComms = false;
+  bool _teamWriting = false;
+
+  Map<String, String> _teamLabels(AppLocalizations l10n) => {
+        'can_grant': l10n.opsDeskRoleDeputy,
+        'can_support': l10n.opsDeskRoleSupport,
+        'can_moderate': l10n.opsDeskRoleCompliance,
+        'can_finance': l10n.opsDeskRoleFinance,
+        'can_ads': l10n.opsDeskRoleAds,
+        'can_promo': l10n.opsDeskRolePromo,
+        'can_ban': l10n.opsDeskRoleBan,
+        'can_team_comms': l10n.opsDeskRoleTeam,
+      };
+
+  bool _hasTeamCap(Map<String, dynamic> user, String key) {
+    if (user['is_active'] != false) return user[key] == true;
+    final roles = user['roles'];
+    const names = {
+      'can_grant': 'deputy',
+      'can_moderate': 'compliance',
+      'can_team_comms': 'team',
+    };
+    return roles is List && roles.contains(names[key] ?? key.substring(4));
+  }
+
+  Future<void> _editMember(Map<String, dynamic> user,
+      {bool revoke = false, bool adding = false}) async {
+    final auth = Supabase.instance.client.auth;
+    final actor = auth.currentUser?.id;
+    final id = '${user['user_id'] ?? ''}';
+    bool current() =>
+        mounted && _isOwner && actor != null && auth.currentUser?.id == actor;
+    if (_teamWriting || !current() || id.isEmpty || actor == id) return;
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: Text(l10n.opsDeskGrantTooltip),
+    final labels = _teamLabels(l10n);
+    if (adding && _team.any((row) => row['user_id'] == id)) {
+      await _snack({'ok': false, 'error': l10n.opsDeskTeamFailure});
+      return;
+    }
+    final active = adding || user['is_active'] == true;
+    var enabled = active;
+    final caps = {
+      for (final key in labels.keys)
+        key: !adding && _hasTeamCap(user, key),
+    };
+    if (!adding &&
+        (user['is_owner'] != false ||
+            user['is_active'] is! bool ||
+            labels.keys.any((key) => user[key] is! bool))) {
+      await _snack({'ok': false, 'error': l10n.opsDeskTeamFailure});
+      return;
+    }
+    setState(() => _teamWriting = true);
+    try {
+      final ok = await showAppDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+          final changed = enabled != active ||
+              caps.entries.any((e) => e.value != _hasTeamCap(user, e.key));
+          final valid = revoke ||
+              ((adding || changed) &&
+                  caps.containsValue(true) &&
+                  (!adding || enabled));
+          return AlertDialog(
+            scrollable: true,
+            title: Text(revoke ? l10n.opsDeskRevoke : l10n.opsDeskTeamEdit),
             content: SizedBox(
               width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CheckboxListTile(
-                      value: support,
-                      onChanged: (v) => setLocal(() => support = v ?? true),
-                      title: Text(l10n.opsDeskRoleSupport),
-                    ),
-                    CheckboxListTile(
-                      value: moderate,
-                      onChanged: (v) => setLocal(() => moderate = v ?? false),
-                      title: Text(l10n.opsDeskRoleCompliance),
-                    ),
-                    CheckboxListTile(
-                      value: finance,
-                      onChanged: (v) => setLocal(() => finance = v ?? false),
-                      title: Text(l10n.opsDeskRoleFinance),
-                    ),
-                    CheckboxListTile(
-                      value: ads,
-                      onChanged: (v) => setLocal(() => ads = v ?? false),
-                      title: Text(l10n.opsDeskRoleAds),
-                    ),
-                    CheckboxListTile(
-                      value: promo,
-                      onChanged: (v) => setLocal(() => promo = v ?? false),
-                      title: Text(l10n.opsDeskRolePromo),
-                    ),
-                    CheckboxListTile(
-                      value: ban,
-                      onChanged: (v) => setLocal(() => ban = v ?? false),
-                      title: Text(l10n.opsDeskRoleBan),
-                    ),
-                    CheckboxListTile(
-                      value: teamComms,
-                      onChanged: (v) => setLocal(() => teamComms = v ?? false),
-                      title: Text(l10n.opsDeskRoleTeam),
-                    ),
-                    if (_isOwner)
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_opsPersonName(user),
+                      style: Theme.of(ctx).textTheme.titleMedium),
+                  if (revoke)
+                    Text(l10n.opsDeskTeamConfirmRevoke)
+                  else ...[
+                    if (!adding)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(enabled
+                            ? l10n.opsDeskTeamActive
+                            : l10n.opsDeskTeamInactive),
+                        value: enabled,
+                        onChanged: (v) => update(() => enabled = v),
+                      ),
+                    Text(l10n.opsDeskTeamHint),
+                    for (final entry in labels.entries)
                       CheckboxListTile(
-                        value: deputy,
-                        onChanged: (v) => setLocal(() => deputy = v ?? false),
-                        title: Text(l10n.opsDeskRoleDeputy),
+                        contentPadding: EdgeInsets.zero,
+                        value: caps[entry.key],
+                        title: Text(entry.value),
+                        onChanged: (v) =>
+                            update(() => caps[entry.key] = v == true),
                       ),
                   ],
-                ),
+                ],
               ),
             ),
             actions: [
@@ -1182,35 +1302,38 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.opsDeskGrantTooltip),
+                onPressed: valid ? () => Navigator.pop(ctx, true) : null,
+                child: Text(revoke ? l10n.opsDeskRevoke : l10n.opsDeskTeamSave),
               ),
             ],
-          ),
-        );
-      },
-    );
-    if (ok != true || !mounted) return;
-    final res = await _acct.grantOps(
-      userId: userId,
-      support: support,
-      moderate: moderate,
-      finance: finance,
-      grant: deputy,
-      ads: ads,
-      promo: promo,
-      ban: ban,
-      teamComms: teamComms,
-    );
-    await _snack(res);
-    await _load();
-    await _searchUsers();
-  }
-
-  Future<void> _revokeUser(String userId) async {
-    final res = await _acct.revokeOps(userId);
-    await _snack(res);
-    await _load();
+          );
+        }),
+      );
+      if (ok != true || !current()) return;
+      final result = revoke
+          ? await _acct.revokeOps(id)
+          : await _acct.grantOps(
+              userId: id,
+              active: enabled,
+              support: caps['can_support']!,
+              moderate: caps['can_moderate']!,
+              finance: caps['can_finance']!,
+              grant: caps['can_grant']!,
+              ads: caps['can_ads']!,
+              promo: caps['can_promo']!,
+              ban: caps['can_ban']!,
+              teamComms: caps['can_team_comms']!,
+            );
+      if (!current()) return;
+      await _snack({
+        'ok': result['ok'] == true,
+        'error': l10n.opsDeskTeamFailure,
+      });
+      if (!current()) return;
+      await _load();
+    } finally {
+      if (mounted) setState(() => _teamWriting = false);
+    }
   }
 
   Future<void> _publishAd() async {
@@ -1730,15 +1853,10 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
 
   String _staffCapsLabel(AppLocalizations l10n, Map<String, dynamic> u) {
     if (u['is_owner'] == true) return l10n.opsDeskRoleOwner;
-    final parts = <String>[];
-    if (u['can_grant'] == true) parts.add(l10n.opsDeskRoleDeputy);
-    if (u['can_support'] == true) parts.add(l10n.opsDeskRoleSupport);
-    if (u['can_moderate'] == true) parts.add(l10n.opsDeskRoleCompliance);
-    if (u['can_finance'] == true) parts.add(l10n.opsDeskRoleFinance);
-    if (u['can_ads'] == true) parts.add(l10n.opsDeskRoleAds);
-    if (u['can_promo'] == true) parts.add(l10n.opsDeskRolePromo);
-    if (u['can_ban'] == true) parts.add(l10n.opsDeskRoleBan);
-    if (u['can_team_comms'] == true) parts.add(l10n.opsDeskRoleTeam);
+    final parts = [
+      for (final e in _teamLabels(l10n).entries)
+        if (_hasTeamCap(u, e.key)) e.value,
+    ];
     return parts.isEmpty ? '—' : parts.join(' · ');
   }
 
@@ -2066,22 +2184,14 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 ),
                 isThreeLine: true,
               ),
-              if (_canGrant && !staff)
+              if (_isOwner && !staff && id != Supabase.instance.client.auth.currentUser?.id &&
+                  !_team.any((row) => row['user_id'] == id))
                 ListTile(
                   leading: const Icon(Icons.group_add_outlined),
                   title: Text(l10n.opsDeskAddToTeam),
                   onTap: () {
                     Navigator.pop(ctx);
-                    unawaited(_grantUser(id));
-                  },
-                ),
-              if (_canGrant)
-                ListTile(
-                  leading: const Icon(Icons.shield_outlined),
-                  title: Text(l10n.opsDeskGrantTooltip),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    unawaited(_grantUser(id));
+                    unawaited(_editMember({...u, 'user_id': id}, adding: true));
                   },
                 ),
               if (_canSupport || _canModerate)
@@ -2674,7 +2784,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final merged = _team.map((u) {
       final id = '${u['user_id'] ?? ''}';
       final extra = timeById[id] ?? const <String, dynamic>{};
-      return {...u, ...extra};
+      return {...extra, ...u};
     }).where((u) {
       if (_teamFilter == 'active') return u['is_active'] == true;
       if (_teamFilter == 'inactive') return u['is_active'] != true;
@@ -2766,7 +2876,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
           final id = '${u['user_id'] ?? ''}';
           final owner = u['is_owner'] == true;
           return Card(
-            child: ListTile(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTile(
               leading: Icon(
                 u['online'] == true ? Icons.circle : Icons.circle_outlined,
                 color: u['online'] == true
@@ -2784,7 +2895,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 '${l10n.opsDeskLastLogout}: ${_opsWhen(u['last_logout'])}',
               ),
               isThreeLine: true,
-              trailing: Wrap(
+              ),
+              Wrap(
+                alignment: WrapAlignment.end,
                 children: [
                   if (_canFinance)
                     IconButton(
@@ -2793,14 +2906,22 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                       onPressed:
                           id.isEmpty ? null : () => unawaited(_grantPlan(u)),
                     ),
-                  if (_canGrant && !owner)
+                  if (_isOwner && !owner && id.isNotEmpty &&
+                      id != Supabase.instance.client.auth.currentUser?.id) ...[
                     TextButton(
-                      onPressed: () => unawaited(_revokeUser(id)),
+                      onPressed: _teamWriting ? null : () => unawaited(_editMember(u)),
+                      child: Text(l10n.opsDeskTeamEdit),
+                    ),
+                    TextButton(
+                      onPressed: _teamWriting
+                          ? null
+                          : () => unawaited(_editMember(u, revoke: true)),
                       child: Text(l10n.opsDeskRevoke),
                     ),
+                  ],
                 ],
               ),
-            ),
+            ]),
           );
         }),
       ],
@@ -2808,8 +2929,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Future<void> _openWatch(String kind) async {
+    final owner = _loadedUser;
     final rows = await _acct.watchList(kind);
-    if (!mounted) return;
+    if (!mounted || owner != _loadedUser || !_canPulse) return;
     setState(() {
       _watchKind = kind;
       _watchRows = rows;
@@ -3658,8 +3780,6 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             ),
           );
         }),
-        const SizedBox(height: 16),
-        SubscriptionStaffReportsPanel(isAr: _isAr),
       ],
     );
   }
@@ -4400,6 +4520,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             icon: Icons.gavel_outlined,
             label: _isAr ? 'الإقرارات' : 'Acknowledgments',
             page: StaffOfferAcksPanel(isAr: _isAr),
+          ),
+        if (_canFinance)
+          (
+            id: 'subscription_admin',
+            icon: Icons.manage_accounts_outlined,
+            label: l10n.opsSubTitle,
+            page: StaffSubscriptionDesk(isAr: _isAr),
           ),
         if (_canFinance)
           (

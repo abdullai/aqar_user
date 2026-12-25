@@ -7605,6 +7605,54 @@ abstract class AppLocalizations {
 
   String get opsDeskDevPaymentError;
 
+  String get opsDeskTeamEdit;
+
+  String get opsDeskTeamSave;
+
+  String get opsDeskTeamHint;
+
+  String get opsDeskTeamConfirmRevoke;
+
+  String get opsDeskTeamFailure;
+
+  String get opsSubTitle;
+
+  String get opsSubUser;
+
+  String get opsSubInvalidUser;
+
+  String get opsSubStop;
+
+  String get opsSubRestore;
+
+  String get opsSubReason;
+
+  String get opsSubApprove;
+
+  String get opsSubReject;
+
+  String get opsSubPending;
+
+  String get opsSubSubmitted;
+
+  String get opsSubRecorded;
+
+  String get opsSubFailed;
+
+  String get opsSubEmpty;
+
+  String get opsSubConfirm;
+
+  String get opsSubClose;
+
+  String get opsSubTerms;
+
+  String get opsSubEnd;
+
+  String get opsSubPendingStop;
+
+  String get opsSubPendingRestore;
+
   /// No description provided for @opsDeskWatchHint.
   ///
   /// In en, this message translates to:

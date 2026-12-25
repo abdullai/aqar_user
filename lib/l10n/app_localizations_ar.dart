@@ -4095,6 +4095,78 @@ class AppLocalizationsAr extends AppLocalizations {
   String get opsDeskDevPaymentError => 'تعذّر تأكيد الإعدادات. حدّثها قبل المحاولة مجددًا.';
 
   @override
+  String get opsDeskTeamEdit => 'إدارة الصلاحيات';
+
+  @override
+  String get opsDeskTeamSave => 'حفظ الصلاحيات';
+
+  @override
+  String get opsDeskTeamHint => 'اختر صلاحية واحدة أو أكثر. يحتفظ الإيقاف بالاختيارات.';
+
+  @override
+  String get opsDeskTeamConfirmRevoke => 'هل تريد إزالة كل الصلاحيات وإيقاف وصول هذا الموظف؟';
+
+  @override
+  String get opsDeskTeamFailure => 'تعذّر تأكيد الصلاحيات. حدّث قائمة الفريق ثم حاول مجددًا.';
+
+  @override
+  String get opsSubTitle => 'إدارة الاشتراكات';
+
+  @override
+  String get opsSubUser => 'معرّف المستخدم، اتركه فارغًا لعرض أحدث الاشتراكات';
+
+  @override
+  String get opsSubInvalidUser => 'أدخل معرّف مستخدم صالحًا';
+
+  @override
+  String get opsSubStop => 'طلب إيقاف الاشتراك';
+
+  @override
+  String get opsSubRestore => 'طلب إعادة التفعيل';
+
+  @override
+  String get opsSubReason => 'السبب، من 4 إلى 300 حرف';
+
+  @override
+  String get opsSubApprove => 'اعتماد';
+
+  @override
+  String get opsSubReject => 'رفض';
+
+  @override
+  String get opsSubPending => 'بانتظار اعتماد موظف آخر';
+
+  @override
+  String get opsSubSubmitted => 'تم إرسال الطلب';
+
+  @override
+  String get opsSubRecorded => 'تم تسجيل القرار';
+
+  @override
+  String get opsSubFailed => 'تعذّر إتمام الإجراء. حدّث البيانات وتحقّق من صلاحياتك.';
+
+  @override
+  String get opsSubEmpty => 'لا توجد اشتراكات مطابقة';
+
+  @override
+  String get opsSubConfirm => 'تأكيد';
+
+  @override
+  String get opsSubClose => 'إغلاق';
+
+  @override
+  String get opsSubTerms => 'يؤدي إيقاف الاشتراك إلى إلغاء التجديد التلقائي. عند إعادة التفعيل يستمر الاشتراك للمدة المتبقية فقط. يتطلب الطلب اعتماد موظف آخر.';
+
+  @override
+  String get opsSubEnd => 'تاريخ الانتهاء';
+
+  @override
+  String get opsSubPendingStop => 'طلب إيقاف الاشتراك قيد المراجعة';
+
+  @override
+  String get opsSubPendingRestore => 'طلب إعادة التفعيل قيد المراجعة';
+
+  @override
   String get opsDeskWatchHint =>
       'مراقبة الاشتراكات والمدفوعات المشبوهة — تصدير وطباعة حسب صلاحية الفوترة.';
 

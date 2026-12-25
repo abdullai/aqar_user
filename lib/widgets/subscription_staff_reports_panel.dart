@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/payment/invoice_copy.dart';
+import '../core/payment/payment_account_guard.dart';
 import '../core/utils/app_money.dart';
 import '../core/utils/date_helper.dart';
 import '../services/report_service.dart';
 import '../services/subscription_admin_report_service.dart';
-import 'app_logo_loading.dart';
+import 'app_shimmer.dart';
 import 'pdf_print_preview_overlay.dart';
 
 /// تقارير اشتراكات/مدفوعات لموظفي المنصة — تبويب «إدارتي» / التقارير.
@@ -21,10 +22,12 @@ class SubscriptionStaffReportsPanel extends StatefulWidget {
 }
 
 class _SubscriptionStaffReportsPanelState
-    extends State<SubscriptionStaffReportsPanel> {
+    extends State<SubscriptionStaffReportsPanel>
+    with PaymentAccountGuard<SubscriptionStaffReportsPanel> {
   final _svc = SubscriptionAdminReportService(Supabase.instance.client);
   bool _loading = true;
   bool _staff = false;
+  bool _exporting = false;
   List<Map<String, dynamic>> _billing = [];
   List<Map<String, dynamic>> _lifecycle = [];
 
@@ -34,27 +37,45 @@ class _SubscriptionStaffReportsPanelState
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final staff = await _svc.isPlatformStaff();
-    if (!staff) {
-      if (mounted) {
-        setState(() {
-          _staff = false;
-          _loading = false;
-        });
-      }
-      return;
+  Future<bool> _authorize() async {
+    if (!paymentAccountActive) return false;
+    final allowed = await _svc.canReadFinancialReports();
+    if (!paymentAccountActive) return false;
+    if (!allowed) {
+      setState(() {
+        _staff = false;
+        _loading = false;
+        _billing = [];
+        _lifecycle = [];
+      });
     }
+    return allowed;
+  }
+
+  Future<void> _load() async {
+    if (_exporting || !paymentAccountActive) return;
+    setState(() => _loading = true);
+    if (!await _authorize() || !paymentAccountActive) return;
     final b = await _svc.fetchBilling();
+    if (!paymentAccountActive) return;
     final l = await _svc.fetchLifecycleEvents();
-    if (!mounted) return;
+    if (!paymentAccountActive) return;
     setState(() {
       _staff = true;
       _billing = b;
       _lifecycle = l;
       _loading = false;
     });
+  }
+
+  Future<void> _export(Future<void> Function() action) async {
+    if (_loading || _exporting || !_staff || !paymentAccountActive) return;
+    setState(() => _exporting = true);
+    try {
+      if (await _authorize() && paymentAccountActive) await action();
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   double _amt(Map<String, dynamic> r) {
@@ -117,6 +138,7 @@ class _SubscriptionStaffReportsPanelState
     );
     final bytes = await ReportService(Supabase.instance.client)
         .exportToPdf(cfg, isAr: isAr);
+    if (!paymentAccountActive || !await _authorize() || !mounted) return;
     await PdfPrintPreviewOverlay.show(
       context,
       title: isAr ? 'معاينة مدفوعات المنصة' : 'Platform billing preview',
@@ -127,11 +149,12 @@ class _SubscriptionStaffReportsPanelState
 
   @override
   Widget build(BuildContext context) {
+    if (!paymentAccountActive) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: AppLogoLoading()),
+      return const SizedBox(
+        height: 180,
+        child: CartRowSkeletonList(count: 2),
       );
     }
     if (!_staff) {
@@ -158,7 +181,7 @@ class _SubscriptionStaffReportsPanelState
                 ),
                 IconButton(
                   tooltip: widget.isAr ? 'تحديث' : 'Refresh',
-                  onPressed: _load,
+                  onPressed: _exporting ? null : _load,
                   icon: const Icon(Icons.refresh),
                 ),
               ],
@@ -172,12 +195,12 @@ class _SubscriptionStaffReportsPanelState
                         ? 'تصدير مدفوعات Excel'
                         : 'Export payments Excel',
                     label: widget.isAr ? 'مدفوعات' : 'Payments',
-                    onPressed: _billing.isEmpty
+                    onPressed: _billing.isEmpty || _exporting
                         ? null
-                        : () => _svc.exportBillingSuccessExcel(
+                        : () => _export(() => _svc.exportBillingSuccessExcel(
                               rows: _billing,
                               isAr: widget.isAr,
-                            ),
+                            )),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -187,12 +210,12 @@ class _SubscriptionStaffReportsPanelState
                         ? 'تصدير أحداث Excel'
                         : 'Export events Excel',
                     label: widget.isAr ? 'أحداث' : 'Events',
-                    onPressed: _lifecycle.isEmpty
+                    onPressed: _lifecycle.isEmpty || _exporting
                         ? null
-                        : () => _svc.exportLifecycleExcel(
+                        : () => _export(() => _svc.exportLifecycleExcel(
                               rows: _lifecycle,
                               isAr: widget.isAr,
-                            ),
+                            )),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -201,7 +224,9 @@ class _SubscriptionStaffReportsPanelState
                     tooltip: widget.isAr ? 'طباعة ملخص' : 'Print summary',
                     label: widget.isAr ? 'طباعة' : 'Print',
                     outlined: true,
-                    onPressed: _billing.isEmpty ? null : _printBillingPdf,
+                    onPressed: _billing.isEmpty || _exporting
+                        ? null
+                        : () => _export(_printBillingPdf),
                   ),
                 ),
               ],
