@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/app_config.dart';
+import '../core/subscription/billing_period.dart';
 import '../core/subscription/subscription_billing_context.dart';
 import '../core/workflow/app_role_helper.dart';
 import 'payment_service.dart';
@@ -271,7 +272,7 @@ class SubscriptionService {
         return const [3, 4, 11, 12, 16, 24];
       case AppRoleKind.ownerIndividual:
       case AppRoleKind.publicUser:
-        return const [1, 14, 11, 12, 15, 16, 23];
+        return const [1, 14, 11, 12, 16, 23];
     }
   }
 
@@ -290,7 +291,6 @@ class SubscriptionService {
         sortOrder == 3 ||
         sortOrder == 4 ||
         sortOrder == 14 ||
-        sortOrder == 15 ||
         sortOrder == 31 ||
         sortOrder == 32 ||
         sortOrder == 33;
@@ -304,6 +304,28 @@ class SubscriptionService {
   static bool isMarketOffersTopUpSortOrder(int sortOrder) =>
       sortOrder == 11 || sortOrder == 12 || sortOrder == 13 || sortOrder == 16;
 
+  // Legacy catalog rows share a program code with single-operation credits.
+  static bool isOperationCredit(Map plan) {
+    final rank = int.tryParse('${plan['sort_order']}');
+    if (rank != 16 && rank != 23 && rank != 24) return false;
+    return BillingPeriod.isSingle(plan['plan_program']);
+  }
+
+  static bool isRetiredPlan(Map plan) {
+    if (isOperationCredit(plan)) return false;
+    final program = '${plan['plan_program'] ?? ''}'.trim().toLowerCase();
+    return '${plan['sort_order']}'.trim() == '15' ||
+        plan['is_lifetime'] == true ||
+        program.startsWith('lifetime');
+  }
+
+  static bool _excludedMainRow(Map<String, dynamic> row) {
+    final plan = row['plan'];
+    return row['is_topup'] == true ||
+        isRetiredPlan(row) ||
+        (plan is Map && (isRetiredPlan(plan) || isOperationCredit(plan)));
+  }
+
   /// يحوّل استجابة [list_subscription_catalog_plans] إلى قائمة صفوف.
   static List<Map<String, dynamic>> _plansFromCatalogRpc(dynamic raw) {
     if (raw is! Map) return const [];
@@ -313,10 +335,7 @@ class SubscriptionService {
     if (m['ok'] != true) return const [];
     final plans = m['plans'];
     if (plans is! List) return const [];
-    return plans
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .where((p) => p['is_trial_plan'] != true)
-        .toList();
+    return plans.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   static List<Map<String, dynamic>> _dedupePlansByCatalogIdentity(
@@ -324,7 +343,9 @@ class SubscriptionService {
   ) {
     final byIdentity = <String, Map<String, dynamic>>{};
     for (final p in rows) {
-      if (p['is_trial_plan'] == true) continue;
+      if (p['is_trial_plan'] == true || p['is_active'] == false || isRetiredPlan(p)) {
+        continue;
+      }
       final n = int.tryParse('${p['sort_order'] ?? 0}') ?? 0;
       final audience = '${p['user_type'] ?? ''}'.trim().toLowerCase();
       final program = '${p['plan_program'] ?? 'monthly'}'.trim().toLowerCase();
@@ -569,28 +590,15 @@ class SubscriptionService {
     DateTime? latestEnd;
     for (final raw in rows) {
       final row = Map<String, dynamic>.from(raw as Map);
-      if (row['is_topup'] == true) continue;
+      if (_excludedMainRow(row)) continue;
       final end = subscriptionExclusiveEndUtc(row);
-      final plan = row['plan'] is Map
-          ? Map<String, dynamic>.from(row['plan'] as Map)
-          : const <String, dynamic>{};
-      final isLifetime = row['is_lifetime'] == true ||
-          '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
-      if (end != null && (latestEnd == null || end.isAfter(latestEnd))) {
+      if (end == null) continue;
+      if (latestEnd == null || end.isAfter(latestEnd)) {
         latestEnd = end;
         latest = row;
       }
-      if (!subscriptionRowGrantsMarketingAccess(row) ||
-          (end == null && !isLifetime)) {
-        continue;
-      }
-      if (isLifetime) {
-        bestAccess = row;
-        bestEnd = null;
-        continue;
-      }
-      if (bestEnd == null && bestAccess != null) continue;
-      if (bestEnd == null || end!.isAfter(bestEnd)) {
+      if (!subscriptionRowGrantsMarketingAccess(row)) continue;
+      if (bestEnd == null || end.isAfter(bestEnd)) {
         bestEnd = end;
         bestAccess = row;
       }
@@ -737,29 +745,16 @@ class SubscriptionService {
     if (AppConfig.devBypassSubscriptionGate) return true;
     if (row == null) return false;
     final st = '${row['status'] ?? ''}'.trim().toLowerCase();
-    if (st == 'pending' || st == 'expired') return false;
-    final plan = row['plan'] is Map
-        ? Map<String, dynamic>.from(row['plan'] as Map)
-        : const <String, dynamic>{};
-    final isLifetime = row['is_lifetime'] == true ||
-        '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
-    if (isLifetime) return st == 'active' || st == 'cancelled';
-    final end = subscriptionExclusiveEndUtc(row);
-    if (end == null) return false;
-    final now = DateTime.now().toUtc();
-    if (!now.isBefore(end)) return false;
-    return st == 'active' || st == 'cancelled';
+    if (_excludedMainRow(row) || (st != 'active' && st != 'cancelled')) {
+      return false;
+    }
+    return subscriptionExclusiveEndUtc(row)?.isAfter(DateTime.now().toUtc()) ??
+        false;
   }
 
-  /// تاريخ النهاية الظاهر للمستخدم مضى (يوم التقويم المحلي). لا يشمل الباقة مدى الحياة.
+  /// هل مضى يوم النهاية الظاهر للمستخدم بالتقويم المحلي؟
   static bool subscriptionCalendarDayEnded(Map<String, dynamic>? row) {
     if (row == null) return false;
-    final plan = row['plan'] is Map
-        ? Map<String, dynamic>.from(row['plan'] as Map)
-        : const <String, dynamic>{};
-    final isLifetime = row['is_lifetime'] == true ||
-        '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
-    if (isLifetime) return false;
     final raw =
         row['cancellation_effective_at'] ?? row['end_date'] ?? row['ends_at'];
     final ed = _parseDateField(raw);
@@ -862,7 +857,10 @@ class SubscriptionService {
 
     // طبقة 2: مقارنة محلّية كاحتياط
     final targetPlan = await getPlanById(planId);
-    final cur = '${targetPlan?['user_type'] ?? ''}'.trim().toLowerCase() ==
+    if (targetPlan == null || isRetiredPlan(targetPlan) || targetPlan['is_active'] == false) {
+      return {'ok': false, 'error': 'plan_unavailable'};
+    }
+    final cur = '${targetPlan['user_type'] ?? ''}'.trim().toLowerCase() ==
             'photographer'
         ? await getCurrentSubscriptionForPlanUserType('photographer')
         : await getCurrentSubscription(organizationId: organizationId);
@@ -870,9 +868,8 @@ class SubscriptionService {
     final curPlanId = '${cur!['plan_id'] ?? ''}'.trim();
     if (curPlanId != planId) {
       final oldP = await getPlanById(curPlanId);
-      final newP = await getPlanById(planId);
       final o = planSortOrder(oldP);
-      final n = planSortOrder(newP);
+      final n = planSortOrder(targetPlan);
       if (n > o) {
         return {'ok': false, 'error': 'use_upgrade_flow'};
       }

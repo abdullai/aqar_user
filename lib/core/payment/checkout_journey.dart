@@ -36,7 +36,7 @@ class CheckoutJourney {
           'agency',
         }.contains(audience) &&
         (isDealCredit || isRequestCredit) &&
-        '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
+        SubscriptionService.isOperationCredit(plan);
   }
 
   static SubscriptionCheckoutKind resolve({

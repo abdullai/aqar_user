@@ -3,7 +3,7 @@
 These are requested rules, not a claim that they are implemented:
 
 - Monthly and yearly subscriptions may renew only with explicit consent.
-  One-time and lifetime purchases must not auto-renew.
+  Exclude retired main plan 15. Single-operation credits must never renew.
 - Charge at the due time, stop future charges after cancellation, and prevent
   duplicate or concurrent charges for the same subscription period.
 - Confirm payment server-side before granting a paid period. Keep invoice,

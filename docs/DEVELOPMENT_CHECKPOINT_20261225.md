@@ -46,3 +46,26 @@ editor settings parsed and six renewal tests passed. Node warned about
 module type detection. With `--flutter`, the tool deferred analysis and
 tests below 500 MiB. Resume with that flag once sufficient RAM is available.
 The check runs before each Flutter command, not continuously during it.
+
+## Retired plan and renewal checks
+
+The user removed the indefinite main plan from scope. Catalog rank 15 is
+excluded from Flutter selection, checkout, upgrades and renewal eligibility.
+An open-ended row no longer grants paid access through the Dart row helper.
+Do not erase historical invoices or confuse the shared SQL program code
+with operation credits at ranks 16, 23 and 24. The checkout period for those
+credits is one_time. Verify credit purchase, quota consumption and display
+for each eligible account type on a development database.
+
+The historical 20261023020000 migration activates rank 15. The separate
+supabase/sql/retire_main_plan_15_dry_run.sql is an unexecuted draft ending
+in ROLLBACK. It is not a deployed migration. Reconcile database history,
+inspect existing subscriptions, verify joins and test against fixtures before
+changing any database. Review preexisting pending payments and any server
+entitlement RPCs separately. Nothing was deployed or charged.
+
+Light checks passed with 6 helper and 3 simulated handler tests. The latter
+exercise filtered selection, cancellation, card changes and duplicate claims
+with no remote clients. The runner deferred Flutter at 271 MiB free. Dart
+catalog and access tests were updated but remain unexecuted. Checklist
+sections 7, 11 and 29 remain open pending integration evidence.

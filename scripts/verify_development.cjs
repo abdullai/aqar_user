@@ -38,6 +38,7 @@ console.log(sections.length + ' sections, ' + rows.length + ' checklist entries.
 JSON.parse(fs.readFileSync('.vscode/settings.json', 'utf8').replace(/^\uFEFF/, ''));
 run('git', ['diff', '--check', '--', 'lib', 'supabase', 'test', 'scripts', '.vscode']);
 run(process.execPath, ['supabase/functions/subscription-renew-cron/renewal_period_test.ts']);
+run(process.execPath, ['scripts/renewal_preflight_test.cjs']);
 if (process.argv.includes('--flutter')) {
   flutter(['analyze', '--no-pub']);
   flutter(['test', '--no-pub', '--concurrency=1']);

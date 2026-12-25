@@ -37,16 +37,16 @@ test("only accept the requested plan and period with a valid final price", () =>
 });
 
 test("monthly and yearly subscriptions can be renewed", () => {
-  assert.equal(renewablePeriod("monthly", false), "monthly");
-  assert.equal(renewablePeriod("yearly", false), "yearly");
+  assert.equal(renewablePeriod("monthly"), "monthly");
+  assert.equal(renewablePeriod("yearly"), "yearly");
 });
 
-test("one-time and lifetime subscriptions cannot be renewed", () => {
-  assert.equal(renewablePeriod("one_time", false), null);
-  assert.equal(renewablePeriod("monthly", true), null);
+test("single-operation credits cannot renew", () => {
+  assert.equal(renewablePeriod("one_time"), null);
+  assert.equal(renewablePeriod("lifetime_one_time"), null);
 });
 
 test("missing and unknown periods are not treated as monthly", () => {
-  assert.equal(renewablePeriod(null, false), null);
-  assert.equal(renewablePeriod("weekly", false), null);
+  assert.equal(renewablePeriod(null), null);
+  assert.equal(renewablePeriod("weekly"), null);
 });

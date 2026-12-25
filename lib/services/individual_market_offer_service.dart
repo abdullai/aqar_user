@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/subscription/billing_period.dart';
 import '../core/workflow/app_role_helper.dart';
 
 /// حصة تقديم عروض على طلبات السوق من الرئيسية (فردي أو تسويق).
@@ -104,7 +105,7 @@ class IndividualMarketOfferAllowance {
     if (!hasSubscription) {
       return 'يلزم اشتراك باقة صفقات مناسب لنوع حسابك لإتمام الصفقات.';
     }
-    if (planProgram == 'lifetime_one_time') {
+    if (BillingPeriod.isSingle(planProgram)) {
       return 'رصيدك: $used من $max صفقات (دفعة واحدة). المتبقي: $remaining.';
     }
     return 'حصتك هذا الشهر: $used من $max صفقة. المتبقي: $remaining.';
@@ -118,7 +119,7 @@ class IndividualMarketOfferAllowance {
     if (!hasSubscription) {
       return 'Subscribe to the deal plan for your account type to complete deals.';
     }
-    if (planProgram == 'lifetime_one_time') {
+    if (BillingPeriod.isSingle(planProgram)) {
       return 'Balance: $used of $max deals (one-time). Remaining: $remaining.';
     }
     return 'This month: $used of $max deals. Remaining: $remaining.';

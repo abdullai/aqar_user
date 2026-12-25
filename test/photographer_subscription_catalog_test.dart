@@ -43,14 +43,14 @@ void main() {
 
     expect(
       SubscriptionService.allowedSortOrdersForAccountType('owner_individual'),
-      [1, 14, 11, 12, 15, 16, 23],
+      [1, 14, 11, 12, 16, 23],
     );
     expect(
       SubscriptionService.filterCatalogPlansForAccountType(
         rows,
         'owner_individual',
       ).map((plan) => plan['sort_order']),
-      [1, 11, 12, 14, 15, 16, 23],
+      [1, 11, 12, 14, 16, 23],
     );
     expect(
       SubscriptionService.allowedSortOrdersForAccountType('owner_individual'),
@@ -58,7 +58,7 @@ void main() {
     );
   });
 
-  test('individual main lifetime plan remains visible beside recurring plans',
+  test('retired main plan is hidden beside recurring plans',
       () {
     final rows = [
       {
@@ -68,7 +68,7 @@ void main() {
         'plan_program': 'monthly',
       },
       {
-        'id': 'partner-lifetime',
+        'id': 'retired',
         'user_type': 'individual',
         'sort_order': 15,
         'plan_program': 'lifetime_one_time',
@@ -82,8 +82,22 @@ void main() {
 
     expect(visible.map((plan) => plan['id']), [
       'partner-monthly',
-      'partner-lifetime',
     ]);
+  });
+
+  test('legacy credits stay selectable without enabling a retired main plan', () {
+    for (final rank in [16, 23, 24]) {
+      for (final program in ['one_time', 'lifetime_one_time']) {
+        final credit = {'sort_order': rank, 'plan_program': program};
+        expect(SubscriptionService.isOperationCredit(credit), isTrue);
+        expect(SubscriptionService.isRetiredPlan(credit), isFalse);
+      }
+    }
+    expect(SubscriptionService.isRetiredPlan({'sort_order': '15'}), isTrue);
+    expect(SubscriptionService.isRetiredPlan({
+      'sort_order': 1,
+      'plan_program': 'lifetime_one_time',
+    }), isTrue);
   });
 
   test('catalog deduplication preserves different programs at the same rank',
@@ -96,10 +110,10 @@ void main() {
         'plan_program': 'monthly',
       },
       {
-        'id': 'lifetime',
+        'id': 'yearly',
         'user_type': 'individual',
         'sort_order': 1,
-        'plan_program': 'lifetime_one_time',
+        'plan_program': 'yearly',
       },
     ];
 
@@ -108,7 +122,7 @@ void main() {
       'user',
     );
 
-    expect(visible.map((plan) => plan['id']), ['lifetime', 'monthly']);
+    expect(visible.map((plan) => plan['id']), ['monthly', 'yearly']);
   });
 
   test('subscription plans always start on monthly billing', () {

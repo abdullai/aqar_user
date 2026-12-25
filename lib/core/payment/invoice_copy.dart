@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../subscription/billing_period.dart';
 import '../utils/date_helper.dart';
 
 /// نصوص وتصنيف فواتير المدفوعات — مصدر واحد للحقيقة.
@@ -15,7 +16,7 @@ abstract final class InvoiceCopy {
       case 'monthly':
       case 'month':
         return isAr ? 'شهري' : 'Monthly';
-      case 'lifetime_one_time':
+      case BillingPeriod.legacyCredit:
       case 'one_time':
       case 'onetime':
       case 'once':
@@ -35,9 +36,7 @@ abstract final class InvoiceCopy {
     final p = '${row['billing_period'] ?? row['period'] ?? ''}'.trim();
     if (p.isNotEmpty) return periodLabel(p, isAr: isAr);
     final purpose = purposeFromRow(row).toLowerCase();
-    if (purpose.contains('instant') ||
-        purpose.contains('one_time') ||
-        purpose.contains('lifetime')) {
+    if (purpose.contains('instant') || purpose.contains('one_time')) {
       return periodLabel('one_time', isAr: isAr);
     }
     final title =
@@ -197,13 +196,11 @@ abstract final class InvoiceCopy {
 
   static bool isOneTimeRow(Map<String, dynamic> row) {
     final purpose = purposeFromRow(row).toLowerCase();
-    if (purpose.contains('instant') ||
-        purpose.contains('one_time') ||
-        purpose.contains('lifetime')) {
+    if (purpose.contains('instant') || purpose.contains('one_time')) {
       return true;
     }
     final period = '${row['period'] ?? ''}'.toLowerCase();
-    if (period.contains('one_time') || period.contains('lifetime')) {
+    if (period.contains('one_time')) {
       return true;
     }
     final title =

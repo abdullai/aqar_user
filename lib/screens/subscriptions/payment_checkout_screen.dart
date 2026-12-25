@@ -40,6 +40,7 @@ import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/aqar_text_field.dart';
 import '../../widgets/fal_support_whatsapp_row.dart';
 import '../../widgets/subscription/checkout_promo_codes_sheet.dart';
+import '../../core/subscription/billing_period.dart';
 import '../../widgets/subscription/subscription_ui_helpers.dart';
 import 'add_payment_card_screen.dart';
 import 'moyasar_subscription_payment_screen.dart';
@@ -223,6 +224,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     super.initState();
     _autoRenew = _allowsAutoPay;
     _prices = PlanPriceResolver(widget.plan);
+    if (SubscriptionService.isRetiredPlan(widget.plan)) return;
     _prices.debugLog(widget.period);
     PaymentService.configureMoyasarCallbackUrlFromEnv();
     _loadCards();
@@ -977,8 +979,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     return {'ok': false, 'error': poll['error'] ?? 'webhook_timeout'};
   }
 
-  bool get _isOneTimePeriod =>
-      widget.period == 'lifetime_one_time' || widget.period == 'one_time';
+  bool get _isOneTimePeriod => BillingPeriod.isSingle(widget.period);
 
   /// Apple Pay / مدى عبر محفظة الجوال (Safari iOS أو تطبيق iOS).
   bool _routesToApplePayWallet(String pm) {
@@ -1119,7 +1120,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
           amountSar: billed,
           periodLabel: widget.period == 'yearly'
               ? (_isAr ? 'سنوي' : 'Yearly')
-              : widget.period == 'lifetime_one_time'
+              : _isOneTimePeriod
                   ? (_isAr ? 'مرة واحدة' : 'One-time')
                   : (_isAr ? 'شهري' : 'Monthly'),
         ),
@@ -1861,6 +1862,9 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
+    if (SubscriptionService.isRetiredPlan(widget.plan)) {
+      return SubscriptionUiHelpers.unavailablePlan(_isAr);
+    }
     final name = AppBranding.planNameFromRow(widget.plan, isAr: _isAr);
     final paymentMethods = PaymentMethodManager.selectableMethods(
       context: context,
@@ -1913,7 +1917,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                           SubscriptionUiHelpers.tableRow(
                             context: context,
                             label: t.subscriptionsPeriodLine,
-                            value: widget.period == 'lifetime_one_time'
+                            value: _isOneTimePeriod
                                 ? (_isAr ? 'مرة واحدة' : 'One-time')
                                 : widget.period == 'yearly'
                                     ? t.subscriptionsYearly

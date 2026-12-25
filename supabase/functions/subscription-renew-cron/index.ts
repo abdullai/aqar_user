@@ -53,27 +53,19 @@ async function notifyAutoRenewFailed(
   billingId: string | null,
   reason: string,
 ): Promise<void> {
-  await svc.rpc("notify_subscription_auto_renew_failed", {
+  await Promise.resolve(svc.rpc("notify_subscription_auto_renew_failed", {
     p_user_id: userId,
     p_subscription_id: subscriptionId,
     p_billing_transaction_id: billingId,
     p_reason: reason,
-  }).catch(() => null);
+  })).catch(() => null);
 }
-
 
 async function configuredAutoPayCard(
   svc: ReturnType<typeof createClient>,
   userId: string,
-  subscriptionId: string,
+  cardId: string,
 ): Promise<{ id: string; card_token: string } | null> {
-  const { data: sub } = await svc
-    .from("user_subscriptions")
-    .select("auto_pay_card_id")
-    .eq("id", subscriptionId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  const cardId = String((sub as Record<string, unknown> | null)?.auto_pay_card_id ?? "").trim();
   if (!cardId) return null;
   const { data: card } = await svc
     .from("saved_cards")
@@ -137,11 +129,17 @@ serve(async (req) => {
   const dueAt = now.toISOString();
   const past = new Date(now.getTime() - 14 * 24 * 3600 * 1000).toISOString();
 
-  const { data: subs, error: qErr } = await svc
+  const eligible = () => svc
     .from("user_subscriptions")
-    .select("id,user_id,plan_id,period,is_lifetime,ends_at,status,auto_renew")
+    .select("id,user_id,plan_id,period,ends_at,auto_pay_card_id,plan:subscription_plans!inner(sort_order,plan_program)")
+    .in("period", ["monthly", "yearly"])
+    .in("plan.plan_program", ["monthly", "yearly"])
+    .neq("plan.sort_order", 15)
+    .eq("is_lifetime", false)
     .eq("auto_renew", true)
-    .eq("status", "active")
+    .eq("status", "active");
+
+  const { data: subs, error: qErr } = await eligible()
     .lte("ends_at", dueAt)
     .gt("ends_at", past)
     .limit(20);
@@ -157,7 +155,7 @@ serve(async (req) => {
     const subId = String(s.id ?? "").trim();
     const userId = String(s.user_id ?? "").trim();
     const planId = String(s.plan_id ?? "").trim();
-    const period = renewablePeriod(s.period, s.is_lifetime);
+    const period = renewablePeriod(s.period);
     if (!subId || !userId || !planId) {
       results.push({ subscription_id: subId, skipped: "bad_row" });
       continue;
@@ -184,7 +182,7 @@ serve(async (req) => {
       continue;
     }
 
-    const card = await configuredAutoPayCard(svc, userId, subId);
+    const card = await configuredAutoPayCard(svc, userId, String(s.auto_pay_card_id ?? "").trim());
     if (!card) {
       await svc.from("user_subscriptions").update({
         auto_renew_last_failure_at: new Date().toISOString(),
@@ -208,11 +206,10 @@ serve(async (req) => {
       results.push({ subscription_id: subId, error: "invalid_quote" });
       continue;
     }
-    const { data: current, error: readError } = await svc.from("user_subscriptions")
-      .select("id").eq("id", subId).eq("user_id", userId)
-      .eq("auto_renew", true).eq("status", "active").eq("ends_at", periodStart)
+    const { data: current, error: readError } = await eligible()
+      .eq("id", subId).eq("user_id", userId).eq("ends_at", periodStart)
       .eq("plan_id", planId).eq("period", period).eq("auto_pay_card_id", cardId)
-      .eq("is_lifetime", false).maybeSingle();
+      .maybeSingle();
     if (readError || !current) {
       results.push({ subscription_id: subId, skipped: "subscription_changed" });
       continue;

@@ -60,7 +60,6 @@ class PlanPriceResolver {
 
   double priceForPeriod(String period) {
     final p = period.trim().toLowerCase();
-    if (p == 'lifetime_one_time' || p == 'one_time') return monthly;
     if (p == 'yearly') return yearly > 0 ? yearly : monthly * 12;
     return monthly;
   }
@@ -81,11 +80,7 @@ class PlanPriceResolver {
       return double.parse(override.clamp(0, 1e12).toStringAsFixed(2));
     }
     final base = priceForPeriod(period);
-    if (isExistingSubscription || !withAutoPay) {
-      return double.parse(base.toStringAsFixed(2));
-    }
-    final p = period.trim().toLowerCase();
-    if (p == 'yearly' || p == 'lifetime_one_time' || p == 'one_time') {
+    if (isExistingSubscription || !withAutoPay || period.trim().toLowerCase() != 'monthly') {
       return double.parse(base.toStringAsFixed(2));
     }
     final pct = autoPayDiscountPercent();

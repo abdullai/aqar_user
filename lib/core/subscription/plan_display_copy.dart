@@ -77,24 +77,17 @@ class PlanDisplayCopy {
 
     final order = _intOf(plan['sort_order']) ?? 0;
     final isTrial = plan['is_trial_plan'] == true;
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
-
-    if (order == 15 && program == 'lifetime_one_time') {
-      return isAr
-          ? 'خطة قديمة محفوظة للمشتركين الحاليين؛ ليست خيار شراء جديدًا.'
-          : 'Legacy one-time plan retained for existing subscribers; it is no longer for sale.';
-    }
+    final once = SubscriptionService.isOperationCredit(plan);
 
     if ((order == 23 || order == 24) &&
-        program == 'lifetime_one_time' &&
+        once &&
         (_intOf(plan['max_listing_requests']) ?? 0) == 1) {
       return isAr
           ? 'رصيد لنشر طلب عقاري واحد — دفعة واحدة، دون اشتراك رئيسي.'
           : 'One property-request credit — one-time payment, no main plan required.';
     }
 
-    if (order == 16 && program == 'lifetime_one_time') {
+    if (order == 16 && once) {
       return isAr
           ? 'رصيد لإتمام صفقة واحدة — دفعة واحدة، دون اشتراك رئيسي.'
           : 'One deal credit — one-time payment, no main plan required.';
@@ -146,9 +139,7 @@ class PlanDisplayCopy {
           : '• Upgrade — higher «Complete deal» quota than the base plan';
     }
 
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
-    if (program == 'lifetime_one_time') {
+    if (SubscriptionService.isOperationCredit(plan)) {
       return isAr
           ? '• دفعة واحدة — لا تجديد تلقائي'
           : '• One-time payment — no auto-renewal';
@@ -215,8 +206,6 @@ class PlanDisplayCopy {
   }) {
     final isAr = _isAr(lang);
     final v = plan['max_listing_requests'];
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
     if (v == null) {
       return isAr
           ? '• طلبات عقارية من الرئيسية: غير محدود'
@@ -228,7 +217,7 @@ class PlanDisplayCopy {
           ? '• طلبات عقارية من الرئيسية: غير مشمولة'
           : '• Property requests from home: Not included';
     }
-    if (program == 'lifetime_one_time') {
+    if (SubscriptionService.isOperationCredit(plan)) {
       final order = _intOf(plan['sort_order']) ?? 0;
       if ((order == 23 || order == 24) && n == 1) {
         return isAr
@@ -261,14 +250,12 @@ class PlanDisplayCopy {
           : '• Complete deals on market requests from home: Unlimited';
     }
     final n = _intOf(raw) ?? 0;
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
     if (n <= 0) {
       return isAr
           ? '• إتمام الصفقة على طلبات السوق من الرئيسية: غير مشمول (يلزم باقة عروض)'
           : '• Deals from home: not included (requires offer plan)';
     }
-    if (program == 'lifetime_one_time') {
+    if (SubscriptionService.isOperationCredit(plan)) {
       final order = _intOf(plan['sort_order']) ?? 0;
       if (order == 16 && n == 1) {
         return isAr
@@ -362,19 +349,17 @@ class PlanDisplayCopy {
     final raw = plan['max_market_offers'];
     if (raw == null) return isAr ? 'غير محدود' : 'Unlimited';
     final n = _intOf(raw) ?? 0;
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
     if (n <= 0) {
       return isAr
           ? 'غير مشمول — يلزم باقة عروض منفصلة'
           : 'Not included — requires a separate offers plan';
     }
-    if (program == 'lifetime_one_time') {
+    if (SubscriptionService.isOperationCredit(plan)) {
       final order = _intOf(plan['sort_order']) ?? 0;
       if (order == 16 && n == 1) {
         return isAr ? 'صفقة واحدة' : 'One deal';
       }
-      return isAr ? '$n صفقة (رصيد إجمالي)' : '$n deals (lifetime balance)';
+      return isAr ? '$n صفقة (رصيد إجمالي)' : '$n deals (total balance)';
     }
     return isAr ? '$n صفقة / شهر' : '$n deals / month';
   }

@@ -7,6 +7,11 @@ import '../../services/subscription_service.dart';
 
 /// عناصر واجهة مشتركة لصفحات الاشتراك والدفع — تواريخ، جداول، وأسعار.
 abstract final class SubscriptionUiHelpers {
+  static Widget unavailablePlan(bool isAr) => Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(isAr ? 'الباقة غير متاحة' : 'Plan unavailable')),
+      );
+
   static const _denseTextStyle = TextStyle(
     fontWeight: FontWeight.w800,
     color: Colors.black,
@@ -77,7 +82,7 @@ abstract final class SubscriptionUiHelpers {
   static bool isRecurringSubscription(Map<String, dynamic>? row) {
     if (row == null) return false;
     final p = '${row['period'] ?? ''}'.trim().toLowerCase();
-    return p != 'lifetime_one_time' && p != 'one_time';
+    return p == 'monthly' || p == 'yearly';
   }
 
   static String initialPlanPeriod() => 'monthly';
@@ -157,9 +162,7 @@ abstract final class SubscriptionUiHelpers {
       return false;
     }
     final targetSort = planSortOrder(targetPlan);
-    if ('${targetPlan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time') {
-      return false;
-    }
+    if (SubscriptionService.isRetiredPlan(targetPlan)) return false;
     if (SubscriptionService.isListingRequestsTopUpSortOrder(targetSort) ||
         SubscriptionService.isMarketOffersTopUpSortOrder(targetSort)) {
       return false;

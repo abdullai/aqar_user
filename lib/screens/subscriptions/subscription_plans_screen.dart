@@ -892,10 +892,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
       : AppBranding.planNameFromRow(p, isAr: false);
 
   double _planPriceAmount(Map<String, dynamic> p) {
-    final program = (p['plan_program'] ?? 'monthly').toString().trim();
-    final v = program == 'lifetime_one_time'
-        ? p['price_monthly']
-        : (_period == 'yearly' ? p['price_yearly'] : p['price_monthly']);
+    final v = p[_period == 'yearly' ? 'price_yearly' : 'price_monthly'];
     return v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
   }
 
@@ -903,15 +900,11 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
   bool _planMatchesCurrentPeriod(Map<String, dynamic> p) {
     final program = (p['plan_program'] ?? 'monthly').toString().trim();
     final sort = int.tryParse('${p['sort_order'] ?? 0}') ?? 0;
-    final audience = '${p['user_type'] ?? ''}'.trim().toLowerCase();
     final isMainPlan = SubscriptionService.isMainPlanSortOrder(sort);
 
-    if (_period == 'one_time') {
-      if (program != 'lifetime_one_time') return false;
-      return audience != 'individual' || sort == 15 || sort == 16 || sort == 23;
-    }
-    if (program == 'lifetime_one_time') {
-      return false;
+    final once = SubscriptionService.isOperationCredit(p);
+    if (_period == 'one_time' || once) {
+      return _period == 'one_time' && once;
     }
     // الباقة الرئيسية تظهر في شهري وسنوي (السعر يتغيّر حسب الشريحة).
     if (isMainPlan) return true;
@@ -924,8 +917,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
     return true;
   }
 
-  bool get _hasAnyOneTimePlan => _plans
-      .any((p) => (p['plan_program'] ?? '').toString() == 'lifetime_one_time');
+  bool get _hasAnyOneTimePlan => _plans.any(SubscriptionService.isOperationCredit);
 
   /// سياسة الاشتراك — من [PlanDisplayCopy] حسب بيانات الباقة.
   String _subscriptionPolicyLine(Map<String, dynamic> p) =>
@@ -975,9 +967,6 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
 
     return false;
   }
-
-  String _billingPeriodForCheckout() =>
-      _period == 'one_time' ? 'lifetime_one_time' : _period;
 
   Future<void> _afterCheckoutPop(bool? ok) async {
     if (ok != true || !mounted) return;
@@ -1414,8 +1403,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              (p['plan_program'] ?? 'monthly').toString() ==
-                                      'lifetime_one_time'
+                              SubscriptionService.isOperationCredit(p)
                                   ? ' · ${_isAr ? 'دفع مرة واحدة' : 'one-time payment'}'
                                   : ' / ${_period == 'yearly' ? t.subscriptionsYearly.split(' ').first : t.subscriptionsMonthly}',
                               style: Theme.of(context)
@@ -1523,7 +1511,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
                                                         widget.accountType,
                                                     plan: p,
                                                     period:
-                                                        _billingPeriodForCheckout(),
+                                                        _period,
                                                     organizationId:
                                                         widget.organizationId,
                                                     upgradeSubscriptionId:
@@ -1660,7 +1648,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
                                                 accountType: widget.accountType,
                                                 plan: p,
                                                 period:
-                                                    _billingPeriodForCheckout(),
+                                                    _period,
                                                 organizationId:
                                                     widget.organizationId,
                                                 renewSubscriptionId: sid,

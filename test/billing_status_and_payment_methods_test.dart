@@ -83,17 +83,18 @@ void main() {
 
     test('filters the photographer audience without falling back to another',
         () async {
+      final end = DateTime.now().toUtc().add(const Duration(days: 1)).toIso8601String();
       rows = [
         {
           'id': 'main',
           'status': 'active',
-          'is_lifetime': true,
+          'ends_at': end,
           'plan': {'user_type': 'individual'},
         },
         {
           'id': 'photo',
           'status': 'active',
-          'is_lifetime': true,
+          'ends_at': end,
           'plan': {'user_type': 'photographer'},
         },
       ];
@@ -113,7 +114,7 @@ void main() {
       rows.add({
         'id': 'unknown',
         'status': 'active',
-        'is_lifetime': true,
+        'ends_at': end,
         'plan': null,
       });
       await expectLater(
@@ -214,19 +215,16 @@ void main() {
     });
   });
 
-  group('Lifetime subscription access', () {
-    test('active lifetime plan remains paid with no end date', () {
+  group('Subscription access', () {
+    test('missing expiry does not grant paid access', () {
       final row = {
         'status': 'active',
         'is_lifetime': true,
         'ends_at': null,
       };
 
-      expect(SubscriptionService.subscriptionRowInPaidAccess(row), isTrue);
-      expect(
-        SubscriptionService.pickPreferredSubscriptionRow([row])?['is_lifetime'],
-        isTrue,
-      );
+      expect(SubscriptionService.subscriptionRowInPaidAccess(row), isFalse);
+      expect(SubscriptionService.pickPreferredSubscriptionRow([row]), isNull);
     });
 
     test('one-time operation credits are not selected as the main plan', () {

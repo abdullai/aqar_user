@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/locale_content.dart';
 import '../security/web_user_agent.dart';
+import '../subscription/billing_period.dart';
 import '../share/app_listing_links.dart';
 
 /// أسماء العلامة والسجل التجاري — مصدر واحد للحقيقة.
@@ -376,7 +377,7 @@ abstract final class AppBranding {
       case 'yearly':
       case 'annual':
         return isAr ? 'سنوي' : 'Yearly';
-      case 'lifetime_one_time':
+      case BillingPeriod.legacyCredit:
       case 'one_time':
         return isAr ? 'مرة واحدة' : 'One-time';
       default:
@@ -511,12 +512,11 @@ abstract final class AppBranding {
             l.contains('yearly') ||
             l.contains('annual') ||
             l.contains('/year');
-      case 'lifetime_one_time':
+      case BillingPeriod.legacyCredit:
       case 'one_time':
         return l.contains('مرة واحدة') ||
             l.contains('one-time') ||
-            l.contains('one time') ||
-            l.contains('lifetime');
+            l.contains('one time');
       default:
         if (p.isEmpty) return false;
         final localized = billingPeriodLabel(period, isAr: isAr).toLowerCase();

@@ -21,15 +21,8 @@ export function renewalEnd(start: Date, period: "monthly" | "yearly"): Date {
   return end;
 }
 
-export function renewablePeriod(
-  period: unknown,
-  isLifetime: unknown,
-): "monthly" | "yearly" | null {
-  if (isLifetime === true || typeof period !== "string") return null;
-  const normalized = period.trim();
-  return normalized === "monthly" || normalized === "yearly"
-    ? normalized
-    : null;
+export function renewablePeriod(period: unknown): "monthly" | "yearly" | null {
+  return period === "monthly" || period === "yearly" ? period : null;
 }
 
 export function renewalPrice(

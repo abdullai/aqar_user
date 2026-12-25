@@ -75,6 +75,9 @@ class PlanDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (SubscriptionService.isRetiredPlan(plan)) {
+      return SubscriptionUiHelpers.unavailablePlan(_isAr);
+    }
     final cs = Theme.of(context).colorScheme;
     final resolver = PlanPriceResolver(plan);
     final monthly = resolver.monthly;
@@ -90,10 +93,8 @@ class PlanDetailsScreen extends StatelessWidget {
     final hasApi = plan['has_api_access'] == true;
     final hasPriority = plan['has_priority_support'] == true;
     final isTrial = plan['is_trial_plan'] == true;
-    final program =
-        (plan['plan_program'] ?? 'monthly').toString().trim().toLowerCase();
     final isOneTime =
-        program == 'lifetime_one_time' || selectedPeriod == 'one_time';
+        SubscriptionService.isOperationCredit(plan) || selectedPeriod == 'one_time';
     final sortOrder = int.tryParse('${plan['sort_order'] ?? 0}') ?? 0;
     final showFalSupport = SubscriptionService.isMainPlanSortOrder(sortOrder);
     final isComprehensive =
