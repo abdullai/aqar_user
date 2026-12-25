@@ -71,6 +71,44 @@ void main() {
 
     tearDown(() async => client.dispose());
 
+    test('existing owner keeps access without relisting or renewing the plan', () async {
+      final plan = {
+        'id': 'old-plan',
+        'sort_order': 15,
+        'user_type': 'individual',
+        'is_active': false,
+      };
+      final owned = <String, dynamic>{
+        'id': 'original',
+        'user_id': 'user-a',
+        'plan_id': 'old-plan',
+        'plan': plan,
+        'status': 'active',
+        'is_lifetime': true,
+        'auto_renew': true,
+      };
+      rows = [owned];
+      final current = await service.getVerifiedCurrentSubscription();
+      expect(current?['id'], 'original');
+      expect(SubscriptionService.subscriptionRowInPaidAccess(current), isTrue);
+      expect(SubscriptionService.subscriptionAutoRenewEnabled(current), isFalse);
+      expect(SubscriptionService.filterCatalogPlansForAccountType(
+        [plan, {...plan, 'is_active': true}], 'individual',
+      ), isEmpty);
+      for (final change in <Map<String, dynamic>>[
+        {'status': 'expired'}, {'status': 'cancelled'}, {'is_topup': true},
+        {'is_trial': true}, {'plan_id': 'other'}, {'is_lifetime': false},
+        {'ends_at': '2020-01-01'}, {'starts_at': '2999-01-01'},
+        {'cancellation_effective_at': '2020-01-01'},
+      ]) {
+        final invalid = {...owned, ...change};
+        expect(SubscriptionService.subscriptionRowInPaidAccess(invalid), isFalse);
+        expect(SubscriptionService.pickPreferredSubscriptionRow([invalid]), isNull);
+      }
+      rows = [{...owned, 'user_id': 'user-b'}];
+      await expectLater(service.getVerifiedCurrentSubscription(), throwsStateError);
+    });
+
     test('distinguishes an empty result from a failed fresh read', () async {
       expect(await service.getVerifiedCurrentSubscription(), isNull);
       expect(requestedUser, 'eq.user-a');

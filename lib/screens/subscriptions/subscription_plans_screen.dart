@@ -282,8 +282,11 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
     final cached = SubscriptionService.planCatalogMemory[
         SubscriptionService.planCatalogKey(uid, widget.accountType)];
     if (cached != null && cached.isNotEmpty) {
-      _plans = List<Map<String, dynamic>>.from(cached);
-      _loading = false;
+      _plans = SubscriptionService.filterCatalogPlansForAccountType(
+        cached,
+        widget.accountType,
+      );
+      _loading = _plans.isEmpty;
     }
     _load(silent: _plans.isNotEmpty);
   }
@@ -980,7 +983,8 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
   }
 
   Future<void> _openCheckout(PaymentCheckoutScreen page) async {
-    if (_checkoutOpen || !_purchaseStateReady) return;
+    if (_checkoutOpen || !_purchaseStateReady ||
+        SubscriptionService.isRetiredPlan(page.plan)) return;
     setState(() => _checkoutOpen = true);
     try {
       final ok = await PaymentOverlay.push<bool>(

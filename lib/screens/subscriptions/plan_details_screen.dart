@@ -76,7 +76,7 @@ class PlanDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (SubscriptionService.isRetiredPlan(plan)) {
-      return SubscriptionUiHelpers.unavailablePlan(_isAr);
+      return SubscriptionUiHelpers.dismissRetiredRoute(context);
     }
     final cs = Theme.of(context).colorScheme;
     final resolver = PlanPriceResolver(plan);

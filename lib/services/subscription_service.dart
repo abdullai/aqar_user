@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/app_config.dart';
-import '../core/subscription/billing_period.dart';
+import '../core/subscription/subscription_access.dart';
 import '../core/subscription/subscription_billing_context.dart';
 import '../core/workflow/app_role_helper.dart';
 import 'payment_service.dart';
@@ -96,18 +96,8 @@ class SubscriptionService {
   User? get _user => _sb.auth.currentUser;
 
   /// نهاية الفترة المدفوعة (حدّ علوي **حصري**): صالح ما دام [DateTime.now().toUtc().isBefore(endsAt)].
-  static DateTime? subscriptionExclusiveEndUtc(Map<String, dynamic>? row) {
-    if (row == null) return null;
-    final raw = row['ends_at'];
-    if (raw != null) {
-      final p = _parseDateField(raw);
-      return p?.toUtc();
-    }
-    final ed = _parseDateField(row['end_date']);
-    if (ed == null) return null;
-    final u = ed.isUtc ? ed : ed.toUtc();
-    return DateTime.utc(u.year, u.month, u.day).add(const Duration(days: 1));
-  }
+  static DateTime? subscriptionExclusiveEndUtc(Map<String, dynamic>? row) =>
+      SubscriptionAccess.subscriptionExclusiveEndUtc(row);
 
   static DateTime? subscriptionStartsAtUtc(Map<String, dynamic>? row) {
     if (row == null) return null;
@@ -304,20 +294,13 @@ class SubscriptionService {
   static bool isMarketOffersTopUpSortOrder(int sortOrder) =>
       sortOrder == 11 || sortOrder == 12 || sortOrder == 13 || sortOrder == 16;
 
-  // Legacy catalog rows share a program code with single-operation credits.
-  static bool isOperationCredit(Map plan) {
-    final rank = int.tryParse('${plan['sort_order']}');
-    if (rank != 16 && rank != 23 && rank != 24) return false;
-    return BillingPeriod.isSingle(plan['plan_program']);
-  }
+  static bool isOperationCredit(Map plan) =>
+      SubscriptionAccess.isOperationCredit(plan);
 
-  static bool isRetiredPlan(Map plan) {
-    if (isOperationCredit(plan)) return false;
-    final program = '${plan['plan_program'] ?? ''}'.trim().toLowerCase();
-    return '${plan['sort_order']}'.trim() == '15' ||
-        plan['is_lifetime'] == true ||
-        program.startsWith('lifetime');
-  }
+  static bool isRetiredPlan(Map plan) => SubscriptionAccess.isRetiredPlan(plan);
+
+  static bool hasRetainedAccess(Map<String, dynamic>? row) =>
+      SubscriptionAccess.hasRetainedAccess(row);
 
   static bool _excludedMainRow(Map<String, dynamic> row) {
     final plan = row['plan'];
@@ -447,12 +430,8 @@ class SubscriptionService {
   }
 
   /// هل هذا اشتراك تجريبي؟
-  static bool isTrialSubscription(Map<String, dynamic>? row) {
-    if (row == null) return false;
-    final v = row['is_trial'];
-    if (v is bool) return v;
-    return '${v ?? ''}'.trim().toLowerCase() == 'true';
-  }
+  static bool isTrialSubscription(Map<String, dynamic>? row) =>
+      SubscriptionAccess.isTrialSubscription(row);
 
   /// هل التجربة فعّالة الآن (is_trial=true وفي الفترة المدفوعة)؟
   static bool isActiveTrial(Map<String, dynamic>? row) {
@@ -590,6 +569,7 @@ class SubscriptionService {
     DateTime? latestEnd;
     for (final raw in rows) {
       final row = Map<String, dynamic>.from(raw as Map);
+      if (hasRetainedAccess(row)) return row;
       if (_excludedMainRow(row)) continue;
       final end = subscriptionExclusiveEndUtc(row);
       if (end == null) continue;
@@ -640,10 +620,15 @@ class SubscriptionService {
     } else {
       q = q.filter('organization_id', 'is', 'null');
     }
-    return await q
+    final rows = await q
         .order('end_date', ascending: false)
         .limit(25)
         .timeout(const Duration(seconds: 5)) as List;
+    if (_user?.id != uid || rows.any((row) =>
+        row is Map && row['user_id'] != null && row['user_id'] != uid)) {
+      throw StateError('Subscription account changed');
+    }
+    return rows;
   }
 
   Future<Map<String, dynamic>?> _fetchCurrentSubscriptionOnce(
@@ -666,19 +651,10 @@ class SubscriptionService {
         organizationId: organizationId,
         withPlan: true,
       );
-      var picked = pickPreferredSubscriptionRow(list);
-      if (picked != null && subscriptionRowGrantsMarketingAccess(picked)) {
-        _currentSubFetchCooldownUntil = null;
-        storeCache(picked);
-        return picked;
-      }
-      if (picked != null) {
-        _currentSubFetchCooldownUntil = null;
-        storeCache(picked);
-        return picked;
-      }
+      final picked = pickPreferredSubscriptionRow(list);
       _currentSubFetchCooldownUntil = null;
-      storeCache(null);
+      storeCache(picked);
+      return picked;
     } catch (_) {
       try {
         final list2 = await _loadSubscriptionRowsForContext(
@@ -687,13 +663,9 @@ class SubscriptionService {
           withPlan: false,
         );
         final picked = pickPreferredSubscriptionRow(list2);
-        if (picked != null) {
-          _currentSubFetchCooldownUntil = null;
-          storeCache(picked);
-          return picked;
-        }
         _currentSubFetchCooldownUntil = null;
-        storeCache(null);
+        storeCache(picked);
+        return picked;
       } catch (_) {
         armCooldown();
         final cached = _currentSubCache[cacheKey];
@@ -703,7 +675,6 @@ class SubscriptionService {
         return null;
       }
     }
-    return null;
   }
 
   /// شارة قائمة الاشتراك: لا نعرض رقماً غامضاً عند قرب الانتهاء.
@@ -744,6 +715,7 @@ class SubscriptionService {
   static bool subscriptionRowInPaidAccess(Map<String, dynamic>? row) {
     if (AppConfig.devBypassSubscriptionGate) return true;
     if (row == null) return false;
+    if (hasRetainedAccess(row)) return true;
     final st = '${row['status'] ?? ''}'.trim().toLowerCase();
     if (_excludedMainRow(row) || (st != 'active' && st != 'cancelled')) {
       return false;
@@ -767,7 +739,7 @@ class SubscriptionService {
   }
 
   static bool subscriptionAutoRenewEnabled(Map<String, dynamic>? row) {
-    if (row == null) return false;
+    if (row == null || _excludedMainRow(row)) return false;
     final v = row['auto_renew'];
     if (v is bool) return v;
     return '${v ?? ''}'.trim().toLowerCase() == 'true';

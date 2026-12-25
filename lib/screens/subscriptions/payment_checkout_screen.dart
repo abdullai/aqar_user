@@ -1274,7 +1274,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   Future<void> _complete() async {
-    if (_completionRequestInProgress || _paying) return;
+    if (_completionRequestInProgress || _paying ||
+        SubscriptionService.isRetiredPlan(widget.plan)) return;
     _completionRequestInProgress = true;
     _showProcessingOverlay();
     if (mounted) setState(() {});
@@ -1863,7 +1864,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     if (SubscriptionService.isRetiredPlan(widget.plan)) {
-      return SubscriptionUiHelpers.unavailablePlan(_isAr);
+      return SubscriptionUiHelpers.dismissRetiredRoute(context);
     }
     final name = AppBranding.planNameFromRow(widget.plan, isAr: _isAr);
     final paymentMethods = PaymentMethodManager.selectableMethods(

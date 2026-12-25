@@ -4,6 +4,22 @@ BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '15s';
 
+-- Populate a test database with one existing owner before this rehearsal.
+CREATE TEMP TABLE retained_access ON COMMIT DROP AS
+SELECT s.id, s.user_id, s.plan_id, s.status, s.ends_at, s.end_date, s.is_lifetime
+FROM public.user_subscriptions s JOIN public.subscription_plans p ON p.id = s.plan_id
+WHERE p.sort_order = 15 AND p.user_type = 'individual'
+  AND s.status = 'active' AND s.is_lifetime
+  AND NOT coalesce(s.is_topup, false) AND NOT coalesce(s.is_trial, false);
+
+DO $$
+BEGIN
+  IF (SELECT count(DISTINCT user_id) FROM retained_access) <> 1 THEN
+    RAISE EXCEPTION 'expected exactly one existing owner; review before proceeding';
+  END IF;
+END;
+$$;
+
 CREATE TEMP TABLE credit_snapshot ON COMMIT DROP AS
 SELECT id, is_active, price_monthly, plan_program
 FROM public.subscription_plans WHERE sort_order IN (16, 23, 24);
@@ -55,6 +71,11 @@ EXECUTE FUNCTION public.reject_retired_subscription_plan();
 DO $$
 DECLARE retired uuid;
 BEGIN
+  IF EXISTS (
+    SELECT * FROM retained_access EXCEPT
+    SELECT id, user_id, plan_id, status, ends_at, end_date, is_lifetime
+    FROM public.user_subscriptions
+  ) THEN RAISE EXCEPTION 'existing subscription changed'; END IF;
   SELECT id INTO STRICT retired FROM public.subscription_plans
     WHERE user_type = 'individual' AND sort_order = 15 LIMIT 1;
   BEGIN

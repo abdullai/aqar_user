@@ -15,7 +15,7 @@ Map<String, dynamic> taxSettingsPatch(Map<String, dynamic> patch) {
 }
 
 Map<String, dynamic> taxSettingsResult(dynamic raw, String rateKey) {
-  if (raw is Map) {
+  if (raw is Map && raw.keys.every((key) => key is String)) {
     if (raw['ok'] == false) {
       return {'ok': false, 'error': raw['error'] ?? 'save_failed'};
     }

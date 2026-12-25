@@ -3,7 +3,9 @@
 These are requested rules, not a claim that they are implemented:
 
 - Monthly and yearly subscriptions may renew only with explicit consent.
-  Exclude retired main plan 15. Single-operation credits must never renew.
+  Exclude plan 15 from sale and renewal. Keep the original owner's active
+  entitlement, without a catalog card or a disabled purchase option.
+  Single-operation credits must never renew.
 - Charge at the due time, stop future charges after cancellation, and prevent
   duplicate or concurrent charges for the same subscription period.
 - Confirm payment server-side before granting a paid period. Keep invoice,

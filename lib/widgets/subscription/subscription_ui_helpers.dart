@@ -7,10 +7,16 @@ import '../../services/subscription_service.dart';
 
 /// عناصر واجهة مشتركة لصفحات الاشتراك والدفع — تواريخ، جداول، وأسعار.
 abstract final class SubscriptionUiHelpers {
-  static Widget unavailablePlan(bool isAr) => Scaffold(
-        appBar: AppBar(),
-        body: Center(child: Text(isAr ? 'الباقة غير متاحة' : 'Plan unavailable')),
-      );
+  // Old navigation entries can outlive a catalog refresh.
+  static Widget dismissRetiredRoute(BuildContext context) {
+    final route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && route?.isCurrent == true) {
+        Navigator.of(context).maybePop();
+      }
+    });
+    return const SizedBox.shrink();
+  }
 
   static const _denseTextStyle = TextStyle(
     fontWeight: FontWeight.w800,
@@ -80,7 +86,7 @@ abstract final class SubscriptionUiHelpers {
 
   /// اشتراك متكرر (شهري/سنوي) — ليس «مرة واحدة».
   static bool isRecurringSubscription(Map<String, dynamic>? row) {
-    if (row == null) return false;
+    if (row == null || SubscriptionService.hasRetainedAccess(row)) return false;
     final p = '${row['period'] ?? ''}'.trim().toLowerCase();
     return p == 'monthly' || p == 'yearly';
   }
@@ -147,7 +153,8 @@ abstract final class SubscriptionUiHelpers {
     required bool Function(Map<String, dynamic>? row) inPaidPeriod,
     required int Function(Map<String, dynamic> plan) planSortOrder,
   }) {
-    if (currentRow == null || !inPaidPeriod(currentRow)) return false;
+    if (currentRow == null || !inPaidPeriod(currentRow) ||
+        SubscriptionService.hasRetainedAccess(currentRow)) return false;
     final curStatus = '${currentRow['status'] ?? ''}'.trim().toLowerCase();
     if (curStatus != 'active') return false;
     final curId = '${currentRow['plan_id'] ?? ''}'.trim();
