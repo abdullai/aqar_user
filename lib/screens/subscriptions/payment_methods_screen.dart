@@ -7,6 +7,7 @@ import 'package:aqar_user/widgets/aqar_text_field.dart';
 import '../../core/navigation/payment_overlay_route.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/payment_card_manager.dart';
+import '../../core/payment/payment_account_guard.dart';
 import '../../services/payment_service.dart';
 import '../../widgets/app_shimmer.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
@@ -23,8 +24,10 @@ class PaymentMethodsScreen extends StatefulWidget {
   State<PaymentMethodsScreen> createState() => _PaymentMethodsScreenState();
 }
 
-class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
+class _PaymentMethodsScreenState extends State<PaymentMethodsScreen>
+    with PaymentAccountGuard<PaymentMethodsScreen> {
   final _cardManager = PaymentCardManager();
+  int _loadGeneration = 0;
   bool _loading = true;
   List<Map<String, dynamic>> _cards = [];
 
@@ -40,9 +43,9 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
   Future<void> _load({bool silent = false}) async {
     if (!silent && _cards.isEmpty) setState(() => _loading = true);
-    await _cardManager.purgeMockCards();
+    final generation = ++_loadGeneration;
     final c = await _cardManager.getSavedCards();
-    if (!mounted) return;
+    if (!mounted || !paymentAccountActive || generation != _loadGeneration) return;
     setState(() {
       _cards = c;
       _loading = false;
@@ -235,6 +238,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!paymentAccountActive) return accountChangedView(_isAr);
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
 

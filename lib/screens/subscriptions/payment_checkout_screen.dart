@@ -32,6 +32,8 @@ import '../../core/subscription/subscription_billing_context.dart';
 import '../../core/utils/app_money.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/billing_transaction_repository.dart';
+import '../../core/payment/card_selection.dart';
+import '../../core/payment/payment_account_guard.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
 import '../../widgets/app_logo_loading.dart';
@@ -81,11 +83,13 @@ class PaymentCheckoutScreen extends StatefulWidget {
   State<PaymentCheckoutScreen> createState() => _PaymentCheckoutScreenState();
 }
 
-class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
+class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
+    with PaymentAccountGuard<PaymentCheckoutScreen> {
   final _pay = PaymentService(Supabase.instance.client);
   final _sub = SubscriptionService(Supabase.instance.client);
   final _auth = LocalAuthentication();
 
+  int _loadGeneration = 0;
   bool _loading = true;
   bool _paying = false;
   bool _completionRequestInProgress = false;
@@ -706,39 +710,23 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   Future<void> _loadCards() async {
-    setState(() => _loading = true);
-    if (PaymentService.useMoyasarLiveFlow) {
-      await _pay.purgeMockSavedCards();
-    }
-    var c = await _pay.getSavedCards();
-    c = c
+    final generation = ++_loadGeneration;
+    if (_cards.isEmpty && !_loading) setState(() => _loading = true);
+    final cards = await _pay.getSavedCards();
+    if (!mounted || !paymentAccountActive || generation != _loadGeneration) return;
+    final c = cards
         .where((row) => !PaymentService.isMockCardToken(row['card_token']))
         .toList();
-    if (!mounted) return;
-    String? sel;
-    for (final row in c) {
-      if (row['is_default'] == true && PaymentService.canChargeSavedCard(row)) {
-        sel = '${row['id']}';
-        break;
-      }
-    }
-    sel ??= () {
-      for (final row in c) {
-        if (PaymentService.canChargeSavedCard(row)) return '${row['id']}';
-      }
-      return null;
-    }();
-    var mode = c.any(PaymentService.canChargeSavedCard) ? 'saved' : 'new';
-    if (mounted) {
-      final flow = SmartPaymentFlow(
-        context: context,
-        isAr: _isAr,
-        hasSavedCards: c.isNotEmpty,
-        savedCardReady: c.any(PaymentService.canChargeSavedCard),
-      );
-      mode = flow.resolveDefaultMode();
-      mode = PaymentCheckoutPlatform.normalizeMode(context, mode);
-    }
+    final sel = selectChargeableCard(c, PaymentService.canChargeSavedCard,
+        preferred: _selectedCardId);
+    final flow = SmartPaymentFlow(
+      context: context,
+      isAr: _isAr,
+      hasSavedCards: c.isNotEmpty,
+      savedCardReady: sel != null,
+    );
+    final mode = PaymentCheckoutPlatform.normalizeMode(
+        context, flow.resolveDefaultMode());
     setState(() {
       _cards = c;
       _selectedCardId = sel;
@@ -833,23 +821,17 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   String? _resolvedSavedCardId() {
-    if (_cards.isEmpty) return null;
     if (_mode == 'mada_pay') {
-      final madaCards = _cards
-          .where((c) => '${c['card_scheme']}'.toLowerCase() == 'mada')
-          .toList();
-      if (madaCards.isNotEmpty) {
-        if (_selectedCardId != null &&
-            madaCards.any((c) => '${c['id']}' == _selectedCardId)) {
-          return _selectedCardId;
-        }
-        return '${madaCards.first['id']}';
-      }
+      return selectChargeableCard(
+        _cards.where((row) => row['card_scheme']?.toString().toLowerCase() == 'mada'),
+        PaymentService.canChargeSavedCard,
+        preferred: _selectedCardId,
+      );
     }
-    if (_selectedCardId != null && _selectedCardId!.trim().isNotEmpty) {
-      return _selectedCardId;
-    }
-    return '${_cards.first['id']}';
+    final row = _cardRowById(_selectedCardId);
+    return row != null && PaymentService.canChargeSavedCard(row)
+        ? _selectedCardId
+        : null;
   }
 
   Future<Map<String, dynamic>> _payWithSavedCardMoyasar({
@@ -1156,6 +1138,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   Future<void> _payWithWalletMode(String mode) async {
+    if (!paymentAccountActive) return;
     if (_paying || _completionRequestInProgress || _payLockedByPromoIntent) {
       return;
     }
@@ -1274,7 +1257,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   }
 
   Future<void> _complete() async {
-    if (_completionRequestInProgress ||
+    if (!paymentAccountActive ||
+        _completionRequestInProgress ||
         _paying ||
         SubscriptionService.isRetiredPlan(widget.plan)) {
       return;
@@ -1407,11 +1391,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       );
       if (added != true || !mounted) return;
       await _loadCards();
-      if (_cards.isEmpty) return;
-      setState(() {
-        _mode = 'saved';
-        _selectedCardId = '${_cards.first['id']}';
-      });
+      if (!mounted || _selectedCardId == null) return;
+      setState(() => _mode = 'saved');
       AppNotice.offer(
         context,
         SnackBar(
@@ -1865,6 +1846,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!paymentAccountActive) return accountChangedView(_isAr);
     final t = AppLocalizations.of(context)!;
     if (SubscriptionService.isRetiredPlan(widget.plan)) {
       return SubscriptionUiHelpers.dismissRetiredRoute(context);
@@ -2169,18 +2151,15 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                                     value: _mode == 'saved' &&
                                         (_selectedCardId ?? '').isNotEmpty,
                                     onChanged: (checked) {
-                                      Map<String, dynamic>? pick;
-                                      for (final raw in _cards) {
-                                        if (PaymentService.isCardExpired(raw)) {
-                                          continue;
-                                        }
-                                        pick = raw;
-                                        break;
-                                      }
+                                      final pick = selectChargeableCard(
+                                        _cards,
+                                        PaymentService.canChargeSavedCard,
+                                        preferred: _selectedCardId,
+                                      );
                                       setState(() {
                                         if (checked == true && pick != null) {
                                           _mode = 'saved';
-                                          _selectedCardId = '${pick['id']}';
+                                          _selectedCardId = pick;
                                         } else {
                                           _mode = 'new';
                                           _selectedCardId = null;

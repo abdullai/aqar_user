@@ -441,30 +441,6 @@ class PaymentService {
     }
   }
 
-  /// يحذف البطاقات الوهمية (mock_*) — لا تصلح للدفع عبر ميسّر.
-  Future<int> purgeMockSavedCards() async {
-    final uid = _user?.id;
-    if (uid == null) return 0;
-    try {
-      final rows =
-          await _sb.from(_cards).select('id,card_token').eq('user_id', uid);
-      var n = 0;
-      for (final row in rows as List) {
-        final m = Map<String, dynamic>.from(row as Map);
-        if (!isMockCardToken(m['card_token'])) continue;
-        await _sb
-            .from(_cards)
-            .delete()
-            .eq('id', '${m['id']}')
-            .eq('user_id', uid);
-        n++;
-      }
-      return n;
-    } catch (_) {
-      return 0;
-    }
-  }
-
   /// فحص ترابط إعدادات ميسّر على الخادم (بدون كشف الأسرار).
   Future<Map<String, dynamic>> checkMoyasarServerHealth() async {
     try {
@@ -647,6 +623,7 @@ class PaymentService {
     final uid = _user?.id;
     if (uid == null) return [];
     await PaymentSecurity.isolateForUid(uid);
+    if (_user?.id != uid) return [];
     var rows = <Map<String, dynamic>>[];
     try {
       final remote = await _sb
@@ -659,8 +636,12 @@ class PaymentService {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
     } catch (_) {}
-    if (!allowDevelopmentMockCards) return rows;
-    return [...await _readDevelopmentCards(uid), ...rows];
+    if (_user?.id != uid) return [];
+    if (allowDevelopmentMockCards) {
+      rows.insertAll(0, await _readDevelopmentCards(uid));
+    }
+    if (_user?.id != uid) return [];
+    return rows.where((row) => row['user_id'] == uid).toList();
   }
 
   /// هل البطاقة المحفوظة تستخدم رمزاً وهمياً (mock) وليس رمز ميسّر؟

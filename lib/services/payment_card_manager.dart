@@ -120,12 +120,4 @@ class PaymentCardManager {
       if (kDebugMode) debugPrint('[PaymentCardManager] cache failed: $e');
     }
   }
-
-  /// يُنظّف البطاقات الوهمية قبل عرض القائمة.
-  Future<void> purgeMockCards() async {
-    if (PaymentService.useMoyasarLiveFlow &&
-        !PaymentService.allowDevelopmentMockCards) {
-      await _pay.purgeMockSavedCards();
-    }
-  }
 }
