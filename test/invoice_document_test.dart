@@ -9,8 +9,75 @@ import 'package:aqar_user/core/utils/app_money.dart';
 import 'package:aqar_user/services/billing_transaction_repository.dart';
 import 'package:aqar_user/services/invoice_service.dart';
 import 'package:aqar_user/services/payment_service.dart';
+import 'package:aqar_user/core/tax/vat_engine.dart';
+import 'package:aqar_user/core/tax/zatca_qr.dart';
 
 void main() {
+  group('Independent VAT engine', () {
+    test('exclusive 100 SAR at 15 percent is 15 plus 115', () {
+      final q = VatEngine.calculate(
+        taxableHalalas: 10000,
+        discountHalalas: 0,
+        vatRateBasisPoints: 1500,
+        taxInclusive: false,
+      );
+      expect(q.baseHalalas, 10000);
+      expect(q.vatHalalas, 1500);
+      expect(q.grossHalalas, 11500);
+    });
+
+    test('inclusive 115 SAR splits to 100 and 15', () {
+      final q = VatEngine.calculate(
+        taxableHalalas: 11500,
+        discountHalalas: 0,
+        vatRateBasisPoints: 1500,
+        taxInclusive: true,
+      );
+      expect(q.baseHalalas, 10000);
+      expect(q.vatHalalas, 1500);
+      expect(q.grossHalalas, 11500);
+    });
+
+    test('20 SAR discount leaves 80 taxable and 12 VAT', () {
+      final q = VatEngine.calculate(
+        taxableHalalas: 10000,
+        discountHalalas: 2000,
+        vatRateBasisPoints: 1500,
+        taxInclusive: false,
+      );
+      expect(q.baseHalalas, 8000);
+      expect(q.vatHalalas, 1200);
+      expect(q.grossHalalas, 9200);
+    });
+
+    test('real-estate 5 percent calculation is isolated', () {
+      final vat = VatEngine.calculate(
+        taxableHalalas: 10000,
+        discountHalalas: 0,
+        vatRateBasisPoints: 500,
+        taxInclusive: false,
+      );
+      expect(vat.vatHalalas, 500);
+      expect(vat.grossHalalas, 10500);
+    });
+
+    test('VAT number structural validation rejects malformed values', () {
+      expect(VatEngine.hasValidSaudiVatNumber('310122393500003'), isTrue);
+      expect(VatEngine.hasValidSaudiVatNumber('123456789012345'), isFalse);
+    });
+
+    test('TLV QR encodes the five supported base fields', () {
+      final qr = ZatcaQr.tlvBase64(
+        sellerName: 'Aqar',
+        vatNumber: '310122393500003',
+        issuedAtUtc: '2026-12-25T05:30:25Z',
+        grossHalalas: 11500,
+        vatHalalas: 1500,
+      );
+      expect(qr, isNotEmpty);
+      expect(qr, isNot(contains('cvv')));
+    });
+  });
   group('InvoiceDocument official number', () {
     test('uses per-user sequence and never falls back to UUID', () {
       const uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';

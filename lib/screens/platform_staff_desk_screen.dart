@@ -43,6 +43,7 @@ import '../widgets/pdf_print_preview_overlay.dart';
 import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
 import '../widgets/subscription_staff_reports_panel.dart';
+import '../widgets/vat_admin_tab.dart';
 import '../widgets/support/support_labeled_table.dart';
 import 'platform_notification_proposals_screen.dart';
 
@@ -287,9 +288,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     var notificationProposalCaps = <String, bool>{};
     if (p['is_staff'] == true) {
       try {
-        notificationProposalCaps = await PlatformNotificationProposalsService(
-                Supabase.instance.client)
-            .capabilities();
+        notificationProposalCaps =
+            await PlatformNotificationProposalsService(Supabase.instance.client)
+                .capabilities();
       } catch (_) {
         // Hide this entry until its permissions can be verified.
       }
@@ -4253,6 +4254,15 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             icon: Icons.payments_outlined,
             label: l10n.opsDeskTabBilling,
             page: _billingTab(l10n, fees),
+          ),
+        if (_isOwner || _canFinance)
+          (
+            id: 'vat',
+            icon: Icons.receipt_long_outlined,
+            label: _isAr
+                ? 'ضريبة القيمة المضافة والفوترة الإلكترونية'
+                : 'VAT and e-invoicing',
+            page: VatAdminTab(service: _acct, isAr: _isAr),
           ),
         if (_isOwner || _canGrant)
           (

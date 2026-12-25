@@ -170,9 +170,8 @@ serve(async (req) => {
   }
 
   const svc = createClient(supabaseUrl, serviceKey);
-  await svc.rpc("subscription_expire_due");
   const now = new Date();
-  const soon = new Date(now.getTime() + 36 * 3600 * 1000).toISOString();
+  const dueAt = now.toISOString();
   const past = new Date(now.getTime() - 14 * 24 * 3600 * 1000).toISOString();
 
   const { data: subs, error: qErr } = await svc
@@ -180,7 +179,7 @@ serve(async (req) => {
     .select("id,user_id,plan_id,period,is_lifetime,ends_at,status,auto_renew")
     .eq("auto_renew", true)
     .eq("status", "active")
-    .lte("ends_at", soon)
+    .lte("ends_at", dueAt)
     .gt("ends_at", past)
     .limit(20);
 
@@ -202,6 +201,29 @@ serve(async (req) => {
     }
     if (!period) {
       results.push({ subscription_id: subId, skipped: "non_renewable_period" });
+      continue;
+    }
+
+    const periodStart = String(s.ends_at ?? "").trim();
+    if (!periodStart) {
+      results.push({ subscription_id: subId, skipped: "missing_due_date" });
+      continue;
+    }
+    const periodStartDate = new Date(periodStart);
+    if (!Number.isFinite(periodStartDate.getTime())) {
+      results.push({ subscription_id: subId, skipped: "invalid_due_date" });
+      continue;
+    }
+    const periodEndDate = period === "yearly"
+      ? new Date(Date.UTC(periodStartDate.getUTCFullYear() + 1, periodStartDate.getUTCMonth(), periodStartDate.getUTCDate(), periodStartDate.getUTCHours(), periodStartDate.getUTCMinutes(), periodStartDate.getUTCSeconds()))
+      : new Date(Date.UTC(periodStartDate.getUTCFullYear(), periodStartDate.getUTCMonth() + 1, periodStartDate.getUTCDate(), periodStartDate.getUTCHours(), periodStartDate.getUTCMinutes(), periodStartDate.getUTCSeconds()));
+    const { data: claim } = await svc.rpc("claim_subscription_renewal_period", {
+      p_subscription_id: subId,
+      p_period_start: periodStartDate.toISOString(),
+      p_period_end: periodEndDate.toISOString(),
+    });
+    if (!claim || claim.ok !== true || claim.claimed !== true) {
+      results.push({ subscription_id: subId, skipped: "period_claimed" });
       continue;
     }
 
@@ -340,13 +362,15 @@ serve(async (req) => {
       }
     } catch (e) {
       await svc.from("billing_transactions").update({
-        status: "failed",
-        gateway_response: { network_error: String(e) },
-        completed_at: new Date().toISOString(),
+        gateway_response: {
+          network_error: "gateway_response_unknown",
+          network_error_detail: String(e).slice(0, 500),
+          requires_gateway_reconciliation: true,
+        },
       }).eq("id", billingId).eq("status", "pending");
       await svc.from("user_subscriptions").update({
         auto_renew_last_failure_at: new Date().toISOString(),
-        auto_renew_last_failure_reason: "moyasar_network",
+        auto_renew_last_failure_reason: "moyasar_response_unknown",
       }).eq("id", subId);
       await notifyAutoRenewFailed(svc, userId, subId, billingId, "network");
       results.push({ subscription_id: subId, billing_id: billingId, error: "network" });

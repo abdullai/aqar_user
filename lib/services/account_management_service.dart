@@ -752,4 +752,73 @@ class AccountManagementService {
     }
     return const {'ok': false};
   }
+
+  Future<Map<String, dynamic>> getVatSettings() async {
+    try {
+      final raw = await _client.rpc('get_vat_settings');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return const {'ok': false};
+  }
+
+  Future<List<Map<String, dynamic>>> getVatServiceClassifications() async {
+    try {
+      final raw = await _client.rpc('get_vat_service_classifications');
+      if (raw is List) {
+        return raw
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<Map<String, dynamic>> upsertVatSettings(
+    Map<String, dynamic> patch,
+  ) async {
+    try {
+      final raw = await _client.rpc(
+        'upsert_vat_settings',
+        params: {'p_patch': patch},
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return {'ok': false, 'error': 'bad_response'};
+  }
+
+  Future<Map<String, dynamic>> upsertVatServiceClassification({
+    required String serviceKey,
+    required String taxCategory,
+  }) async {
+    try {
+      final raw = await _client.rpc(
+        'upsert_vat_service_classification',
+        params: {
+          'p_service_key': serviceKey,
+          'p_tax_category': taxCategory,
+        },
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return {'ok': false, 'error': 'bad_response'};
+  }
 }

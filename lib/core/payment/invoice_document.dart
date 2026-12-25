@@ -2,6 +2,7 @@ import '../branding/app_branding.dart';
 import '../subscription/card_scheme.dart';
 import '../utils/app_money.dart';
 import 'invoice_copy.dart';
+import '../tax/zatca_qr.dart';
 
 /// عرض فاتورة رسمي فوق صف [billing_transactions] — بدون أرقام تقنية للمستخدم.
 class InvoiceDocument {
@@ -369,6 +370,19 @@ class InvoiceDocument {
 
   /// QR تحقق تجاري: رقم الفاتورة الرسمي فقط — بلا UUID أو بيانات بطاقة.
   String get qrPayload {
+    final seller = '${row['seller_legal_name_ar'] ?? ''}'.trim();
+    final taxNumber = '${row['seller_vat_number'] ?? ''}'.trim();
+    final issued = occurredAt?.toUtc().toIso8601String() ?? '';
+    if (seller.isNotEmpty && taxNumber.isNotEmpty) {
+      final tlv = ZatcaQr.tlvBase64(
+        sellerName: seller,
+        vatNumber: taxNumber,
+        issuedAtUtc: issued,
+        grossHalalas: (amount * 100).round(),
+        vatHalalas: (vat * 100).round(),
+      );
+      if (tlv.isNotEmpty) return tlv;
+    }
     final b = StringBuffer();
     b.writeln(AppBranding.invoiceLetterheadBrandName(isAr: isAr));
     b.writeln(isAr ? 'فاتورة' : 'INVOICE');
