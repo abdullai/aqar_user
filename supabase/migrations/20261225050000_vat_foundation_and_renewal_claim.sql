@@ -333,6 +333,91 @@ AS $$
   ), '{}'::jsonb);
 $$;
 
+CREATE OR REPLACE FUNCTION public.validate_payment_intent(
+  p_plan_id uuid,
+  p_period text,
+  p_amount_sar numeric,
+  p_with_auto_pay boolean DEFAULT false,
+  p_upgrade_subscription_id uuid DEFAULT NULL,
+  p_idempotency_key text DEFAULT NULL,
+  p_promo_code text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_can jsonb;
+  v_offer jsonb;
+  v_expected numeric(10,2);
+  v_diff numeric(10,2);
+  v_rate jsonb;
+  v_sort int := 0;
+  v_addon boolean := false;
+  v_hold jsonb;
+  v_assert jsonb;
+  v_period text := public._normalize_billing_period(p_period);
+  v_pid uuid;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'auth_required');
+  END IF;
+  v_assert := public.subscription_assert_plan_allowed(v_uid,p_plan_id);
+  IF coalesce((v_assert->>'ok')::boolean,false) IS DISTINCT FROM true THEN
+    RETURN jsonb_build_object('ok',false,'error',coalesce(v_assert->>'error','plan_account_mismatch'),'detail',v_assert);
+  END IF;
+  v_rate := public._payment_rate_limit_check(v_uid,'subscribe',10,10);
+  IF coalesce((v_rate->>'allowed')::boolean,false) IS FALSE THEN
+    RETURN jsonb_build_object('ok',false,'error','rate_limited','retry_after_minutes',10);
+  END IF;
+  SELECT coalesce(sort_order,0) INTO v_sort FROM public.subscription_plans WHERE id=p_plan_id;
+  v_addon := coalesce(v_sort IN (11,12,13,21,22,23),false);
+  IF p_upgrade_subscription_id IS NULL THEN
+    v_can := public.subscription_can_subscribe(p_plan_id);
+    IF coalesce((v_can->>'can_subscribe')::boolean,false) IS FALSE THEN
+      IF NOT (v_addon AND coalesce(v_can->>'reason','') IN ('already_active_subscription','upgrade_only')) THEN
+        RETURN jsonb_build_object('ok',false,'error',coalesce(v_can->>'reason','not_allowed'),'detail',v_can);
+      END IF;
+    END IF;
+  END IF;
+  v_offer := public.quote_checkout_offer_with_vat(
+    p_plan_id,v_period,p_with_auto_pay,p_promo_code,p_upgrade_subscription_id,'subscribe_new'
+  );
+  IF coalesce((v_offer->>'ok')::boolean,false) IS DISTINCT FROM true THEN
+    RETURN v_offer;
+  END IF;
+  v_expected := coalesce((v_offer->>'final_amount')::numeric(10,2),0);
+  IF p_amount_sar IS NOT NULL THEN
+    v_diff := abs(round(coalesce(p_amount_sar,0)-v_expected,2));
+    IF v_diff>0.05 THEN
+      RETURN jsonb_build_object(
+        'ok',false,'error','amount_mismatch','submitted',p_amount_sar,
+        'expected',v_expected,'offer',v_offer
+      );
+    END IF;
+  END IF;
+  IF coalesce(v_offer->>'promo_code','')<>'' THEN
+    SELECT id INTO v_pid FROM public.subscription_promotions
+     WHERE lower(code)=lower(v_offer->>'promo_code') LIMIT 1;
+    IF v_pid IS NOT NULL THEN
+      v_hold:=public._promo_hold_for_user(v_pid,v_uid);
+      IF coalesce((v_hold->>'ok')::boolean,false) IS DISTINCT FROM true THEN
+        RETURN v_hold;
+      END IF;
+    END IF;
+  END IF;
+  RETURN jsonb_build_object(
+    'ok',true,'plan_id',p_plan_id,'period',v_period,
+    'with_auto_pay',coalesce((v_offer->>'show_auto_pay')::boolean,false),
+    'expected_amount',v_expected,'submitted_amount',p_amount_sar,
+    'offer',v_offer,'breakdown',v_offer->'breakdown','promo',v_offer->'promo',
+    'rate',v_rate,'addon',v_addon
+  );
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.quote_checkout_offer_with_vat(
   p_plan_id uuid,
   p_period text,
@@ -376,8 +461,11 @@ BEGIN
   v_base := coalesce((v_quote->>'base_price')::numeric,v_final);
   v_discount := coalesce((v_quote->>'discount_sar')::numeric,0);
   v_tax := public.calculate_vat_charge(v_service_key,v_base,v_discount);
+  v_final := coalesce((v_tax->>'gross_sar')::numeric, v_final);
 
   RETURN v_quote || jsonb_build_object(
+    'final_amount',v_final,
+    'vat_gross_sar',v_final,
     'vat_snapshot',v_tax->'snapshot',
     'vat_feature_enabled',coalesce(v_tax->>'feature_enabled','false')::boolean,
     'vat_tax_category',v_tax->>'tax_category',
@@ -453,11 +541,12 @@ BEGIN
 
   v_charge := public.calculate_vat_charge(
     v_service_key,
-    coalesce(NEW.amount,0),
-    coalesce(NEW.discount_sar,0)
+    greatest(coalesce(NEW.subtotal_sar, NEW.amount, 0),0),
+    greatest(coalesce(NEW.discount_sar,0),0)
   );
 
   NEW.vat_tax_classification := coalesce(v_charge->>'tax_category','not_classified');
+  NEW.vat_sar := coalesce((v_charge->>'vat_sar')::numeric,0);
   NEW.vat_snapshot := coalesce(v_charge->'snapshot','{}'::jsonb);
   NEW.seller_vat_number := (
     SELECT vat_number FROM public.vat_settings WHERE id
@@ -499,6 +588,7 @@ REVOKE ALL ON FUNCTION public.upsert_vat_settings(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.upsert_vat_service_classification(text,text,text,text,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.calculate_vat_charge(text,numeric,numeric) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.quote_checkout_offer_with_vat(uuid,text,boolean,text,uuid,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.validate_payment_intent(uuid,text,numeric,boolean,uuid,text,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.claim_subscription_renewal_period(uuid,timestamptz,timestamptz,uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_vat_settings() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_public_vat_snapshot() TO authenticated;
@@ -507,6 +597,7 @@ GRANT EXECUTE ON FUNCTION public.upsert_vat_settings(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_vat_service_classification(text,text,text,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_vat_charge(text,numeric,numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.quote_checkout_offer_with_vat(uuid,text,boolean,text,uuid,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.validate_payment_intent(uuid,text,numeric,boolean,uuid,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_subscription_renewal_period(uuid,timestamptz,timestamptz,uuid) TO service_role;
 
 COMMIT;
