@@ -2,6 +2,57 @@
 
 Last updated: 2026-12-25.
 
+## Existing owner exception, local commit 33f9203
+
+Keep the original active individual subscription for retired rank 15. Catalog
+and checkout eligibility are separate from entitlement. Cached plans are
+filtered and stale detail or checkout routes dismiss without an unavailable
+card. Access depends on a matching joined plan and subscription, not a
+hard-coded user ID. Verify the actual owner's record, inactive-plan RLS and
+account switching before deployment. The user reports one owner. The draft
+SQL checks that assumption and snapshots entitlements in a rollback-only run.
+No SQL was executed. Keep the earlier tax notes below for their history.
+
+Local evidence recorded on 2026-12-25:
+
+- Dart VM ran tool/check_subscription_access.dart (20 checks passed) and
+  tool/check_tax_settings.dart (19 checks passed), one at a time.
+- node scripts/verify_development.cjs passed the six helper and three
+  simulated renewal tests. No actual gateway, database or deployment.
+- A targeted Flutter run started with 514 MiB available and was stopped at
+  445 MiB. Flutter tests and analysis remain unverified. Resume with the
+  billing, photographer catalog and tax settings tests before full checks.
+
+## Tax administration: current checkpoint
+
+- The user reports successfully executing the SQL equivalent to
+  `20261225060000_real_estate_tax_platform_settings.sql`. This is a user
+  report, not independent verification of the database, environment, or
+  migration-history record. The applied status of the other local migrations,
+  including `20261225050000_vat_foundation_and_renewal_claim.sql`, is unknown.
+  Do not rerun or push migrations without reconciling the target schema and
+  history, and test changes in a verified non-production database first.
+- The two local tax administration tabs are not evidence of the requested
+  approval workflow. The reported real-estate SQL allows active platform
+  staff with `is_owner`, `can_grant`, or `can_finance` to update settings
+  directly, without owner approval. The local VAT migration has a similar
+  direct-write authorization pattern. Dedicated permissions, approval,
+  notifications, monitoring, reporting, printing, and export have not been
+  established end-to-end.
+- Both settings upsert RPCs in the local migrations return settings on
+  success, whereas their widgets check `result['ok'] == true`. Blank date
+  strings sent from the widgets may also fail SQL date/timestamp casts.
+  Fix and test the contracts alongside the authorization workflow; do not
+  assume an apparent save failure means the database was not changed.
+- Instant propagation, correct calculation across all clients and historical
+  invoices, VAT concealment when disabled, and ZATCA compliance are not
+  verified. The current QR implementation is not proof of phase-two
+  compliance. Do not treat either tax system as production-ready.
+- Available physical memory was approximately 216 MiB at this checkpoint,
+  below the 500 MB threshold. Heavy processes, database integration tests,
+  and release builds were deferred. No database or financial code was changed
+  in this checkpoint.
+
 ## Completed locally
 
 - `lib/services/subscription_service.dart` and

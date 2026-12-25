@@ -51,7 +51,8 @@ The check runs before each Flutter command, not continuously during it.
 
 The user removed the indefinite main plan from scope. Catalog rank 15 is
 excluded from Flutter selection, checkout, upgrades and renewal eligibility.
-An open-ended row no longer grants paid access through the Dart row helper.
+An open-ended row alone does not grant paid access. Commit 33f9203 preserves
+the existing owner's active, matching individual rank 15 entitlement.
 Do not erase historical invoices or confuse the shared SQL program code
 with operation credits at ranks 16, 23 and 24. The checkout period for those
 credits is one_time. Verify credit purchase, quota consumption and display
