@@ -23,31 +23,6 @@ abstract final class InAppOtpHandoff {
     return only.length >= len ? only.substring(0, len) : only;
   }
 
-  static String? codeFromNotificationRow(Map<String, dynamic> row) {
-    if (!allowDevelopmentOtp) return null;
-    final typeNorm = (row['type'] ?? '').toString().trim().toLowerCase();
-    if (typeNorm != 'otp') return null;
-
-    String code = '';
-    final data = row['data'];
-    if (data is Map) {
-      code = (data['code'] ?? '').toString().trim();
-    } else if (data != null) {
-      final s = data.toString();
-      final only = s.replaceAll(RegExp(r'\D'), '');
-      if (only.length >= otpLen) code = only.substring(0, otpLen);
-    }
-    if (code.isEmpty) {
-      final body = (row['body'] ?? '').toString();
-      final only = body.replaceAll(RegExp(r'\D'), '');
-      if (only.length >= otpLen) code = only.substring(0, otpLen);
-    }
-    return digitsFromAny(code);
-  }
-
-  static DateTime? createdAtOf(Map<String, dynamic> row) {
-    return DateTime.tryParse((row['created_at'] ?? '').toString());
-  }
 
   /// أحدث رمز OTP للمختبر في بيئة internal فقط عبر RPC peek — ليس من جدول الإشعارات.
   static Future<String?> fetchLatestCode({
@@ -56,7 +31,9 @@ abstract final class InAppOtpHandoff {
   }) async {
     if (!allowDevelopmentOtp) return null;
     try {
-      if (Supabase.instance.client.auth.currentSession == null) return null;
+      final auth = Supabase.instance.client.auth;
+      final uid = auth.currentUser?.id;
+      if (uid == null || auth.currentSession == null) return null;
       var id = (challengeId ?? '').trim();
       if (id.isEmpty) {
         final pending = await AuthChallengeService.readPending();
@@ -64,6 +41,7 @@ abstract final class InAppOtpHandoff {
       }
       if (id.isEmpty) return null;
       final peeked = await AuthChallengeService.peekDevCode(id);
+      if (auth.currentUser?.id != uid) return null;
       if (peeked != null && peeked.length >= otpLen) return peeked;
     } catch (_) {}
     return null;
@@ -75,15 +53,19 @@ abstract final class InAppOtpHandoff {
     List<int> delaysMs = const [0, 70, 160, 280, 450, 700, 1100],
   }) async {
     if (!allowDevelopmentOtp) return null;
+    final auth = Supabase.instance.client.auth;
+    final uid = auth.currentUser?.id;
+    if (uid == null) return null;
     for (final ms in delaysMs) {
       if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
+      if (auth.currentUser?.id != uid) return null;
       final code = await fetchLatestCode(
         notBeforeUtc: requestedAtUtc,
         challengeId: challengeId,
       );
       if (code != null && code.length >= otpLen) return code;
     }
-    return fetchLatestCode(challengeId: challengeId);
+    return null;
   }
 
   static Future<InAppOtpGreeting> fetchGreeting({required bool isAr}) async {

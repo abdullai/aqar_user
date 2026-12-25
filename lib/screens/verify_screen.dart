@@ -48,6 +48,8 @@ import '../services/session_tracking_service.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/auth/login_security_db.dart';
 import '../core/auth/in_app_otp_handoff.dart';
+import '../core/auth/otp_notice.dart';
+import '../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import '../core/auth/otp_autofill.dart';
 import '../core/auth/otp_pin_layout.dart';
 import '../core/shorts/shorts_feed_prefs.dart';
@@ -276,7 +278,7 @@ class _VerifyScreenState extends State<VerifyScreen>
     }
 
     await _resolveProfileUsername();
-    await _loadCachedValidCode();
+    await _clearLegacyOtpCache();
 
     if (_username.trim().isEmpty) {
       _toast(_isAr
@@ -459,7 +461,9 @@ class _VerifyScreenState extends State<VerifyScreen>
 
     final fromWidget = (widget.initialCode ?? '').trim();
     final fromArgs = ((args['code'] as String?)?.trim() ?? '');
-    final rawCode = fromWidget.isNotEmpty ? fromWidget : fromArgs;
+    final rawCode = allowDevelopmentOtp
+        ? (fromWidget.isNotEmpty ? fromWidget : fromArgs)
+        : '';
     final onlyCode = rawCode.replaceAll(RegExp(r'\D'), '');
     _expectedFromArgs = onlyCode.isNotEmpty;
     _expectedCode =
@@ -503,35 +507,19 @@ class _VerifyScreenState extends State<VerifyScreen>
     }
   }
 
-  Future<void> _loadCachedValidCode() async {
+  Future<void> _clearLegacyOtpCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      for (final keyU in _otpUsernameCandidates()) {
-        if (keyU.isEmpty) continue;
-        final code = prefs.getString('last_valid_otp_$keyU');
-        final timeStr = prefs.getString('last_valid_otp_time_$keyU');
-
-        if (code != null && timeStr != null) {
-          final time = DateTime.tryParse(timeStr);
-          if (time != null &&
-              DateTime.now().difference(time) < const Duration(minutes: 2)) {
-            return;
-          }
+      for (final key in _otpUsernameCandidates()) {
+        if (key.isEmpty) continue;
+        for (final prefix in ['last_valid_otp_', 'last_valid_otp_time_']) {
+          final name = '$prefix$key';
+          if (prefs.containsKey(name)) await prefs.remove(name);
         }
       }
-    } catch (_) {}
-  }
-
-  Future<void> _saveCachedValidCode(String code) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now().toIso8601String();
-      for (final keyU in _otpUsernameCandidates()) {
-        if (keyU.isEmpty) continue;
-        await prefs.setString('last_valid_otp_$keyU', code);
-        await prefs.setString('last_valid_otp_time_$keyU', now);
-      }
-    } catch (_) {}
+    } catch (_) {
+      // A storage failure must not prevent server verification.
+    }
   }
 
   Future<void> _loadPersistedTimerStateOnly() async {
@@ -832,24 +820,18 @@ class _VerifyScreenState extends State<VerifyScreen>
     }
 
     try {
-      final ok = await AuthService.requestOtp(u);
-      if (!ok) {
-        _toast(_isAr ? 'تعذر إرسال إشعار الرمز' : 'Failed to send in-app code');
-      } else {
-        final pending = await AuthChallengeService.readPending();
-        if ((pending.challengeId ?? '').isNotEmpty) {
-          _challengeId = pending.challengeId!;
-        }
-        final peeked = await InAppOtpHandoff.pollLatestCode(
-          requestedAtUtc: DateTime.now().toUtc(),
-          challengeId: _challengeId,
-        );
-        if (peeked != null && peeked.length >= _otpLen && mounted) {
-          onIncomingOtp(
-            peeked,
-            source: kDebugMode ? OtpSource.dev : OtpSource.inApp,
-          );
-        }
+      final result = await AuthService.requestOtpDetailed(u);
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != uid) return;
+      if (!result.ok) {
+        _toast(_isAr ? 'تعذر إرسال إشعار الرمز' : 'Failed to send verification code');
+        return;
+      }
+      _challengeId = (result.challengeId ?? '').trim();
+      if (result.expiresAt != null) _expiresAt = result.expiresAt!.toUtc();
+      final code = result.devCode;
+      if (allowDevelopmentOtp && code != null && code.length == _otpLen) {
+        setState(() => _expectedCode = code);
+        onIncomingOtp(code, source: OtpSource.dev);
       }
     } catch (_) {
       _toast(_isAr ? 'تعذر إرسال إشعار الرمز' : 'Failed to send in-app code');
@@ -857,6 +839,8 @@ class _VerifyScreenState extends State<VerifyScreen>
   }
 
   Future<void> _waitForFirstOtpOrFetchFallback() async {
+    final id = _challengeId;
+    if (!allowDevelopmentOtp || id.isEmpty) return;
     if (!await _ensureInternetOrShow()) return;
     if (_expectedCode.trim().isNotEmpty) return;
 
@@ -874,11 +858,11 @@ class _VerifyScreenState extends State<VerifyScreen>
         return;
       }
 
+      if (!mounted || id != _challengeId) return;
       await _fetchLatestOtpNotificationAndApply();
-      if (_expectedCode.trim().isNotEmpty) return;
-      final peeked = await InAppOtpHandoff.fetchLatestCode(
-        challengeId: _challengeId,
-      );
+      if (!mounted || id != _challengeId || _expectedCode.isNotEmpty) return;
+      final peeked = await InAppOtpHandoff.fetchLatestCode(challengeId: id);
+      if (id != _challengeId || _expectedCode.isNotEmpty) return;
       if (peeked != null && peeked.length >= _otpLen && mounted) {
         onIncomingOtp(
           peeked,
@@ -920,30 +904,21 @@ class _VerifyScreenState extends State<VerifyScreen>
   }
 
   Future<void> _fetchLatestOtpNotificationAndApply() async {
+    final auth = Supabase.instance.client.auth;
+    final uid = auth.currentUser?.id;
+    final id = _challengeId;
+    if (!allowDevelopmentOtp || uid == null || id.isEmpty) return;
     try {
-      // بلا جلسة: لا تطلب الجدول المحمي (كان يظهر 401 على /login بعد سقوط الجلسة).
-      if (Supabase.instance.client.auth.currentSession == null) return;
-      // الاعتماد على RLS: الصفوف المرئية فقط هي التي username يطابق users_profiles.
-      // تجنّب .eq('username', …) لأن أي اختلاف بسيط عن القيمة المخزنة يعيد صفراً ولا يظهر الرمز.
       final rows = await Supabase.instance.client
           .from('in_app_notifications')
-          .select('type, body, data, created_at')
+          .select('type,data,created_at,user_id')
+          .eq('user_id', uid)
+          .eq('type', 'otp')
           .order('created_at', ascending: false)
-          .limit(15);
-
-      if (!mounted) return;
-      if (rows.isNotEmpty) {
-        setState(() => _restApiFailureHint = null);
-      }
-
-      if (rows.isEmpty) return;
-      for (final raw in rows) {
-        final row = Map<String, dynamic>.from(raw as Map);
-        final typeNorm = (row['type'] ?? '').toString().trim().toLowerCase();
-        if (typeNorm != 'otp') continue;
-        _applyOtpFromRow(row,
-            source: kDebugMode ? OtpSource.dev : OtpSource.inApp);
-        return;
+          .limit(5);
+      if (!mounted || auth.currentUser?.id != uid || id != _challengeId) return;
+      for (final row in rows) {
+        if (_applyOtpFromRow(row)) return;
       }
     } on PostgrestException catch (e) {
       _noteVerifySupabaseFailure(e, where: 'in_app_notifications');
@@ -951,138 +926,49 @@ class _VerifyScreenState extends State<VerifyScreen>
   }
 
   void _listenOtpNotifications() {
-    if (_username.trim().isEmpty) {
-      if (kDebugMode) {
-        debugPrint('[VerifyScreen] Cannot listen OTP: username is empty');
-      }
-      return;
-    }
-
-    for (final ch in _notifChannels) {
-      try {
-        ch.unsubscribe();
-      } catch (_) {}
+    if (!allowDevelopmentOtp) return;
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    if (uid == null || uid.isEmpty) return;
+    for (final channel in _notifChannels) {
+      unawaited(client.removeChannel(channel));
     }
     _notifChannels.clear();
-
-    // اشتراك بعدة قيم username محتملة (ما كتبه المستخدم، ما في الملف، والرقم بعد التطبيع)
-    // حتى لا يُفوت Realtime إن اختلفت قليلاً عن ما خزّنه request_inapp_otp.
-    final seen = <String>{};
-    final candidates = <String>[];
-    for (final c in _otpUsernameCandidates()) {
-      final t = c.trim();
-      if (t.isEmpty || seen.contains(t)) continue;
-      seen.add(t);
-      candidates.add(t);
-    }
-
-    if (candidates.isEmpty) {
-      if (kDebugMode) {
-        debugPrint('[VerifyScreen] Cannot listen OTP: no username candidates');
-      }
-      return;
-    }
-
-    final listenCount = kIsWeb ? 1 : candidates.length;
-    for (var i = 0; i < listenCount; i++) {
-      final u = candidates[i];
-      final ch = Supabase.instance.client
-          .channel('verify_otp_inserts_${u}_${hashCode}_$i')
-          .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
-            schema: 'public',
-            table: 'in_app_notifications',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'username',
-              value: u,
-            ),
-            callback: (payload) {
-              final row = Map<String, dynamic>.from(payload.newRecord);
-              final typeNorm =
-                  (row['type'] ?? '').toString().trim().toLowerCase();
-              if (typeNorm != 'otp') return;
-              _applyOtpFromRow(
-                row,
-                source: kDebugMode ? OtpSource.dev : OtpSource.inApp,
-              );
-            },
-          )
-          .subscribe();
-      _notifChannels.add(ch);
-    }
+    final channel = client.channel('verify_otp_inserts_$hashCode')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'in_app_notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: uid,
+          ),
+          callback: (payload) {
+            if (mounted && client.auth.currentUser?.id == uid) {
+              _applyOtpFromRow(payload.newRecord);
+            }
+          },
+        ).subscribe();
+    _notifChannels.add(channel);
   }
 
-  void _applyOtpFromRow(Map<String, dynamic> row, {required OtpSource source}) {
-    final typeNorm = (row['type'] ?? '').toString().trim().toLowerCase();
-    if (typeNorm != 'otp') return;
-
-    String code = '';
-    DateTime? exp;
-
-    final data = row['data'];
-    if (data is Map) {
-      code = (data['code'] ?? '').toString().trim();
-      final expRaw = (data['expiresAt'] ?? '').toString().trim();
-      exp = DateTime.tryParse(expRaw);
-      final cid = (data['challengeId'] ?? '').toString().trim();
-      if (cid.isNotEmpty) _challengeId = cid;
-    } else if (data != null) {
-      final s = data.toString();
-      final only = s.replaceAll(RegExp(r'\D'), '');
-      if (only.length >= _otpLen) code = only.substring(0, _otpLen);
-      final m = RegExp(r'expiresAt"\s*:\s*"([^"]+)"').firstMatch(s);
-      if (m != null) exp = DateTime.tryParse(m.group(1) ?? '');
+  bool _applyOtpFromRow(Map<String, dynamic> row) {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (!mounted || !allowDevelopmentOtp || uid == null) return false;
+    final notice = readOtpNotice(row, userId: uid, challengeId: _challengeId,
+        now: DateTime.now().toUtc());
+    if (notice == null) return false;
+    if (notice.expiresAt != null) {
+      _expiresAt = notice.expiresAt;
+      _startOrResumeTimer();
+      unawaited(_persistTimerOnly());
     }
-
-    if (code.isEmpty) {
-      final body = (row['body'] ?? '').toString();
-      final only = body.replaceAll(RegExp(r'\D'), '');
-      if (only.length >= _otpLen) code = only.substring(0, _otpLen);
-    }
-
-    if (code.isEmpty) {
-      unawaited(() async {
-        final peeked = await InAppOtpHandoff.fetchLatestCode(
-          challengeId: _challengeId,
-        );
-        if (!mounted) return;
-        if (peeked != null && peeked.length >= _otpLen) {
-          onIncomingOtp(
-            peeked,
-            source: kDebugMode ? OtpSource.dev : source,
-          );
-        }
-      }());
-      if (exp != null) {
-        _expiresAt = exp.isUtc ? exp : exp.toUtc();
-        _startOrResumeTimer();
-      }
-      return;
-    }
-
-    if (exp != null) {
-      _expiresAt = (exp.isUtc ? exp : exp.toUtc());
-    } else {
-      _expiresAt =
-          DateTime.now().toUtc().add(const Duration(seconds: _maxSeconds));
-    }
-
-    _startOrResumeTimer();
-    _persistTimerOnly();
-
-    if (!mounted) return;
-
-    setState(() {
-      _expectedCode = code;
-      if (!_userTypedSomething) {
-        _otp = '';
-        _otpController.clear();
-        _error = false;
-      }
-    });
-
-    onIncomingOtp(code, source: source);
+    final code = notice.code;
+    if (code == null) return false;
+    setState(() => _expectedCode = code);
+    onIncomingOtp(code, source: OtpSource.dev);
+    return true;
   }
 
   Future<void> _playAndNotifyOtp(String code, OtpSource source) async {
@@ -1133,7 +1019,6 @@ class _VerifyScreenState extends State<VerifyScreen>
     _lastBannerAtMs = now;
 
     _safeAsync(() => _playAndNotifyOtp(code, source));
-    unawaited(Clipboard.setData(ClipboardData(text: code)));
     _showBanner(code: code, source: source);
   }
 
@@ -1702,7 +1587,6 @@ class _VerifyScreenState extends State<VerifyScreen>
       }
 
       await _resetOtpFailStateInDb();
-      await _saveCachedValidCode(c);
 
       final sb = Supabase.instance.client;
       final uid = sb.auth.currentUser?.id;
@@ -1866,6 +1750,7 @@ class _VerifyScreenState extends State<VerifyScreen>
       _otpController.clear();
       _userTypedSomething = false;
 
+      _challengeId = '';
       _expectedCode = '';
       _expiresAt =
           DateTime.now().toUtc().add(const Duration(seconds: _maxSeconds));
@@ -1878,6 +1763,7 @@ class _VerifyScreenState extends State<VerifyScreen>
     _startOrResumeTimer();
 
     await _requestOtpFromServer(force: true);
+    if (!mounted || _challengeId.isEmpty) return;
     await _waitForFirstOtpOrFetchFallback();
 
     _toast(_isAr ? 'تم إرسال إشعار برمز جديد' : 'A new in-app code was sent');

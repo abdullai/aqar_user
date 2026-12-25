@@ -15,6 +15,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import '../core/auth/auth_challenge_service.dart';
 import '../core/auth/in_app_otp_handoff.dart';
+import '../core/auth/otp_notice.dart';
 import '../core/auth/otp_autofill.dart';
 import '../core/auth/otp_pin_layout.dart';
 import '../core/auth/safe_sign_out_service.dart';
@@ -841,7 +842,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
 
   Timer? _timer;
   Timer? _bannerTimer;
-  Timer? _otpPollTimer;
+  final _otpOwner = Supabase.instance.client.auth.currentUser?.id ?? '';
   OverlayEntry? _bannerEntry;
 
   DateTime? _expiresAt;
@@ -909,7 +910,6 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   @override
   void dispose() {
     _timer?.cancel();
-    _otpPollTimer?.cancel();
     _removeBanner();
     _pulseController.dispose();
     _otpController.dispose();
@@ -954,7 +954,11 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   Future<void> _requestCode() async {
-    if (_sending) return;
+    if (_sending || _submitting || !_sameOtpOwner) return;
+    _removeBanner();
+    _challengeId = '';
+    _expectedCode = '';
+    _lastBannerCode = null;
     _otpRequestStartedAt = DateTime.now().toUtc().subtract(
           const Duration(seconds: 2),
         );
@@ -978,7 +982,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
       errHint = res.error;
       if (errHint != null && mounted) {
         await Future<void>.delayed(const Duration(seconds: 2));
-        if (!mounted) return;
+        if (!mounted || !_sameOtpOwner) return;
         res = await AuthService.requestOtpDetailed(widget.username)
             .timeout(const Duration(seconds: 22));
         errHint = res.error;
@@ -988,6 +992,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     }
     if (!mounted) return;
     setState(() => _sending = false);
+    if (!_sameOtpOwner) return;
 
     if (errHint != null || res == null || !res.ok) {
       _toast(_mapOtpSendError(errHint ?? res?.error));
@@ -1001,7 +1006,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
       _startTimer();
     }
 
-    if (allowDevelopmentOtp) await _receiveDevelopmentOtp(res.devCode);
+    if (allowDevelopmentOtp) unawaited(_receiveDevelopmentOtp(res.devCode));
     if (!mounted) return;
     _kickOtpKeyboard();
     final t = AppLocalizations.of(context);
@@ -1010,46 +1015,30 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   Future<void> _receiveDevelopmentOtp(String? devCode) async {
+    final request = _otpRequestStartedAt;
+    final id = _challengeId;
+    bool current() => mounted && request == _otpRequestStartedAt &&
+        id == _challengeId && _sameOtpOwner && _secondsLeftVn.value > 0;
     var code = InAppOtpHandoff.digitsFromAny(devCode);
-    if (code == null || code.length < _otpLen) {
-      code = await InAppOtpHandoff.pollLatestCode(
-        requestedAtUtc: _otpRequestStartedAt ?? DateTime.now().toUtc(),
-        challengeId: _challengeId,
-      );
+    // Sequential retries avoid stacking requests on slow connections.
+    for (var attempt = 0; attempt < 19 && current(); attempt++) {
+      if (code == null || code.length != _otpLen) {
+        if (id.isEmpty) return;
+        code = await InAppOtpHandoff.fetchLatestCode(challengeId: id);
+        if (!current()) return;
+        code ??= await _notificationCode(id, request);
+      }
+      if (!current()) return;
+      if (code != null && code.length == _otpLen) {
+        _onIncomingOtp(code);
+        return;
+      }
+      if (attempt < 18) await Future<void>.delayed(const Duration(seconds: 2));
     }
-    if (!mounted) return;
-    if (code != null && code.length >= _otpLen) {
-      _onIncomingOtp(code);
-    } else {
-      await _fetchLatestOtpAndAnnounce();
-    }
-    if (!mounted) return;
-    _startOtpPolling();
   }
 
-  void _startOtpPolling() {
-    _otpPollTimer?.cancel();
-    var ticks = 0;
-    _otpPollTimer = Timer.periodic(const Duration(seconds: 2), (t) async {
-      ticks++;
-      if (!mounted || ticks > 18) {
-        t.cancel();
-        _otpPollTimer = null;
-        return;
-      }
-      if (InAppOtpHandoff.digitsFromAny(_expectedCode)?.length == _otpLen) {
-        t.cancel();
-        _otpPollTimer = null;
-        return;
-      }
-      final code = await _resolveIncomingCode();
-      if (code != null && mounted) {
-        _onIncomingOtp(code);
-        t.cancel();
-        _otpPollTimer = null;
-      }
-    });
-  }
+  bool get _sameOtpOwner => _otpOwner.isNotEmpty &&
+      Supabase.instance.client.auth.currentUser?.id == _otpOwner;
 
   void _startTimer() {
     _timer?.cancel();
@@ -1064,6 +1053,8 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     final diff = exp.difference(DateTime.now().toUtc()).inSeconds;
     if (diff <= 0) {
       _timer?.cancel();
+      _expectedCode = '';
+      _removeBanner();
       // لا setState على الحوار كاملاً — كان يعيد بناء PinCode ويُفقد التركيز/اللصق على الويب.
       _secondsLeftVn.value = 0;
       return;
@@ -1071,94 +1062,25 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     _secondsLeftVn.value = diff;
   }
 
-  Future<String?> _resolveIncomingCode() async {
-    final peeked = await InAppOtpHandoff.fetchLatestCode(
-      challengeId: _challengeId,
-    );
-    if (peeked != null && peeked.length >= _otpLen) return peeked;
-    final row = await _latestOtpRow();
-    final fromRow = _codeFromRow(row);
-    if (fromRow != null && fromRow.length >= _otpLen) {
-      final exp = _expiryFromRow(row);
-      if (exp != null) {
-        _expiresAt = exp.isUtc ? exp : exp.toUtc();
-        _startTimer();
-      }
-      return fromRow;
-    }
-    return null;
-  }
-
-  Future<void> _fetchLatestOtpAndAnnounce() async {
-    const delays = <int>[0, 70, 160, 280, 450, 700, 1100];
-    for (final ms in delays) {
-      await Future<void>.delayed(Duration(milliseconds: ms));
-      if (!mounted) return;
-      final code = await _resolveIncomingCode();
-      if (code == null) continue;
-      _onIncomingOtp(code);
-      return;
-    }
-  }
-
-  Future<Map<String, dynamic>?> _latestOtpRow() async {
-    if (!allowDevelopmentOtp) return null;
+  Future<String?> _notificationCode(String id, DateTime? since) async {
+    if (!allowDevelopmentOtp || !_sameOtpOwner || since == null) return null;
     try {
-      final uid = Supabase.instance.client.auth.currentUser?.id;
-      if (uid == null || uid.isEmpty) return null;
-      var q = Supabase.instance.client
+      final rows = await Supabase.instance.client
           .from('in_app_notifications')
-          .select('type, body, data, created_at, user_id')
-          .eq('type', 'otp');
-      q = q.eq('user_id', uid);
-      final rows = await q
+          .select('type,data,created_at,user_id')
+          .eq('type', 'otp')
+          .eq('user_id', _otpOwner)
+          .gte('created_at', since.toIso8601String())
           .order('created_at', ascending: false)
           .limit(5)
-          .timeout(const Duration(seconds: 12));
-      final since = _otpRequestStartedAt;
-      for (final raw in rows as List) {
-        final row = Map<String, dynamic>.from(raw as Map);
-        if ((row['type'] ?? '').toString().toLowerCase() != 'otp') continue;
-        // تجاهل رموز دخول قديمة — كانت تغلق الحوار فوراً بعد الملء.
-        if (since != null) {
-          final created = DateTime.tryParse('${row['created_at'] ?? ''}');
-          if (created != null) {
-            final createdUtc = created.isUtc ? created : created.toUtc();
-            if (createdUtc.isBefore(since)) continue;
-          }
-        }
-        return row;
+          .timeout(const Duration(seconds: 6));
+      for (final row in rows) {
+        final notice = readOtpNotice(row, userId: _otpOwner,
+            challengeId: id, now: DateTime.now().toUtc(), requestedAt: since);
+        if (notice?.code != null) return notice?.code;
       }
-    } catch (_) {}
-    return null;
-  }
-
-  String? _codeFromRow(Map<String, dynamic>? row) {
-    if (row == null) return null;
-    final data = row['data'];
-    if (data is Map) {
-      final code =
-          (data['code'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
-      if (code.length >= _otpLen) return code.substring(0, _otpLen);
-    } else if (data != null) {
-      final only = data.toString().replaceAll(RegExp(r'\D'), '');
-      if (only.length >= _otpLen) return only.substring(0, _otpLen);
-    }
-    final body = (row['body'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
-    if (body.length >= _otpLen) return body.substring(0, _otpLen);
-    return null;
-  }
-
-  DateTime? _expiryFromRow(Map<String, dynamic>? row) {
-    if (row == null) return null;
-    final data = row['data'];
-    if (data is Map) {
-      return DateTime.tryParse((data['expiresAt'] ?? '').toString());
-    }
-    if (data != null) {
-      final m =
-          RegExp(r'expiresAt"\s*:\s*"([^"]+)"').firstMatch(data.toString());
-      if (m != null) return DateTime.tryParse(m.group(1) ?? '');
+    } catch (_) {
+      // The challenge RPC remains usable when notifications are offline.
     }
     return null;
   }
@@ -1174,7 +1096,6 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     _lastBannerCode = code;
     _lastBannerAtMs = now;
     _expectedCode = code;
-    unawaited(Clipboard.setData(ClipboardData(text: code)));
     unawaited(_playAndNotifyOtp());
     _showBanner(code);
   }
@@ -1211,7 +1132,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   void _showBanner(String code) {
-    if (!mounted) return;
+    if (!mounted || !_sameOtpOwner || code != _expectedCode) return;
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1413,9 +1334,9 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (_submitting || _sending || !_sameOtpOwner) return;
     final entered = _otpDigitsFromUi();
-    if (_secondsLeftVn.value <= 0) {
+    if (_challengeId.isEmpty || _secondsLeftVn.value <= 0) {
       AppHaptics.medium();
       setState(() => _error = true);
       _toast(_isAr
@@ -1434,10 +1355,10 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     try {
       final verified = await AuthChallengeService.verify(
         code: entered,
-        challengeId: _challengeId.isEmpty ? null : _challengeId,
+        challengeId: _challengeId,
         username: widget.username,
       );
-      if (!mounted) return;
+      if (!mounted || !_sameOtpOwner) return;
       if (!verified.ok) {
         AppHaptics.vibrate();
         final remaining = verified.remainingAttempts;

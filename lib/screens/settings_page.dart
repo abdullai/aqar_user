@@ -5526,6 +5526,9 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
   final TextEditingController _otpController = TextEditingController();
   Timer? _timer;
   String _challengeId = '';
+  final _otpOwner = Supabase.instance.client.auth.currentUser?.id;
+  bool get _sameOtpOwner =>
+      _otpOwner != null && Supabase.instance.client.auth.currentUser?.id == _otpOwner;
   String _expectedCode = '';
   String? _error;
   DateTime? _expiresAt;
@@ -5697,7 +5700,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
   }
 
   Future<void> _requestCode() async {
-    if (_sending) return;
+    if (_sending || _submitting || !_sameOtpOwner) return;
     _removeCodeBanner();
     setState(() {
       _sending = true;
@@ -5715,7 +5718,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
         username: widget.username,
         action: widget.action,
       ).timeout(const Duration(seconds: 22));
-      if (!mounted) return;
+      if (!mounted || !_sameOtpOwner) return;
       if (!challenge.ok ||
           !challenge.needsOtp ||
           (challenge.challengeId ?? '').isEmpty) {
@@ -5737,11 +5740,15 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
         requestedAtUtc: requestedAt,
         challengeId: id,
       );
-      if (!mounted) return;
+      if (!mounted || !_sameOtpOwner || _challengeId != id || _secondsLeft <= 0) {
+        return;
+      }
       if (code != null && code.length >= _otpLength) {
         setState(() => _expectedCode = code!.substring(0, _otpLength));
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _showCodeBanner(_expectedCode);
+          if (mounted && _sameOtpOwner && _challengeId == id && _secondsLeft > 0) {
+            _showCodeBanner(_expectedCode);
+          }
         });
       }
     } on TimeoutException {
@@ -5784,7 +5791,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
   }
 
   Future<void> _verifyCode() async {
-    if (_sending || _submitting) return;
+    if (_sending || _submitting || !_sameOtpOwner) return;
     if (_secondsLeft <= 0 || _challengeId.isEmpty) {
       setState(() {
         _error = widget.isAr
@@ -5814,7 +5821,7 @@ class _FastPinOtpDialogState extends State<_FastPinOtpDialog> {
       challengeId: _challengeId,
       action: widget.action,
     );
-    if (!mounted) return;
+    if (!mounted || !_sameOtpOwner) return;
     setState(() => _submitting = false);
     if (result.ok) {
       _timer?.cancel();

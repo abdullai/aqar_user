@@ -318,17 +318,32 @@ class AuthService {
     final canonical = await securityUsernameForDeviceFlow(u);
 
     try {
+      if (_sb.auth.currentUser?.id != uid) {
+        return const InAppOtpRequestResult(error: 'not_authenticated');
+      }
       final res = await _sb.rpc(
         'request_inapp_otp',
         params: {'p_username': canonical},
       );
+      if (_sb.auth.currentUser?.id != uid) {
+        return const InAppOtpRequestResult(error: 'not_authenticated');
+      }
+      if (res is Map && res['ok'] == false) {
+        return InAppOtpRequestResult(error: res['error']?.toString() ?? 'otp_failed');
+      }
+      final challengeId = _parseOtpChallengeId(res);
+      if (challengeId == null || challengeId.isEmpty) {
+        return const InAppOtpRequestResult(error: 'missing_challenge');
+      }
       await _logSecurity(
         username: canonical,
         action: 'otp_requested',
         success: true,
         details: '',
       );
-      final challengeId = _parseOtpChallengeId(res);
+      if (_sb.auth.currentUser?.id != uid) {
+        return const InAppOtpRequestResult(error: 'not_authenticated');
+      }
       final devCode = _parseOtpDevCode(res);
       await AuthChallengeService.persistPending(
         challengeId: challengeId,
