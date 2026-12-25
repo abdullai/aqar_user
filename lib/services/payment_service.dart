@@ -31,6 +31,7 @@ import '../core/session/account_role_cache.dart';
 import '../core/subscription/card_scheme.dart';
 import '../core/utils/app_money.dart';
 import '../core/workflow/listing_workflow.dart';
+import 'development_payment_settings.dart';
 import 'payment_gateway_mock.dart';
 
 /// مدفوعات + بطاقات محفوظة (توكنات). عند ضبط [MOYASAR_PUBLISHABLE_KEY] يُكمَل الدفع عبر ميسّر
@@ -70,8 +71,15 @@ class PaymentService {
     return k.startsWith('pk_test_') || k.startsWith('pk_live_');
   }
 
+  static bool get testPaymentsEnabled =>
+      kDebugMode && !kIsProd && DevelopmentPaymentSettings.instance.enabled;
+
+  static bool get testCardsVisible =>
+      testPaymentsEnabled && DevelopmentPaymentSettings.instance.cardsVisible;
+
   /// Free fake cards are for local UI testing only; they never enter checkout.
   static bool get allowDevelopmentMockCards {
+    if (!testCardsVisible) return false;
     if (!kDebugMode || kReleaseMode || kIsProd || useMoyasarLiveFlow) {
       return false;
     }
@@ -85,13 +93,14 @@ class PaymentService {
   /// بوابة وهمية للتجربة المحلية حتى تفعيل ميسّر.
   /// إنتاج (`PROD` / release): ممنوعة دائماً. Debug فقط وبلا مفتاح ميسّر.
   static bool get allowMockGateway {
+    if (!testPaymentsEnabled) return false;
     if (useMoyasarLiveFlow) return false;
     // إنتاج أو بناء إطلاق: ممنوع المحاكاة حتى لو غاب المفتاح.
     if (kIsProd || kReleaseMode) return false;
     final v = (dotenv.env['ALLOW_PAYMENT_MOCK'] ?? '').trim().toLowerCase();
     if (v == '0' || v == 'false' || v == 'no') return false;
     if (v == '1' || v == 'true' || v == 'yes') return kDebugMode;
-    return kDebugMode;
+    return false;
   }
 
   /// Local-only validation bypass for fake PAN entry; never active with Moyasar
@@ -241,6 +250,9 @@ class PaymentService {
     final callback = PaymentConfig.callbackUrl.trim();
     if (callback.isEmpty || callback.contains('example.com')) {
       throw StateError('MOYASAR_CALLBACK_URL missing or invalid');
+    }
+    if (isMoyasarTestMode && !testPaymentsEnabled) {
+      throw StateError('test_payments_disabled');
     }
     final key = moyasarPublishableKey;
     if (key == null || key.isEmpty) {
@@ -622,6 +634,7 @@ class PaymentService {
   Future<List<Map<String, dynamic>>> getSavedCards() async {
     final uid = _user?.id;
     if (uid == null) return [];
+    if (isMoyasarTestMode && !testCardsVisible) return [];
     await PaymentSecurity.isolateForUid(uid);
     if (_user?.id != uid) return [];
     var rows = <Map<String, dynamic>>[];
@@ -641,7 +654,9 @@ class PaymentService {
       rows.insertAll(0, await _readDevelopmentCards(uid));
     }
     if (_user?.id != uid) return [];
-    return rows.where((row) => row['user_id'] == uid).toList();
+    if (isMoyasarTestMode && !testCardsVisible) return [];
+    return rows.where((row) => row['user_id'] == uid &&
+        (allowDevelopmentMockCards || !isMockCardToken(row['card_token']))).toList();
   }
 
   /// هل البطاقة المحفوظة تستخدم رمزاً وهمياً (mock) وليس رمز ميسّر؟
@@ -709,6 +724,9 @@ class PaymentService {
     final uid = _user?.id;
     if (uid == null) return {'ok': false, 'error': 'auth'};
     try {
+      if (isMoyasarTestMode && !testCardsVisible) {
+        return Map<String, dynamic>.from(_mockGatewayBlocked);
+      }
       final res = await _sb.functions.invoke(
         chargeSavedCardFunction,
         body: {
@@ -805,11 +823,14 @@ class PaymentService {
     if (useMoyasarLiveFlow && !allowDevelopmentMockCards) {
       return {'ok': false, 'error': 'moyasar_cards_via_payment'};
     }
-    if (!allowMockGateway && !allowDevelopmentMockCards) {
+    if (!allowDevelopmentMockCards) {
       return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     if (!(await canAddMoreCards())) {
       return {'ok': false, 'error': 'max_cards_reached'};
+    }
+    if (_user?.id != uid || !allowDevelopmentMockCards) {
+      return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     final err = PaymentGatewayMock.mockValidateCard(
       cardNumberDigits: cardNumberDigits,
@@ -855,6 +876,9 @@ class PaymentService {
           'is_default': setDefault,
           'created_at': DateTime.now().toUtc().toIso8601String(),
         };
+        if (_user?.id != uid || !allowDevelopmentMockCards) {
+          return Map<String, dynamic>.from(_mockGatewayBlocked);
+        }
         cards.insert(0, row);
         await _writeDevelopmentCards(uid, cards);
         return {'ok': true, 'row': row, 'local_mock': true};
@@ -983,12 +1007,16 @@ class PaymentService {
   }) async {
     final uid = _user?.id;
     if (uid == null) return {'ok': false, 'error': 'auth'};
-    if (!useMoyasarLiveFlow && !allowMockGateway) {
+    // This legacy path produces a simulated receipt, never a gateway charge.
+    if (!allowMockGateway || !testCardsVisible) {
       return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     String? token = cardTokenDirect;
     if (token == null && cardId != null) {
       token = await _savedCardToken(uid, cardId);
+    }
+    if (uid != _user?.id || !allowMockGateway || !testCardsVisible) {
+      return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     if (token == null || token.isEmpty) {
       return {'ok': false, 'error': 'no_card'};
@@ -1016,6 +1044,9 @@ class PaymentService {
       return {'ok': false, 'error': e.toString()};
     }
     final txId = inserted['id']?.toString() ?? '';
+    if (_user?.id != uid || !allowMockGateway || !testCardsVisible) {
+      return Map<String, dynamic>.from(_mockGatewayBlocked);
+    }
     final ok = PaymentGatewayMock.mockProcessPayment(
       cardToken: token,
       amountKey: '${amount.toStringAsFixed(2)}_$currency',
@@ -1103,6 +1134,9 @@ class PaymentService {
     String? token = cardTokenDirect;
     if (token == null && cid.isNotEmpty) {
       token = await _savedCardToken(uid, cid);
+    }
+    if (uid != _user?.id || !allowMockGateway || !testCardsVisible) {
+      return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     if (token == null || token.isEmpty) {
       return {'ok': false, 'error': 'no_card'};
@@ -1202,7 +1236,7 @@ class PaymentService {
   }) async {
     final uid = _user?.id;
     if (uid == null) return {'ok': false, 'error': 'auth'};
-    if (!useMoyasarLiveFlow && !allowMockGateway) {
+    if (!allowMockGateway) {
       return Map<String, dynamic>.from(_mockGatewayBlocked);
     }
     Map<String, dynamic>? inserted;
@@ -1227,6 +1261,9 @@ class PaymentService {
       return {'ok': false, 'error': e.toString()};
     }
     final txId = inserted['id']?.toString() ?? '';
+    if (_user?.id != uid || !allowMockGateway) {
+      return Map<String, dynamic>.from(_mockGatewayBlocked);
+    }
     final ok = PaymentGatewayMock.mockWalletPay(walletKind: wallet);
     final gatewayId = PaymentGatewayMock.mockGatewayTransactionId();
     try {

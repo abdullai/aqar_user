@@ -4116,6 +4116,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Normal broadcasts skip anyone idle 90 days. Use the idle reminder to reach them by name or account type.';
 
   @override
+  String get opsDeskDevPaymentTitle => 'Test payments';
+
+  @override
+  String get opsDeskDevPaymentHint => 'The server must allow test mode first. Hiding test cards keeps them saved.';
+
+  @override
+  String get developmentPaymentDisabled => 'Test payments are disabled or their settings could not be verified.';
+
+  @override
+  String get opsDeskDevPaymentEnable => 'Allow test payments';
+
+  @override
+  String get opsDeskDevPaymentCards => 'Show test cards';
+
+  @override
+  String get opsDeskDevPaymentError => 'Could not confirm settings. Refresh before trying again.';
+
+  @override
   String get opsDeskWatchHint =>
       'Subscription and billing anomalies — export and print with finance permission.';
 

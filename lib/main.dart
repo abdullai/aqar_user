@@ -87,6 +87,7 @@ import 'services/user_session_coordination_service.dart';
 import 'services/user_install_session_service.dart';
 import 'services/session_manager.dart';
 import 'services/connectivity_guard.dart';
+import 'services/development_payment_settings.dart';
 import 'theme.dart';
 import 'core/theme/app_accent.dart';
 import 'core/theme/occasion_themes.dart';
@@ -451,6 +452,7 @@ Future<void> main() async {
     url: SupabaseConfig.supabaseUrl,
     anonKey: supabaseAnon,
   );
+  DevelopmentPaymentSettings.instance.start();
   try {
     final tax = await Supabase.instance.client
         .rpc('get_public_real_estate_tax_snapshot');

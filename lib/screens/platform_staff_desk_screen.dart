@@ -30,6 +30,7 @@ import '../main.dart' show langNotifier, setAppLang, setAppTheme;
 import '../models.dart';
 import '../services/account_management_service.dart';
 import '../services/ads_service.dart';
+import '../services/development_payment_settings.dart';
 import '../services/photographer_service.dart';
 import '../services/platform_ad_media.dart';
 import '../services/platform_notification_proposals_service.dart';
@@ -47,6 +48,138 @@ import '../widgets/vat_admin_tab.dart';
 import '../widgets/real_estate_tax_admin_tab.dart';
 import '../widgets/support/support_labeled_table.dart';
 import 'platform_notification_proposals_screen.dart';
+
+class _DevelopmentPaymentsPanel extends StatefulWidget {
+  const _DevelopmentPaymentsPanel();
+
+  @override
+  State<_DevelopmentPaymentsPanel> createState() =>
+      _DevelopmentPaymentsPanelState();
+}
+
+class _DevelopmentPaymentsPanelState extends State<_DevelopmentPaymentsPanel> {
+  final _settings = DevelopmentPaymentSettings.instance;
+  final _owner = Supabase.instance.client.auth.currentUser?.id;
+  bool _busy = true;
+  bool _failed = false;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _busy = false;
+      unawaited(_apply());
+    });
+  }
+
+  bool get _sameOwner =>
+      _owner != null && _owner == Supabase.instance.client.auth.currentUser?.id;
+
+  Future<void> _apply({bool? enabled, bool? cards}) async {
+    if (_busy || !_sameOwner) return;
+    final saving = enabled != null || cards != null;
+    if (saving && (!_settings.ready || _failed)) return;
+    setState(() {
+      _busy = true;
+      _saved = false;
+      _failed = false;
+    });
+    var ok = false;
+    try {
+      final next = enabled ?? _settings.enabled;
+      ok = saving
+          ? await _settings.save(
+              enabled: next,
+              cardsVisible: next && (cards ?? _settings.cardsVisible),
+            )
+          : await _settings.refresh();
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted || !_sameOwner) return;
+    setState(() {
+      _busy = false;
+      _failed = !ok;
+      _saved = saving && ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (context, _) {
+        if (!_sameOwner) return const SizedBox.shrink();
+        final ready = _settings.ready;
+        final editable = ready && !_busy && !_failed;
+        return Card(
+          margin: const EdgeInsets.only(bottom: 16),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(l10n.opsDeskDevPaymentTitle,
+                          style: theme.textTheme.titleMedium),
+                    ),
+                    IconButton(
+                      tooltip: l10n.refreshLabel,
+                      onPressed: _busy ? null : () => unawaited(_apply()),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
+                Text(l10n.opsDeskDevPaymentHint),
+                if (_busy && !ready)
+                  const CartRowSkeleton()
+                else if (ready) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.opsDeskDevPaymentEnable),
+                    value: _settings.enabled,
+                    onChanged: editable
+                        ? (v) => unawaited(_apply(enabled: v))
+                        : null,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.opsDeskDevPaymentCards),
+                    value: _settings.enabled && _settings.cardsVisible,
+                    onChanged: editable && _settings.enabled
+                        ? (v) => unawaited(_apply(cards: v))
+                        : null,
+                  ),
+                  if (_busy) const LinearProgressIndicator(),
+                ],
+                if (!_busy && (_failed || !ready || _saved))
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _failed || !ready
+                          ? l10n.opsDeskDevPaymentError
+                          : l10n.opsDeskSaved,
+                      style: TextStyle(
+                        color: _failed || !ready
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// لوحة تشغيل المنصة — قرارات مالية/حظر عبر RPC + تدقيق فقط.
 /// على ويندوز/`IS_ADMIN_APP` تُعرض حصراً عبر [PostLoginHome] مع [opsLocked].
@@ -129,6 +262,8 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   StreamSubscription<AuthState>? _authSub;
   Timer? _userSearchDebounce;
   bool _loading = true;
+  int _deskGeneration = 0;
+  bool _pollingDesk = false;
   String _dest = '';
   Map<String, dynamic> _profile = const {'ok': false, 'is_staff': false};
   Map<String, bool> _notificationProposalCaps = const {};
@@ -222,8 +357,14 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     }
     _userQ.addListener(_onUserQueryChanged);
     unawaited(_load());
-    _poll = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (_isStaff) unawaited(_load(quiet: true));
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) async {
+      if (!_isStaff || _pollingDesk || _loading) return;
+      _pollingDesk = true;
+      try {
+        await _load(quiet: true);
+      } finally {
+        _pollingDesk = false;
+      }
     });
   }
 
@@ -271,9 +412,18 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   }
 
   Future<void> _load({bool quiet = false}) async {
+    if (quiet && _loading) return;
+    final auth = Supabase.instance.client.auth;
+    final uid = auth.currentUser?.id;
+    final generation = ++_deskGeneration;
+    bool current() => mounted &&
+        generation == _deskGeneration &&
+        auth.currentUser?.id == uid;
     if (!quiet && mounted) setState(() => _loading = true);
     final p = await _acct.myStaffProfile();
+    if (!current()) return;
     final market = await _acct.myMarketProfile();
+    if (!current()) return;
     var complaints = <SupportTicketRow>[];
     var reports = <Map<String, dynamic>>[];
     var directory = <Map<String, dynamic>>[];
@@ -330,6 +480,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         }
         promos = await _acct.listPromos();
         campaigns = await _acct.listCampaigns();
+        if (!current()) return;
         await _acct.runDueCampaigns();
         if (mounted) {
           try {
@@ -346,7 +497,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         campaigns = _campaigns;
       }
     }
-    if (!mounted) return;
+    if (!current()) return;
     final ids = complaints.map((e) => e.id).where((e) => e.isNotEmpty).toSet();
     final reportIds = reports
         .map((e) => '${e['id'] ?? ''}')
@@ -3462,6 +3613,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        if (_isOwner) const _DevelopmentPaymentsPanel(),
         Text(l10n.opsDeskWatchHint),
         const SizedBox(height: 8),
         if (_billingWatch['ok'] == true)

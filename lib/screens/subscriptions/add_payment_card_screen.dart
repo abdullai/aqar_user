@@ -16,6 +16,7 @@ import '../../core/payment/card_brand_mark.dart';
 import '../../core/payment/payment_input_utils.dart';
 import '../../core/subscription/card_scheme.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/app_page_close_button.dart';
@@ -318,6 +319,23 @@ class _AddPaymentCardScreenState extends State<AddPaymentCardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (PaymentService.useMoyasarLiveFlow && !PaymentService.isMoyasarTestMode) {
+      return _cardForm(context);
+    }
+    return ListenableBuilder(
+      listenable: DevelopmentPaymentSettings.instance,
+      builder: (context, _) {
+        if (PaymentService.testCardsVisible) return _cardForm(context);
+        final t = AppLocalizations.of(context)!;
+        return Scaffold(
+          appBar: _closeAppBar(t),
+          body: Center(child: Text(t.developmentPaymentDisabled)),
+        );
+      },
+    );
+  }
+
+  Widget _cardForm(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     if (!PaymentService.useMoyasarLiveFlow &&
         !PaymentService.allowMockGateway &&

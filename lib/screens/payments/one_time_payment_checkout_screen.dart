@@ -21,6 +21,7 @@ import '../../core/utils/app_money.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/billing_transaction_repository.dart';
 import '../../services/instant_market_request_payment_service.dart';
+import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
 import '../../widgets/app_logo_loading.dart';
@@ -81,26 +82,69 @@ class _OneTimePaymentCheckoutScreenState
   String _mode = 'saved';
   String? _appliedPromoCode;
   late double _chargeSar;
+  int _loadGeneration = 0;
+  StreamSubscription<AuthState>? _authChanges;
+  String? _owner = Supabase.instance.client.auth.currentUser?.id;
+  bool get _sameOwner =>
+      _owner != null && _owner == Supabase.instance.client.auth.currentUser?.id;
+
+  void _testCardsChanged() {
+    if (!mounted || !_sameOwner) return;
+    if (PaymentService.testCardsVisible) {
+      unawaited(_loadCards());
+    } else {
+      _loadGeneration++;
+      setState(() {
+        _cards = [];
+        _selectedCardId = null;
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _chargeSar = widget.amountSar;
+    _authChanges = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (event) {
+        if (event.session?.user.id != _owner) _invalidateOwner();
+      },
+      onError: (Object error) {
+        if (!_sameOwner) _invalidateOwner();
+      },
+    );
+    if (PaymentService.isMoyasarTestMode) {
+      DevelopmentPaymentSettings.instance.addListener(_testCardsChanged);
+    }
     unawaited(_checkBillingStatus());
     unawaited(_loadCards());
+  }
+
+  void _invalidateOwner() {
+    if (!mounted || _owner == null) return;
+    setState(() {
+      _owner = null;
+      _cards = [];
+      _selectedCardId = null;
+      _promoCtrl.clear();
+    });
   }
 
   NavigatorState? _payRootNav;
 
   @override
   void dispose() {
+    _authChanges?.cancel();
+    DevelopmentPaymentSettings.instance.removeListener(_testCardsChanged);
     _hideProcessingOverlay();
     _promoCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _loadCards() async {
+    final generation = ++_loadGeneration;
     var c = await _pay.getSavedCards();
+    if (!_sameOwner || generation != _loadGeneration) return;
     if (PaymentService.useMoyasarLiveFlow) {
       c = c
           .where((row) => !PaymentService.isMockCardToken(row['card_token']))
@@ -487,6 +531,10 @@ class _OneTimePaymentCheckoutScreenState
   }
 
   Future<void> _completePayment() async {
+    if (!_sameOwner ||
+        (PaymentService.isMoyasarTestMode && !PaymentService.testCardsVisible)) {
+      return;
+    }
     if (_paying) return;
     if (_billingChecking) return;
     if (_billingIssue != null || !await _checkBillingStatus()) {
@@ -757,6 +805,16 @@ class _OneTimePaymentCheckoutScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (!_sameOwner ||
+        (PaymentService.isMoyasarTestMode && !PaymentService.testCardsVisible)) {
+      final t = AppLocalizations.of(context)!;
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(
+          _sameOwner ? t.developmentPaymentDisabled : t.paymentGatewayUnavailable,
+        )),
+      );
+    }
     final cs = Theme.of(context).colorScheme;
     return PaymentPopGuard(
       busy: _paying,

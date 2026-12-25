@@ -1,4 +1,10 @@
 {
+  "opsDeskDevPaymentTitle": "الدفع التجريبي",
+  "opsDeskDevPaymentHint": "يتطلب التشغيل تفعيل بيئة الاختبار على الخادم. إخفاء البطاقات لا يحذفها.",
+  "developmentPaymentDisabled": "الدفع التجريبي متوقف أو تعذّر التحقق من إعداداته.",
+  "opsDeskDevPaymentEnable": "السماح بالدفع التجريبي",
+  "opsDeskDevPaymentCards": "إظهار البطاقات التجريبية",
+  "opsDeskDevPaymentError": "تعذّر تأكيد الإعدادات. حدّثها قبل المحاولة مجددًا.",
   "@@locale": "ar",
 
   "appTitle": "تطبيق موثوق لاين العقاري",

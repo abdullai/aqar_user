@@ -7593,6 +7593,18 @@ abstract class AppLocalizations {
   /// **'Normal broadcasts skip anyone idle 90 days. Use the idle reminder to reach them by name or account type.'**
   String get opsDeskIdleHint;
 
+  String get developmentPaymentDisabled;
+
+  String get opsDeskDevPaymentTitle;
+
+  String get opsDeskDevPaymentHint;
+
+  String get opsDeskDevPaymentEnable;
+
+  String get opsDeskDevPaymentCards;
+
+  String get opsDeskDevPaymentError;
+
   /// No description provided for @opsDeskWatchHint.
   ///
   /// In en, this message translates to:

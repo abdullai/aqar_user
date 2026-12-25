@@ -8,6 +8,7 @@ import '../../core/navigation/payment_overlay_route.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/payment_card_manager.dart';
 import '../../core/payment/payment_account_guard.dart';
+import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../widgets/app_shimmer.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
@@ -38,7 +39,29 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen>
   @override
   void initState() {
     super.initState();
+    if (!PaymentService.useMoyasarLiveFlow || PaymentService.isMoyasarTestMode) {
+      DevelopmentPaymentSettings.instance.addListener(_refreshTestCards);
+    }
     _load();
+  }
+
+  void _refreshTestCards() {
+    if (!paymentAccountActive) return;
+    if (PaymentService.testCardsVisible) {
+      _load();
+    } else {
+      _loadGeneration++;
+      setState(() {
+        _loading = false;
+        _cards = [];
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    DevelopmentPaymentSettings.instance.removeListener(_refreshTestCards);
+    super.dispose();
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -241,6 +264,10 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen>
     if (!paymentAccountActive) return accountChangedView(_isAr);
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
+    if ((PaymentService.isMoyasarTestMode || !PaymentService.useMoyasarLiveFlow) &&
+        !PaymentService.testCardsVisible) {
+      return Center(child: Text(t.developmentPaymentDisabled));
+    }
 
     if (_loading) {
       return const CartRowSkeletonList(count: 4, topPadding: 12);

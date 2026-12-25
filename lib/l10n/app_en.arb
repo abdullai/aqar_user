@@ -1,4 +1,10 @@
 {
+  "opsDeskDevPaymentTitle": "Test payments",
+  "opsDeskDevPaymentHint": "The server must allow test mode first. Hiding test cards keeps them saved.",
+  "developmentPaymentDisabled": "Test payments are disabled or their settings could not be verified.",
+  "opsDeskDevPaymentEnable": "Allow test payments",
+  "opsDeskDevPaymentCards": "Show test cards",
+  "opsDeskDevPaymentError": "Could not confirm settings. Refresh before trying again.",
   "@@locale": "en",
 
   "appTitle": "Mawthuq Line Real Estate App",

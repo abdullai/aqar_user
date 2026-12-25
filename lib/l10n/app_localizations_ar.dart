@@ -4077,6 +4077,24 @@ class AppLocalizationsAr extends AppLocalizations {
       'البث العادي لا يشمل من لم ينشط خلال 90 يوماً. استخدم تذكير الخاملين للتواصل معهم بالاسم أو الصفة.';
 
   @override
+  String get opsDeskDevPaymentTitle => 'الدفع التجريبي';
+
+  @override
+  String get opsDeskDevPaymentHint => 'يتطلب التشغيل تفعيل بيئة الاختبار على الخادم. إخفاء البطاقات لا يحذفها.';
+
+  @override
+  String get developmentPaymentDisabled => 'الدفع التجريبي متوقف أو تعذّر التحقق من إعداداته.';
+
+  @override
+  String get opsDeskDevPaymentEnable => 'السماح بالدفع التجريبي';
+
+  @override
+  String get opsDeskDevPaymentCards => 'إظهار البطاقات التجريبية';
+
+  @override
+  String get opsDeskDevPaymentError => 'تعذّر تأكيد الإعدادات. حدّثها قبل المحاولة مجددًا.';
+
+  @override
   String get opsDeskWatchHint =>
       'مراقبة الاشتراكات والمدفوعات المشبوهة — تصدير وطباعة حسب صلاحية الفوترة.';
 

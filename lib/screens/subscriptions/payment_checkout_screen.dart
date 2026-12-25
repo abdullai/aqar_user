@@ -34,6 +34,7 @@ import '../../l10n/app_localizations.dart';
 import '../../services/billing_transaction_repository.dart';
 import '../../core/payment/card_selection.dart';
 import '../../core/payment/payment_account_guard.dart';
+import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
 import '../../widgets/app_logo_loading.dart';
@@ -231,6 +232,9 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     if (SubscriptionService.isRetiredPlan(widget.plan)) return;
     _prices.debugLog(widget.period);
     PaymentService.configureMoyasarCallbackUrlFromEnv();
+    if (PaymentService.isMoyasarTestMode) {
+      DevelopmentPaymentSettings.instance.addListener(_testSettingsChanged);
+    }
     _loadCards();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_prefetchServerCharge());
@@ -242,8 +246,24 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     });
   }
 
+  void _testSettingsChanged() {
+    if (!paymentAccountActive) return;
+    if (PaymentService.testCardsVisible) {
+      unawaited(_loadCards());
+      return;
+    }
+    _loadGeneration++;
+    setState(() {
+      _cards = [];
+      _selectedCardId = null;
+      _loading = false;
+      _mode = 'new';
+    });
+  }
+
   @override
   void dispose() {
+    DevelopmentPaymentSettings.instance.removeListener(_testSettingsChanged);
     _hideProcessingOverlay();
     _session?.removeListener(_onConnectivityRestored);
     _promoCtrl.dispose();
@@ -667,7 +687,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
       sort: _promoSort,
       upgradeSubscriptionId: _relatedSubscriptionId,
     );
-    if (!mounted) return;
+    if (!mounted || !paymentAccountActive) return;
     setState(() => _promoBusy = false);
     var codes = CheckoutPromoOption.listFrom(raw['codes']);
     final minPct = (_autoRenew && _allowsAutoPay) ? _planAutoPayPct : 0.0;
@@ -702,6 +722,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
         return list;
       },
       onUse: (code) {
+        if (!mounted || !paymentAccountActive) return;
         _promoCtrl.text = code;
         setState(() {});
         unawaited(_applyPromo());
@@ -1848,6 +1869,12 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
   Widget build(BuildContext context) {
     if (!paymentAccountActive) return accountChangedView(_isAr);
     final t = AppLocalizations.of(context)!;
+    if (PaymentService.isMoyasarTestMode && !PaymentService.testPaymentsEnabled) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(t.developmentPaymentDisabled)),
+      );
+    }
     if (SubscriptionService.isRetiredPlan(widget.plan)) {
       return SubscriptionUiHelpers.dismissRetiredRoute(context);
     }

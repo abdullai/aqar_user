@@ -70,7 +70,7 @@ const vm = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
   .flatMap(bin => [path.join(bin, vmName), path.join(bin, 'cache', 'dart-sdk', 'bin', vmName)])
   .find(file => path.isAbsolute(file) && fs.existsSync(file));
 if (vm) {
-  for (const suite of ['subscription_access', 'tax_settings', 'otp_notice', 'card_selection']) {
+  for (const suite of ['subscription_access', 'tax_settings', 'otp_notice', 'card_selection', 'promo_validity', 'development_payments']) {
     run(vm, ['--old_gen_heap_size=64', 'tool/check_' + suite + '.dart']);
   }
 } else {

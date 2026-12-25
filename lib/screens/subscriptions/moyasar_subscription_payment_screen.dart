@@ -7,6 +7,7 @@ import '../../core/navigation/safe_overlay_pop.dart';
 import '../../core/payment/aqar_moyasar_credit_card.dart';
 import '../../core/utils/app_money.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
 import '../../widgets/app_page_close_button.dart';
@@ -38,6 +39,25 @@ class MoyasarSubscriptionPaymentScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!PaymentService.isMoyasarTestMode) return _payment(context);
+    return ListenableBuilder(
+      listenable: DevelopmentPaymentSettings.instance,
+      builder: (context, _) {
+        if (PaymentService.testPaymentsEnabled &&
+            (walletMode != MoyasarWalletMode.none || PaymentService.testCardsVisible)) {
+          return _payment(context);
+        }
+        return Scaffold(
+          appBar: AppBar(),
+          body: Center(
+            child: Text(AppLocalizations.of(context)!.developmentPaymentDisabled),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _payment(BuildContext context) {
     PaymentService.configureMoyasarCallbackUrlFromEnv();
     final loc = isAr ? const Localization.ar() : const Localization.en();
     final cs = Theme.of(context).colorScheme;

@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import '../../core/gestures/app_keyboard_inset.dart';
 import '../../core/gestures/app_keyboard_popups.dart';
 import '../../core/payment/checkout_offer.dart';
+import '../../core/payment/payment_account_guard.dart';
+import '../../core/payment/promo_validity.dart';
 import '../../core/platform/viewport_scroll_policy.dart';
 import '../../core/utils/date_helper.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/aqar_desktop_scrollbar.dart';
+import '../../widgets/app_shimmer.dart';
 
 /// نافذة الأكواد المتاحة: أعلى خصماً / الأقرب انتهاءً، جدول مرن، شريط تمرير ذكي.
 class CheckoutPromoCodesSheet extends StatefulWidget {
@@ -57,41 +60,71 @@ class CheckoutPromoCodesSheet extends StatefulWidget {
       _CheckoutPromoCodesSheetState();
 }
 
-class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet> {
+class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet>
+    with PaymentAccountGuard<CheckoutPromoCodesSheet> {
   late String _sort;
   late List<CheckoutPromoOption> _codes;
   bool _busy = false;
   final _scroll = ScrollController();
+  Timer? _expiryTimer;
 
-  List<CheckoutPromoOption> _keepBetter(List<CheckoutPromoOption> raw) {
+  void _replaceCodes(List<CheckoutPromoOption> raw) {
+    _expiryTimer?.cancel();
+    final now = DateTime.now().toUtc();
     final min = widget.minPercentExclusive;
-    if (min <= 0) return List<CheckoutPromoOption>.from(raw);
-    return raw.where((c) => c.percent > min + 0.0001).toList();
+    Duration? nearest;
+    _codes = [];
+    for (final code in raw) {
+      if (min > 0 && code.percent <= min + 0.0001) continue;
+      final remaining = promoTimeRemaining(code.validTo, now);
+      if (remaining == Duration.zero) continue;
+      _codes.add(code);
+      if (remaining != null && (nearest == null || remaining < nearest)) {
+        nearest = remaining;
+      }
+    }
+    if (nearest == null) return;
+    // Stay below browser timer limits even for multi-month campaigns.
+    const limit = Duration(days: 20);
+    _expiryTimer = Timer(nearest > limit ? limit : nearest, () {
+      if (paymentAccountActive) setState(() => _replaceCodes(_codes));
+    });
+  }
+
+  void _use(CheckoutPromoOption code) {
+    if (_busy || !paymentAccountActive || !_codes.contains(code)) return;
+    if (promoTimeRemaining(code.validTo, DateTime.now()) == Duration.zero) {
+      setState(() => _replaceCodes(_codes));
+      return;
+    }
+    Navigator.pop(context);
+    widget.onUse(code.code);
   }
 
   @override
   void initState() {
     super.initState();
     _sort = widget.initialSort;
-    _codes = _keepBetter(widget.codes);
+    _replaceCodes(widget.codes);
   }
 
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _selectSort(String sort) async {
-    if (_busy || _sort == sort) return;
+    if (_busy || _sort == sort || !paymentAccountActive) return;
     setState(() {
       _busy = true;
       _sort = sort;
     });
     try {
       final next = await widget.onSort(sort);
-      if (!mounted) return;
-      setState(() => _codes = _keepBetter(next));
+      if (!paymentAccountActive) return;
+      setState(() => _replaceCodes(next));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -107,12 +140,13 @@ class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (!paymentAccountActive) return accountChangedView(widget.isAr);
     final t = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final maxW = MediaQuery.sizeOf(context).width;
     final vis = AppKeyboardInset.visibleHeightOf(context);
-    final compact = ViewportScrollPolicy.isCompactTouchLike(context) ||
-        maxW < 520;
+    final compact =
+        ViewportScrollPolicy.isCompactTouchLike(context) || maxW < 520;
     final dialogW = compact ? maxW - 32 : 560.0;
     final listMax = math.max(120.0, math.min(vis * 0.58, vis - 96));
 
@@ -147,10 +181,12 @@ class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet> {
             ),
             const SizedBox(height: 12),
             if (_busy)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(
+                height: math.min(172.0, listMax),
+                child: const CartRowSkeletonList(count: 2, topPadding: 0),
               )
+            else if (_codes.isEmpty)
+              Text(t.checkoutPromoNone, textAlign: TextAlign.center)
             else
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: listMax),
@@ -319,10 +355,7 @@ class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  widget.onUse(c.code);
-                },
+                onPressed: () => _use(c),
                 child: Text(t.checkoutPromoUse),
               ),
             ),
@@ -365,10 +398,7 @@ class _CheckoutPromoCodesSheetState extends State<CheckoutPromoCodesSheet> {
           ),
           const SizedBox(height: 6),
           FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              widget.onUse(c.code);
-            },
+            onPressed: () => _use(c),
             child: Text(t.checkoutPromoUse),
           ),
         ],
