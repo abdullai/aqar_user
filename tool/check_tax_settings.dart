@@ -1,3 +1,4 @@
+import '../lib/core/tax/tax_rate_input.dart';
 import '../lib/core/tax/tax_settings_rpc.dart';
 
 void main() {
@@ -7,6 +8,39 @@ void main() {
     checks++;
   }
 
+  for (final entry in const {
+    '٠٫٥': 50,
+    '۱۵,۲۵': 1525,
+    '0': 0,
+    '100.00': 10000,
+    '.25': 25,
+    ' 5.1 ': 510,
+    '۹۹٫۹۹': 9999,
+  }.entries) {
+    check(taxRateBasisPoints(entry.key) == entry.value, 'rate ${entry.key}');
+  }
+  for (final invalid in [
+    '',
+    'NaN',
+    'Infinity',
+    '5.123',
+    '1e1',
+    '5..1',
+    '-1',
+    '100.01',
+    '1,000',
+    '٥٪',
+    '٫'
+  ]) {
+    check(taxRateBasisPoints(invalid) == null, 'invalid rate $invalid');
+  }
+
+  for (final isAr in [true, false]) {
+    final unknown = taxSaveMessage('private exception', isAr: isAr);
+    check(!unknown.contains('private exception'), 'no raw errors');
+    check(
+        taxSaveMessage('forbidden', isAr: isAr) != unknown, 'permission error');
+  }
   const patch = {
     'registration_date': '  ',
     'effective_to': null,
@@ -26,9 +60,11 @@ void main() {
       check(result['ok'] == false, 'reject invalid $key');
     }
     final malformed = <Object, dynamic>{...settings, 1: 'invalid key'};
-    check(taxSettingsResult(malformed, key)['ok'] == false, 'reject malformed keys');
+    check(taxSettingsResult(malformed, key)['ok'] == false,
+        'reject malformed keys');
     final denied = {...settings, 'ok': false, 'error': 'forbidden'};
-    check(taxSettingsResult(denied, key)['error'] == 'forbidden', 'preserve denial');
+    check(taxSettingsResult(denied, key)['error'] == 'forbidden',
+        'preserve denial');
   }
   print('Passed $checks tax settings checks.');
 }

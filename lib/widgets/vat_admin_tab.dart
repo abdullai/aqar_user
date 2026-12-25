@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../core/input/input_normalizers.dart';
+import '../core/tax/tax_rate_input.dart';
+import '../core/tax/tax_settings_rpc.dart';
 import '../services/account_management_service.dart';
+import 'tax_admin_field.dart';
 
 class VatAdminTab extends StatefulWidget {
   const VatAdminTab({
@@ -19,6 +22,7 @@ class VatAdminTab extends StatefulWidget {
 
 class _VatAdminTabState extends State<VatAdminTab> {
   bool _loading = true;
+  bool _readFailed = false;
   bool _saving = false;
   bool _registered = false;
   bool _enabled = false;
@@ -47,6 +51,7 @@ class _VatAdminTabState extends State<VatAdminTab> {
   final _contactEmail = TextEditingController();
   final _country = TextEditingController(text: 'SA');
   List<Map<String, dynamic>> _classifications = const [];
+  final _pendingCategories = <String>{};
   String _phase = 'disabled';
   String _environment = 'test';
   String _linkage = 'not_configured';
@@ -54,25 +59,6 @@ class _VatAdminTabState extends State<VatAdminTab> {
   String _roundingMode = 'halalas';
   String _displayMode = 'separate';
   String _certificateStatus = 'not_configured';
-
-  static String normalizeLatinDigits(String input) {
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    var out = input;
-    for (var i = 0; i < 10; i++) {
-      out = out.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
-    }
-    return out;
-  }
-
-  static final TextInputFormatter _latinDigitsFormatter =
-      TextInputFormatter.withFunction((oldValue, newValue) {
-    final latin = normalizeLatinDigits(newValue.text);
-    return newValue.copyWith(
-      text: latin,
-      selection: TextSelection.collapsed(offset: latin.length),
-    );
-  });
 
   @override
   void initState() {
@@ -112,10 +98,20 @@ class _VatAdminTabState extends State<VatAdminTab> {
   }
 
   Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
     final settings = await widget.service.getVatSettings();
+    if (!mounted) return;
+    if (settings['ok'] != true) {
+      setState(() {
+        _loading = false;
+        _readFailed = true;
+      });
+      return;
+    }
     final classifications = await widget.service.getVatServiceClassifications();
     if (!mounted) return;
     setState(() {
+      _readFailed = false;
       _registered = settings['registered'] == true;
       _enabled = settings['feature_enabled'] == true;
       _inclusive = settings['tax_inclusive'] == true;
@@ -170,8 +166,33 @@ class _VatAdminTabState extends State<VatAdminTab> {
     });
   }
 
+  Future<void> _saveCategory(Map<String, dynamic> row, String? value) async {
+    final service = '${row['service_key']}';
+    if (value == null ||
+        value == row['tax_category'] ||
+        _pendingCategories.contains(service)) return;
+    setState(() => _pendingCategories.add(service));
+    final result = await widget.service.upsertVatServiceClassification(
+      serviceKey: service,
+      taxCategory: value,
+    );
+    if (!mounted) return;
+    final saved = result['ok'] == true;
+    setState(() {
+      _pendingCategories.remove(service);
+      if (saved) row['tax_category'] = value;
+    });
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(widget.isAr
+            ? 'تعذّر حفظ تصنيف الخدمة. بقي التصنيف السابق.'
+            : 'Could not save the service category. The previous choice was kept.'),
+      ));
+    }
+  }
+
   Future<void> _save() async {
-    final vatNumber = normalizeLatinDigits(_vatNumber.text.trim());
+    final vatNumber = normalizeAsciiDigits(_vatNumber.text.trim());
     if (!RegExp(r'^3\d{13}3$').hasMatch(vatNumber)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -185,8 +206,8 @@ class _VatAdminTabState extends State<VatAdminTab> {
       );
       return;
     }
-    final rate = double.tryParse(normalizeLatinDigits(_vatRate.text.trim()));
-    if (rate == null || rate < 0 || rate > 100) {
+    final basisPoints = taxRateBasisPoints(_vatRate.text);
+    if (basisPoints == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -219,24 +240,24 @@ class _VatAdminTabState extends State<VatAdminTab> {
       'branch_name': _branchName.text.trim(),
       'branch_id': _branchId.text.trim(),
       'establishment_id_type': _establishmentIdType,
-      'registration_date': normalizeLatinDigits(_registrationDate.text.trim()),
+      'registration_date': normalizeAsciiDigits(_registrationDate.text.trim()),
       'registration_start_date':
-          normalizeLatinDigits(_registrationStartDate.text.trim()),
+          normalizeAsciiDigits(_registrationStartDate.text.trim()),
       'vat_number': vatNumber,
-      'vat_rate_basis_points': (rate * 100).round(),
+      'vat_rate_basis_points': basisPoints,
       'rate_effective_from':
-          normalizeLatinDigits(_rateEffectiveFrom.text.trim()),
-      'rate_effective_to': normalizeLatinDigits(_rateEffectiveTo.text.trim()),
+          normalizeAsciiDigits(_rateEffectiveFrom.text.trim()),
+      'rate_effective_to': normalizeAsciiDigits(_rateEffectiveTo.text.trim()),
       'vat_rounding_mode': _roundingMode,
       'vat_display_mode': _displayMode,
       'certificate_status': _certificateStatus,
       'certificate_expires_at':
-          normalizeLatinDigits(_certificateExpiresAt.text.trim()),
+          normalizeAsciiDigits(_certificateExpiresAt.text.trim()),
       'electronic_phase': _phase,
       'zatca_environment': _environment,
       'linkage_status': _linkage,
       'national_address': {
-        'country': normalizeLatinDigits(_country.text.trim()).toUpperCase(),
+        'country': normalizeAsciiDigits(_country.text.trim()).toUpperCase(),
         'region': _region.text.trim(),
         'city': _city.text.trim(),
         'district': _district.text.trim(),
@@ -246,7 +267,7 @@ class _VatAdminTabState extends State<VatAdminTab> {
         'postal_code': _postalCode.text.trim(),
       },
       'contact_json': {
-        'phone': normalizeLatinDigits(_contactPhone.text.trim()),
+        'phone': normalizeAsciiDigits(_contactPhone.text.trim()),
         'email': _contactEmail.text.trim().toLowerCase(),
       },
     });
@@ -259,31 +280,7 @@ class _VatAdminTabState extends State<VatAdminTab> {
               ? (widget.isAr
                   ? 'حُفظت إعدادات ضريبة القيمة المضافة'
                   : 'VAT settings saved')
-              : (widget.isAr
-                  ? 'تعذر الحفظ: ${result['error'] ?? 'خطأ'}'
-                  : 'Save failed: ${result['error'] ?? 'error'}'),
-        ),
-      ),
-    );
-  }
-
-  Widget _field(
-    TextEditingController c,
-    String label, {
-    TextInputType keyboardType = TextInputType.text,
-    bool numeric = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: c,
-        textDirection: numeric ? TextDirection.ltr : null,
-        keyboardType: keyboardType,
-        inputFormatters:
-            numeric ? <TextInputFormatter>[_latinDigitsFormatter] : null,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
+              : taxSaveMessage(result['error'], isAr: widget.isAr),
         ),
       ),
     );
@@ -293,7 +290,9 @@ class _VatAdminTabState extends State<VatAdminTab> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     final isAr = widget.isAr;
+    if (_readFailed) return TaxSettingsRetry(isAr: isAr, retry: _load);
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       children: [
         Text(
@@ -319,27 +318,30 @@ class _VatAdminTabState extends State<VatAdminTab> {
           title: Text(isAr ? 'الأسعار شاملة الضريبة' : 'VAT-inclusive prices'),
           onChanged: (v) => setState(() => _inclusive = v),
         ),
-        _field(_legalAr, isAr ? 'الاسم القانوني بالعربية' : 'Legal name (AR)'),
-        _field(
+        TaxAdminField(
+            _legalAr, isAr ? 'الاسم القانوني بالعربية' : 'Legal name (AR)'),
+        TaxAdminField(
             _legalEn, isAr ? 'الاسم القانوني بالإنجليزية' : 'Legal name (EN)'),
-        _field(_vatNumber,
+        TaxAdminField(_vatNumber,
             isAr ? 'الرقم الضريبي — 15 رقماً' : 'VAT number — 15 digits',
             keyboardType: TextInputType.number, numeric: true),
-        _field(_commercialRegistration,
+        TaxAdminField(_commercialRegistration,
             isAr ? 'السجل التجاري / معرف المورد' : 'CR / supplier ID'),
-        _field(
+        TaxAdminField(
             _registrationDate,
             isAr
                 ? 'تاريخ التسجيل الضريبي (YYYY-MM-DD)'
                 : 'Registration date (YYYY-MM-DD)',
             numeric: true),
-        _field(
+        TaxAdminField(
             _registrationStartDate,
             isAr
                 ? 'تاريخ بدء السريان (YYYY-MM-DD)'
                 : 'Registration start date (YYYY-MM-DD)',
             numeric: true),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _establishmentIdType,
           decoration: InputDecoration(
             labelText: isAr ? 'نوع معرف المنشأة' : 'Establishment ID type',
@@ -365,32 +367,37 @@ class _VatAdminTabState extends State<VatAdminTab> {
           onChanged: (v) => setState(
               () => _establishmentIdType = v ?? 'commercial_registration'),
         ),
-        _field(_branchName, isAr ? 'اسم الفرع' : 'Branch name'),
-        _field(_branchId, isAr ? 'معرف الفرع' : 'Branch ID', numeric: true),
+        TaxAdminField(_branchName, isAr ? 'اسم الفرع' : 'Branch name'),
+        TaxAdminField(_branchId, isAr ? 'معرف الفرع' : 'Branch ID',
+            numeric: true),
         const Divider(),
         Text(isAr ? 'العنوان الوطني' : 'National address',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        _field(_country, isAr ? 'الدولة' : 'Country'),
-        _field(_region, isAr ? 'المنطقة' : 'Region'),
-        _field(_city, isAr ? 'المدينة' : 'City'),
-        _field(_district, isAr ? 'الحي' : 'District'),
-        _field(_street, isAr ? 'الشارع' : 'Street'),
-        _field(_building, isAr ? 'رقم المبنى' : 'Building number',
+        TaxAdminField(_country, isAr ? 'الدولة' : 'Country'),
+        TaxAdminField(_region, isAr ? 'المنطقة' : 'Region'),
+        TaxAdminField(_city, isAr ? 'المدينة' : 'City'),
+        TaxAdminField(_district, isAr ? 'الحي' : 'District'),
+        TaxAdminField(_street, isAr ? 'الشارع' : 'Street'),
+        TaxAdminField(_building, isAr ? 'رقم المبنى' : 'Building number',
             numeric: true),
-        _field(_additionalNumber, isAr ? 'الرقم الإضافي' : 'Additional number',
+        TaxAdminField(
+            _additionalNumber, isAr ? 'الرقم الإضافي' : 'Additional number',
             numeric: true),
-        _field(_postalCode, isAr ? 'الرمز البريدي' : 'Postal code',
+        TaxAdminField(_postalCode, isAr ? 'الرمز البريدي' : 'Postal code',
             numeric: true),
         const Divider(),
         Text(isAr ? 'بيانات التواصل والشهادة' : 'Contact and certificate',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        _field(_contactPhone, isAr ? 'رقم التواصل' : 'Contact phone',
+        TaxAdminField(_contactPhone, isAr ? 'رقم التواصل' : 'Contact phone',
             keyboardType: TextInputType.phone, numeric: true),
-        _field(_contactEmail, isAr ? 'البريد الإلكتروني' : 'Contact email',
+        TaxAdminField(
+            _contactEmail, isAr ? 'البريد الإلكتروني' : 'Contact email',
             keyboardType: TextInputType.emailAddress),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _certificateStatus,
           decoration: InputDecoration(
             labelText: isAr ? 'حالة الشهادة' : 'Certificate status',
@@ -411,25 +418,28 @@ class _VatAdminTabState extends State<VatAdminTab> {
           onChanged: (v) =>
               setState(() => _certificateStatus = v ?? 'not_configured'),
         ),
-        _field(_certificateExpiresAt,
+        TaxAdminField(_certificateExpiresAt,
             isAr ? 'تاريخ انتهاء الشهادة (ISO)' : 'Certificate expiry (ISO)',
-            numeric: false),
+            numeric: true),
         const Divider(),
         Text(isAr ? 'إعدادات نسبة الضريبة وعرضها' : 'VAT rate and display',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        _field(_vatRate, isAr ? 'النسبة الحالية %' : 'Current VAT rate %',
+        TaxAdminField(
+            _vatRate, isAr ? 'النسبة الحالية %' : 'Current VAT rate %',
             keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-        _field(_rateEffectiveFrom,
+        TaxAdminField(_rateEffectiveFrom,
             isAr ? 'بداية سريان النسبة (ISO)' : 'Rate effective from (ISO)',
-            numeric: false),
-        _field(
+            numeric: true),
+        TaxAdminField(
             _rateEffectiveTo,
             isAr
                 ? 'نهاية سريان النسبة إن وجد (ISO)'
                 : 'Rate effective to (ISO)',
-            numeric: false),
+            numeric: true),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _roundingMode,
           decoration: InputDecoration(
               labelText: isAr ? 'قواعد التقريب' : 'Rounding rules'),
@@ -446,6 +456,8 @@ class _VatAdminTabState extends State<VatAdminTab> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _displayMode,
           decoration:
               InputDecoration(labelText: isAr ? 'عرض الضريبة' : 'VAT display'),
@@ -464,29 +476,38 @@ class _VatAdminTabState extends State<VatAdminTab> {
             style: Theme.of(context).textTheme.titleMedium),
         for (final c in _classifications)
           DropdownButtonFormField<String>(
+            key: ValueKey((
+              c['service_key'],
+              _pendingCategories.contains(c['service_key'])
+            )),
+            isExpanded: true,
+            itemHeight: null,
             value: '${c['tax_category']}',
             decoration: InputDecoration(
               labelText: isAr ? '${c['label_ar']}' : '${c['label_en']}',
             ),
-            items: const [
+            items: [
               DropdownMenuItem(
-                  value: 'not_classified', child: Text('غير مصنف')),
+                  value: 'not_classified',
+                  child: Text(isAr ? 'غير مصنف' : 'Unclassified')),
               DropdownMenuItem(
-                  value: 'standard', child: Text('خاضع للنسبة الأساسية')),
-              DropdownMenuItem(value: 'exempt', child: Text('معفى')),
-              DropdownMenuItem(value: 'zero', child: Text('نسبة صفرية')),
+                  value: 'standard',
+                  child: Text(isAr ? 'خاضع للنسبة الأساسية' : 'Standard rate')),
               DropdownMenuItem(
-                  value: 'outside_scope', child: Text('خارج نطاق الضريبة')),
-              DropdownMenuItem(value: 'not_subject', child: Text('غير خاضع')),
+                  value: 'exempt', child: Text(isAr ? 'معفى' : 'Exempt')),
+              DropdownMenuItem(
+                  value: 'zero',
+                  child: Text(isAr ? 'نسبة صفرية' : 'Zero rate')),
+              DropdownMenuItem(
+                  value: 'outside_scope',
+                  child: Text(isAr ? 'خارج نطاق الضريبة' : 'Outside scope')),
+              DropdownMenuItem(
+                  value: 'not_subject',
+                  child: Text(isAr ? 'غير خاضع' : 'Not subject')),
             ],
-            onChanged: (value) async {
-              if (value == null) return;
-              await widget.service.upsertVatServiceClassification(
-                serviceKey: '${c['service_key']}',
-                taxCategory: value,
-              );
-              await _load();
-            },
+            onChanged: _pendingCategories.contains(c['service_key'])
+                ? null
+                : (value) => _saveCategory(c, value),
           ),
         const Divider(),
         SwitchListTile(
@@ -495,35 +516,55 @@ class _VatAdminTabState extends State<VatAdminTab> {
           onChanged: (v) => setState(() => _electronic = v),
         ),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _phase,
           decoration: InputDecoration(labelText: isAr ? 'المرحلة' : 'Phase'),
-          items: const [
-            DropdownMenuItem(value: 'disabled', child: Text('معطلة')),
-            DropdownMenuItem(value: 'phase_1', child: Text('المرحلة الأولى')),
-            DropdownMenuItem(value: 'phase_2', child: Text('المرحلة الثانية')),
+          items: [
+            DropdownMenuItem(
+                value: 'disabled', child: Text(isAr ? 'معطلة' : 'Disabled')),
+            DropdownMenuItem(
+                value: 'phase_1',
+                child: Text(isAr ? 'المرحلة الأولى' : 'Phase one')),
+            DropdownMenuItem(
+                value: 'phase_2',
+                child: Text(isAr ? 'المرحلة الثانية' : 'Phase two')),
           ],
           onChanged: (v) => setState(() => _phase = v ?? 'disabled'),
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _environment,
           decoration:
               InputDecoration(labelText: isAr ? 'البيئة' : 'Environment'),
-          items: const [
-            DropdownMenuItem(value: 'test', child: Text('بيئة الاختبار')),
-            DropdownMenuItem(value: 'production', child: Text('بيئة الإنتاج')),
+          items: [
+            DropdownMenuItem(
+                value: 'test',
+                child: Text(isAr ? 'بيئة الاختبار' : 'Test environment')),
+            DropdownMenuItem(
+                value: 'production',
+                child: Text(isAr ? 'بيئة الإنتاج' : 'Production environment')),
           ],
           onChanged: (v) => setState(() => _environment = v ?? 'test'),
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _linkage,
           decoration: InputDecoration(
               labelText: isAr ? 'حالة الربط' : 'Linkage status'),
-          items: const [
-            DropdownMenuItem(value: 'not_configured', child: Text('غير مهيأ')),
-            DropdownMenuItem(value: 'test_ready', child: Text('جاهز للاختبار')),
-            DropdownMenuItem(value: 'linked', child: Text('مربوط')),
+          items: [
+            DropdownMenuItem(
+                value: 'not_configured',
+                child: Text(isAr ? 'غير مهيأ' : 'Not configured')),
+            DropdownMenuItem(
+                value: 'test_ready',
+                child: Text(isAr ? 'جاهز للاختبار' : 'Ready for testing')),
+            DropdownMenuItem(
+                value: 'linked', child: Text(isAr ? 'مربوط' : 'Linked')),
           ],
           onChanged: (v) => setState(() => _linkage = v ?? 'not_configured'),
         ),

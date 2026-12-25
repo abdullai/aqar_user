@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../core/tax/real_estate_tax_engine.dart';
+import '../core/tax/tax_rate_input.dart';
+import '../core/tax/tax_settings_rpc.dart';
 import '../services/account_management_service.dart';
+import 'tax_admin_field.dart';
 
 class RealEstateTaxAdminTab extends StatefulWidget {
   const RealEstateTaxAdminTab({
@@ -20,6 +22,7 @@ class RealEstateTaxAdminTab extends StatefulWidget {
 
 class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
   bool _loading = true;
+  bool _readFailed = false;
   bool _saving = false;
   bool _enabled = true;
   bool _registered = true;
@@ -32,17 +35,6 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
   String _scope = 'real_estate_consideration';
   String _rounding = 'halalas';
   String _display = 'separate';
-
-  static final TextInputFormatter _latinDigits =
-      TextInputFormatter.withFunction(
-    (oldValue, newValue) {
-      final text = RealEstateTaxEngine.normalizeDigits(newValue.text);
-      return newValue.copyWith(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      );
-    },
-  );
 
   @override
   void initState() {
@@ -65,9 +57,13 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
   }
 
   Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
     final settings = await widget.service.getRealEstateTaxSettings();
     if (!mounted) return;
     setState(() {
+      _loading = false;
+      _readFailed = settings['ok'] != true;
+      if (_readFailed) return;
       _enabled = settings['feature_enabled'] != false;
       _registered = settings['registered_tax'] != false;
       _inclusive = settings['tax_inclusive'] != false;
@@ -83,15 +79,12 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
       _scope = '${settings['tax_scope'] ?? 'real_estate_consideration'}';
       _rounding = '${settings['rounding_mode'] ?? 'halalas'}';
       _display = '${settings['display_mode'] ?? 'separate'}';
-      _loading = false;
     });
   }
 
   Future<void> _save() async {
-    final rate = double.tryParse(
-      RealEstateTaxEngine.normalizeDigits(_rate.text.trim()),
-    );
-    if (rate == null || rate < 0 || rate > 100) {
+    final basisPoints = taxRateBasisPoints(_rate.text);
+    if (basisPoints == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(widget.isAr
@@ -105,7 +98,7 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
     final result = await widget.service.upsertRealEstateTaxSettings({
       'feature_enabled': _enabled,
       'registered_tax': _registered,
-      'rate_basis_points': (rate * 100).round(),
+      'rate_basis_points': basisPoints,
       'tax_inclusive': _inclusive,
       'effective_from':
           RealEstateTaxEngine.normalizeDigits(_effectiveFrom.text.trim()),
@@ -128,30 +121,7 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
             ? (widget.isAr
                 ? 'حُفظت إعدادات ضريبة التصرفات العقارية'
                 : 'Real estate tax settings saved')
-            : (widget.isAr
-                ? 'تعذر الحفظ: ${result['error'] ?? 'خطأ'}'
-                : 'Save failed: ${result['error'] ?? 'error'}')),
-      ),
-    );
-  }
-
-  Widget _field(
-    TextEditingController controller,
-    String label, {
-    TextInputType keyboardType = TextInputType.text,
-    bool numeric = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        textDirection: numeric ? TextDirection.ltr : null,
-        inputFormatters: numeric ? [_latinDigits] : null,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        ),
+            : taxSaveMessage(result['error'], isAr: widget.isAr)),
       ),
     );
   }
@@ -160,7 +130,9 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     final ar = widget.isAr;
+    if (_readFailed) return TaxSettingsRetry(isAr: ar, retry: _load);
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       children: [
         Text(
@@ -184,23 +156,29 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
               ar ? 'المبالغ شاملة الضريبة العقارية' : 'Prices include tax'),
           onChanged: (v) => setState(() => _inclusive = v),
         ),
-        _field(
+        TaxAdminField(
           _rate,
           ar ? 'النسبة الحالية %' : 'Current tax rate %',
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           numeric: true,
         ),
-        _field(
+        TaxAdminField(
           _effectiveFrom,
           ar ? 'بداية سريان النسبة (ISO)' : 'Effective from (ISO)',
+          numeric: true,
         ),
-        _field(
+        TaxAdminField(
           _effectiveTo,
           ar ? 'نهاية سريان النسبة (ISO)' : 'Effective to (ISO)',
+          numeric: true,
         ),
-        _field(_legalAr, ar ? 'الاسم النظامي بالعربية' : 'Legal name (AR)'),
-        _field(_legalEn, ar ? 'الاسم النظامي بالإنجليزية' : 'Legal name (EN)'),
+        TaxAdminField(
+            _legalAr, ar ? 'الاسم النظامي بالعربية' : 'Legal name (AR)'),
+        TaxAdminField(
+            _legalEn, ar ? 'الاسم النظامي بالإنجليزية' : 'Legal name (EN)'),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _scope,
           decoration:
               InputDecoration(labelText: ar ? 'نطاق الضريبة' : 'Tax scope'),
@@ -224,6 +202,8 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _rounding,
           decoration:
               InputDecoration(labelText: ar ? 'التقريب المالي' : 'Rounding'),
@@ -241,6 +221,8 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
+          isExpanded: true,
+          itemHeight: null,
           value: _display,
           decoration:
               InputDecoration(labelText: ar ? 'عرض الضريبة' : 'Tax display'),

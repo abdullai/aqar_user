@@ -36,7 +36,19 @@ for (const section of sections) {
 }
 console.log(sections.length + ' sections, ' + rows.length + ' checklist entries.');
 JSON.parse(fs.readFileSync('.vscode/settings.json', 'utf8').replace(/^\uFEFF/, ''));
-run('git', ['diff', '--check', '--', 'lib', 'supabase', 'test', 'scripts', '.vscode']);
+run('git', ['diff', '--check', '--', 'lib', 'supabase', 'test', 'tool', 'scripts', '.vscode']);
+// Run the standalone checks without booting Flutter or loading its test runner.
+const vmName = process.platform === 'win32' ? 'dartvm.exe' : 'dartvm';
+const vm = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  .flatMap(bin => [path.join(bin, vmName), path.join(bin, 'cache', 'dart-sdk', 'bin', vmName)])
+  .find(file => path.isAbsolute(file) && fs.existsSync(file));
+if (vm) {
+  for (const suite of ['subscription_access', 'tax_settings']) {
+    run(vm, ['--old_gen_heap_size=64', 'tool/check_' + suite + '.dart']);
+  }
+} else {
+  console.warn('Dart VM not found on PATH. Standalone checks skipped.');
+}
 run(process.execPath, ['supabase/functions/subscription-renew-cron/renewal_period_test.ts']);
 run(process.execPath, ['scripts/renewal_preflight_test.cjs']);
 if (process.argv.includes('--flutter')) {

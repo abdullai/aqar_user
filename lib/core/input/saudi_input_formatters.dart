@@ -62,16 +62,10 @@ class ArabicDigitsToLatinFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A digit substitution keeps UTF-16 offsets and selection direction.
     final t = arabicAndPersianDigitsToLatin(newValue.text);
-    if (t == newValue.text && newValue.composing.isCollapsed) return newValue;
-    final removed = newValue.text.length - t.length;
-    var end = newValue.selection.end - removed;
-    end = end.clamp(0, t.length);
-    return TextEditingValue(
-      text: t,
-      selection: TextSelection.collapsed(offset: end),
-      composing: TextRange.empty,
-    );
+    if (t == newValue.text) return newValue;
+    return newValue.copyWith(text: t, composing: TextRange.empty);
   }
 }
 
@@ -100,6 +94,10 @@ class LatinDecimalNumberFormatter extends TextInputFormatter {
     final dot = t.indexOf('.');
     if (dot >= 0) {
       t = t.substring(0, dot + 1) + t.substring(dot + 1).replaceAll('.', '');
+    }
+    if (t == newValue.text) return newValue;
+    if (t.length == newValue.text.length) {
+      return newValue.copyWith(text: t, composing: TextRange.empty);
     }
     final end = newValue.selection.end.clamp(0, t.length);
     return TextEditingValue(

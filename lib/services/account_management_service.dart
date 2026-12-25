@@ -754,18 +754,16 @@ class AccountManagementService {
     return const {'ok': false};
   }
 
-  Future<Map<String, dynamic>> getVatSettings() async {
+  Future<Map<String, dynamic>> getVatSettings() =>
+      _readTaxSettings('get_vat_settings', 'vat_rate_basis_points');
+
+  Future<Map<String, dynamic>> _readTaxSettings(String rpc, String rateKey) async {
     try {
-      final raw = await _client.rpc('get_vat_settings');
-      if (raw is Map) {
-        return Map<String, dynamic>.from(
-          raw.map((k, v) => MapEntry(k.toString(), v)),
-        );
-      }
-    } catch (e) {
-      return {'ok': false, 'error': e.toString()};
+      final raw = await _client.rpc(rpc).timeout(const Duration(seconds: 15));
+      return taxSettingsResult(raw, rateKey);
+    } catch (_) {
+      return const {'ok': false, 'error': 'settings_read_failed'};
     }
-    return const {'ok': false};
   }
 
   Future<Map<String, dynamic>> getPublicVatSnapshot() async {
@@ -792,17 +790,8 @@ class AccountManagementService {
     return const {};
   }
 
-  Future<Map<String, dynamic>> getRealEstateTaxSettings() async {
-    try {
-      final raw = await _client.rpc('get_real_estate_tax_settings');
-      if (raw is Map) {
-        return Map<String, dynamic>.from(
-          raw.map((k, v) => MapEntry(k.toString(), v)),
-        );
-      }
-    } catch (_) {}
-    return const {};
-  }
+  Future<Map<String, dynamic>> getRealEstateTaxSettings() =>
+      _readTaxSettings('get_real_estate_tax_settings', 'rate_basis_points');
 
   Future<Map<String, dynamic>> upsertRealEstateTaxSettings(
     Map<String, dynamic> patch,

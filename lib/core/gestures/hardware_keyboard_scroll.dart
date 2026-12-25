@@ -1,26 +1,21 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// تمرير بالأسهم / PageUp / Home على الويب وسطح المكتب، دون اعتراض حقول الإدخال.
+/// تمرير بلوحة مفاتيح فعلية دون اعتراض تحرير النص أو الاختصارات.
 abstract final class AppHardwareKeyboardScroll {
   static bool Function(KeyEvent)? _handler;
 
-  static bool get enabled {
-    if (kIsWeb) return true;
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.windows ||
-      TargetPlatform.macOS ||
-      TargetPlatform.linux ||
-      TargetPlatform.fuchsia =>
-        true,
-      _ => false,
-    };
-  }
+  static final _keys = {
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.pageDown,
+    LogicalKeyboardKey.pageUp,
+    LogicalKeyboardKey.home,
+    LogicalKeyboardKey.end,
+  };
 
   /// يُستدعى من جذر التطبيق؛ يُزال في [uninstall].
   static void install(GlobalKey<NavigatorState> navigatorKey) {
-    if (!enabled) return;
     uninstall();
     _handler = (KeyEvent event) => _handle(event, navigatorKey);
     HardwareKeyboard.instance.addHandler(_handler!);
@@ -35,38 +30,30 @@ abstract final class AppHardwareKeyboardScroll {
   }
 
   static bool _isTextFieldFocus(FocusNode? node) {
-    if (node?.context == null) return false;
-    return node!.context!.findAncestorStateOfType<EditableTextState>() != null;
+    final context = node?.context;
+    return context != null &&
+        context.mounted &&
+        (context.widget is EditableText ||
+            context.findAncestorStateOfType<EditableTextState>() != null);
   }
 
-  static ScrollPosition? _positionFromFocus(FocusNode? focus) {
-    if (focus?.context == null) return null;
-    final scrollable = Scrollable.maybeOf(focus!.context!);
-    final p = scrollable?.position;
-    if (p != null && p.hasPixels) return p;
-    return null;
-  }
-
-  static ScrollPosition? _positionFromPrimary(
-    GlobalKey<NavigatorState> navKey,
-  ) {
-    final ctx = navKey.currentState?.overlay?.context ?? navKey.currentContext;
-    if (ctx == null) return null;
-    final c = PrimaryScrollController.maybeOf(ctx);
-    if (c != null && c.hasClients) return c.position;
-    return null;
-  }
+  static bool _canScroll(ScrollPosition p) =>
+      p.hasPixels &&
+      p.haveDimensions &&
+      p.axis == Axis.vertical &&
+      p.viewportDimension > 0 &&
+      p.maxScrollExtent > p.minScrollExtent &&
+      p.physics.allowUserScrolling;
 
   static ScrollPosition? _deepestScrollablePosition(Element root) {
     ScrollPosition? best;
     double bestArea = -1;
 
     void visit(Element element) {
-      final widget = element.widget;
-      if (widget is Scrollable) {
-        final state = element.findAncestorStateOfType<ScrollableState>();
-        final pos = state?.position;
-        if (pos != null && pos.hasPixels && pos.maxScrollExtent > 0) {
+      if (!element.mounted || element.widget is EditableText) return;
+      if (element case StatefulElement(state: ScrollableState state)) {
+        final pos = state.position;
+        if (_canScroll(pos) && ModalRoute.of(element)?.isCurrent != false) {
           final box = element.renderObject;
           var area = 0.0;
           if (box is RenderBox && box.hasSize) {
@@ -78,6 +65,8 @@ abstract final class AppHardwareKeyboardScroll {
           }
         }
       }
+      final widget = element.widget;
+      if (widget is Offstage && widget.offstage) return;
       element.visitChildElements(visit);
     }
 
@@ -86,23 +75,32 @@ abstract final class AppHardwareKeyboardScroll {
   }
 
   static bool _handle(KeyEvent event, GlobalKey<NavigatorState> navKey) {
-    if (event is KeyUpEvent) return false;
+    final key = event.logicalKey;
+    if (event is KeyUpEvent || !_keys.contains(key)) return false;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed) return false;
 
     final focus = FocusManager.instance.primaryFocus;
     if (_isTextFieldFocus(focus)) return false;
 
-    final key = event.logicalKey;
-    ScrollPosition? pos = _positionFromFocus(focus);
-    pos ??= _positionFromPrimary(navKey);
+    final focused = focus?.context;
+    if (focused != null && focused.mounted) {
+      final pos = Scrollable.maybeOf(focused, axis: Axis.vertical)?.position;
+      if (pos != null && _canScroll(pos)) return _scroll(pos, key);
+    }
     final rootContext =
         navKey.currentState?.overlay?.context ?? navKey.currentContext;
-    if (pos == null && rootContext != null) {
-      pos = _deepestScrollablePosition(rootContext as Element);
-    }
-    if (pos == null || !pos.hasPixels) return false;
+    if (rootContext is! Element) return false;
+    final pos = _deepestScrollablePosition(rootContext);
+    return pos != null && _scroll(pos, key);
+  }
 
+  static bool _scroll(ScrollPosition pos, LogicalKeyboardKey key) {
     final viewport = pos.viewportDimension;
-    final step = (viewport * 0.12).clamp(48.0, 160.0);
+    final step = (viewport * 0.12).clamp(48.0, 160.0).toDouble();
 
     double delta = 0;
     bool jumpMin = false;
@@ -124,17 +122,15 @@ abstract final class AppHardwareKeyboardScroll {
       return false;
     }
 
-    if (jumpMin) {
-      pos.jumpTo(0);
-      return true;
-    }
-    if (jumpMax) {
-      pos.jumpTo(pos.maxScrollExtent);
-      return true;
-    }
-
-    final next =
-        (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent).toDouble();
+    final direction = pos.axisDirection == AxisDirection.up ? -1 : 1;
+    final next = jumpMin
+        ? pos.minScrollExtent
+        : jumpMax
+            ? pos.maxScrollExtent
+            : (pos.pixels + delta * direction)
+                .clamp(pos.minScrollExtent, pos.maxScrollExtent)
+                .toDouble();
+    if (!next.isFinite || next == pos.pixels) return false;
     pos.jumpTo(next);
     return true;
   }

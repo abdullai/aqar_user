@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-25.
 
+## Keyboard and tax forms, local verification
+
+- Hardware scroll handlers now skip ordinary typing, shortcuts and text
+  editing before looking for a vertical scroll target. Review attached
+  keyboards on mobile, directional navigation, overlays and reversed lists.
+- Both tax forms use AqarTextField, expandable dropdowns, localized errors
+  and retry on invalid settings reads. Updates to a single classification
+  no longer reload the entire form. Verify failed writes and unsaved edits
+  in a development database. No database or gateway changes were executed.
+- Tax input accepts Arabic, Persian and Latin digits with a decimal point,
+  decimal comma or Arabic decimal separator. Percentages exceeding two
+  decimal places are rejected instead of silently rounded.
+- The verification script now runs standalone Dart suites sequentially when
+  it locates dartvm on PATH. Passed 20 access and 41 tax checks plus 9 Node
+  tests. Node reported module detection and experimental type stripping.
+  The Flutter gate deferred at 370 MiB. Flutter analysis and widget tests,
+  including the added 320, 768 and 1440 logical pixel cases in both directions,
+  are pending. Browser, native device and store builds are unverified.
+  No direct access to the editor Problems panel.
+
 ## Existing owner exception, local commit 33f9203
 
 Keep the original active individual subscription for retired rank 15. Catalog

@@ -2,9 +2,33 @@ import 'package:aqar_user/core/gestures/app_keyboard_inset.dart';
 import 'package:aqar_user/core/gestures/soft_keyboard_ensure_visible.dart';
 import 'package:aqar_user/core/input/saudi_input_formatters.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'digit replacement keeps selection and leaves unrelated composition alone',
+      () {
+    const reversed = TextSelection(baseOffset: 3, extentOffset: 1);
+    const input = TextEditingValue(text: '١٢٣٤', selection: reversed);
+    for (final formatter in const <TextInputFormatter>[
+      ArabicDigitsToLatinFormatter(),
+      LatinDecimalNumberFormatter(),
+    ]) {
+      final next = formatter.formatEditUpdate(TextEditingValue.empty, input);
+      expect(next.text, '1234');
+      expect(next.selection, reversed);
+    }
+    const word = TextEditingValue(
+      text: 'سلام',
+      composing: TextRange(start: 0, end: 4),
+    );
+    expect(
+        const ArabicDigitsToLatinFormatter()
+            .formatEditUpdate(TextEditingValue.empty, word),
+        same(word));
+  });
+
   test('ArabicDigitsToLatinFormatter keeps promo letters and latinizes digits',
       () {
     const f = ArabicDigitsToLatinFormatter();
