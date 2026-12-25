@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import 'auth_challenge_service.dart';
 import 'login_security_db.dart';
 import '../input/input_normalizers.dart';
@@ -14,7 +15,7 @@ abstract final class InAppOtpHandoff {
   static const int otpLen = 6;
 
   /// شريط علوي برمز التحقق على كل الأسطح (ويب سطح المكتب والجوال والتطبيق).
-  static bool useDesktopOtpBanner(BuildContext context) => true;
+  static bool useDesktopOtpBanner(BuildContext context) => allowDevelopmentOtp;
 
   static String? digitsFromAny(String? raw, {int len = otpLen}) {
     final only = digitsOnly(normalizeAsciiDigits(raw ?? ''));
@@ -23,6 +24,7 @@ abstract final class InAppOtpHandoff {
   }
 
   static String? codeFromNotificationRow(Map<String, dynamic> row) {
+    if (!allowDevelopmentOtp) return null;
     final typeNorm = (row['type'] ?? '').toString().trim().toLowerCase();
     if (typeNorm != 'otp') return null;
 
@@ -52,6 +54,7 @@ abstract final class InAppOtpHandoff {
     DateTime? notBeforeUtc,
     String? challengeId,
   }) async {
+    if (!allowDevelopmentOtp) return null;
     try {
       if (Supabase.instance.client.auth.currentSession == null) return null;
       var id = (challengeId ?? '').trim();
@@ -71,6 +74,7 @@ abstract final class InAppOtpHandoff {
     String? challengeId,
     List<int> delaysMs = const [0, 70, 160, 280, 450, 700, 1100],
   }) async {
+    if (!allowDevelopmentOtp) return null;
     for (final ms in delaysMs) {
       if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
       final code = await fetchLatestCode(

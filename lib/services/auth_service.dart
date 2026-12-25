@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
+import '../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import 'package:aqar_user/models.dart';
 import 'package:aqar_user/core/auth/auth_challenge_service.dart';
 import 'package:aqar_user/core/auth/login_security_db.dart';
@@ -276,6 +277,7 @@ class AuthService {
   }
 
   static String? _parseOtpDevCode(dynamic res) {
+    if (!allowDevelopmentOtp) return null;
     if (res is Map) {
       final c = (res['dev_code'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
       if (c.length >= 6) return c.substring(0, 6);

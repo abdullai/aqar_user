@@ -9,14 +9,14 @@
 //   SUBSCRIPTION_CRON_SECRET                  (required — do not expose publicly)
 //
 // Flow: picks active subscriptions with auto_renew whose ends_at is within a renewal window,
-// skips if a recent pending billing exists, loads default saved_cards token, creates
+// skips if a recent pending billing exists, loads the explicitly selected card, creates
 // billing_transactions (pending), POSTs Moyasar /v1/payments with metadata.purpose=auto_renew.
 // If Moyasar returns paid immediately, marks billing success; webhook + webhook helper extend
 // the subscription when purpose=auto_renew. If initiated (3DS), leaves pending for webhook.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { renewablePeriod } from "./renewal_period.ts";
+import { matchesRenewalPayment, renewablePeriod, renewalEnd, renewalPrice } from "./renewal_period.ts";
 
 function moyasarApiBase(_secretKey: string): string {
   return "https://api.moyasar.com/v1";
@@ -61,47 +61,6 @@ async function notifyAutoRenewFailed(
   }).catch(() => null);
 }
 
-async function lastUsedSavedCard(
-  svc: ReturnType<typeof createClient>,
-  userId: string,
-): Promise<{ id: string; card_token: string } | null> {
-  const { data: lastBill } = await svc
-    .from("billing_transactions")
-    .select("card_id")
-    .eq("user_id", userId)
-    .eq("status", "success")
-    .not("card_id", "is", null)
-    .order("completed_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const lastId = String((lastBill as Record<string, unknown> | null)?.card_id ?? "")
-    .trim();
-  if (lastId) {
-    const { data: named } = await svc
-      .from("saved_cards")
-      .select("id,card_token")
-      .eq("id", lastId)
-      .eq("user_id", userId)
-      .maybeSingle();
-    const token = String((named as Record<string, unknown> | null)?.card_token ?? "")
-      .trim();
-    if (named && token) {
-      return { id: String((named as Record<string, unknown>).id), card_token: token };
-    }
-  }
-  const { data: cards } = await svc
-    .from("saved_cards")
-    .select("id,card_token")
-    .eq("user_id", userId)
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(1);
-  const row = (cards ?? [])[0] as Record<string, unknown> | undefined;
-  const token = String(row?.card_token ?? "").trim();
-  const id = String(row?.id ?? "").trim();
-  if (!id || !token) return null;
-  return { id, card_token: token };
-}
 
 async function configuredAutoPayCard(
   svc: ReturnType<typeof createClient>,
@@ -169,6 +128,10 @@ serve(async (req) => {
     });
   }
 
+  const live = moyasarSecret.startsWith("sk_live_");
+  if (!live && !moyasarSecret.startsWith("sk_test_")) {
+    return json(500, { error: "unknown_gateway_mode" });
+  }
   const svc = createClient(supabaseUrl, serviceKey);
   const now = new Date();
   const dueAt = now.toISOString();
@@ -214,37 +177,14 @@ serve(async (req) => {
       results.push({ subscription_id: subId, skipped: "invalid_due_date" });
       continue;
     }
-    const periodEndDate = period === "yearly"
-      ? new Date(Date.UTC(periodStartDate.getUTCFullYear() + 1, periodStartDate.getUTCMonth(), periodStartDate.getUTCDate(), periodStartDate.getUTCHours(), periodStartDate.getUTCMinutes(), periodStartDate.getUTCSeconds()))
-      : new Date(Date.UTC(periodStartDate.getUTCFullYear(), periodStartDate.getUTCMonth() + 1, periodStartDate.getUTCDate(), periodStartDate.getUTCHours(), periodStartDate.getUTCMinutes(), periodStartDate.getUTCSeconds()));
-    const { data: claim } = await svc.rpc("claim_subscription_renewal_period", {
-      p_subscription_id: subId,
-      p_period_start: periodStartDate.toISOString(),
-      p_period_end: periodEndDate.toISOString(),
-    });
-    if (!claim || claim.ok !== true || claim.claimed !== true) {
-      results.push({ subscription_id: subId, skipped: "period_claimed" });
-      continue;
-    }
-
-    const { data: planRow, error: pErr } = await svc
-      .from("subscription_plans")
-      .select("price_monthly,price_yearly")
-      .eq("id", planId)
-      .maybeSingle();
-    if (pErr || !planRow) {
-      results.push({ subscription_id: subId, error: "plan_fetch" });
-      continue;
-    }
-    const plan = planRow as Record<string, unknown>;
+    const periodEndDate = renewalEnd(periodStartDate, period);
 
     if (await hasRecentPendingBilling(svc, subId)) {
       results.push({ subscription_id: subId, skipped: "pending_billing_recent" });
       continue;
     }
 
-    const card = await configuredAutoPayCard(svc, userId, subId) ??
-      await lastUsedSavedCard(svc, userId);
+    const card = await configuredAutoPayCard(svc, userId, subId);
     if (!card) {
       await svc.from("user_subscriptions").update({
         auto_renew_last_failure_at: new Date().toISOString(),
@@ -258,25 +198,36 @@ serve(async (req) => {
     const cardId = card.id;
     const token = card.card_token;
 
-    let amountSar = period === "yearly"
-      ? (typeof plan.price_yearly === "number"
-        ? plan.price_yearly
-        : Number.parseFloat(String(plan.price_yearly ?? "0")))
-      : (typeof plan.price_monthly === "number"
-        ? plan.price_monthly
-        : Number.parseFloat(String(plan.price_monthly ?? "0")));
-    const { data: quote } = await svc.rpc("compute_canonical_charge", {
+    const { data: quote, error: quoteError } = await svc.rpc("compute_canonical_charge", {
       p_plan_id: planId,
       p_period: period,
       p_with_auto_pay: true,
     });
-    const q = quote as Record<string, unknown> | null;
-    if (q && q.ok === true) {
-      const billed = Number(q.final_amount ?? q.price_after_auto_pay ?? 0);
-      if (Number.isFinite(billed) && billed > 0) amountSar = billed;
+    const amountSar = renewalPrice(quote, planId, period);
+    if (quoteError || amountSar === null) {
+      results.push({ subscription_id: subId, error: "invalid_quote" });
+      continue;
     }
-    if (!Number.isFinite(amountSar) || amountSar <= 0) {
-      results.push({ subscription_id: subId, error: "bad_plan_price" });
+    const { data: current, error: readError } = await svc.from("user_subscriptions")
+      .select("id").eq("id", subId).eq("user_id", userId)
+      .eq("auto_renew", true).eq("status", "active").eq("ends_at", periodStart)
+      .eq("plan_id", planId).eq("period", period).eq("auto_pay_card_id", cardId)
+      .eq("is_lifetime", false).maybeSingle();
+    if (readError || !current) {
+      results.push({ subscription_id: subId, skipped: "subscription_changed" });
+      continue;
+    }
+    const { data: claim, error: claimError } = await svc.rpc("claim_subscription_renewal_period", {
+      p_subscription_id: subId,
+      p_period_start: periodStartDate.toISOString(),
+      p_period_end: periodEndDate.toISOString(),
+    });
+    if (claimError) {
+      results.push({ subscription_id: subId, error: "claim_failed" });
+      continue;
+    }
+    if (!claim || claim.ok !== true || claim.claimed !== true) {
+      results.push({ subscription_id: subId, skipped: "period_claimed" });
       continue;
     }
 
@@ -381,21 +332,29 @@ serve(async (req) => {
     const payId = payJson?.id != null ? String(payJson.id).trim() : "";
 
     if (st === "paid" || st === "captured") {
-      await svc.rpc("mark_billing_gateway_outcome", {
+      if (!matchesRenewalPayment(payJson, { billingId, userId, halalas: body.amount, live })) {
+        results.push({ subscription_id: subId, billing_id: billingId, error: "payment_mismatch" });
+        continue;
+      }
+      const { data: outcome, error: markError } = await svc.rpc("mark_billing_gateway_outcome", {
         p_billing_transaction_id: billingId,
         p_status: "success",
         p_gateway_transaction_id: payId,
         p_gateway_response: payJson,
       });
-      const { error: rpcErr } = await svc.rpc("fulfill_paid_billing", {
+      if (markError || outcome?.ok !== true) {
+        results.push({ subscription_id: subId, billing_id: billingId, error: "payment_record_failed" });
+        continue;
+      }
+      const { data: fulfillment, error: rpcErr } = await svc.rpc("fulfill_paid_billing", {
         p_billing_transaction_id: billingId,
       });
-      if (rpcErr) {
+      if (rpcErr || fulfillment?.ok !== true) {
         results.push({
           subscription_id: subId,
           billing_id: billingId,
           moyasar_status: st,
-          rpc_error: rpcErr.message,
+          rpc_error: "fulfillment_failed",
         });
       } else {
         results.push({ subscription_id: subId, billing_id: billingId, moyasar_status: st, pay_id: payId });

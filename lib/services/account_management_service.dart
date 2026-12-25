@@ -1,3 +1,4 @@
+import '../core/tax/tax_settings_rpc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// حظر المنصّة، موظفو المنصّة، وإنهاء جلسات المستخدمين (للطاقم فقط).
@@ -809,17 +810,12 @@ class AccountManagementService {
     try {
       final raw = await _client.rpc(
         'upsert_real_estate_tax_settings',
-        params: {'p_patch': patch},
+        params: {'p_patch': taxSettingsPatch(patch)},
       );
-      if (raw is Map) {
-        return Map<String, dynamic>.from(
-          raw.map((k, v) => MapEntry(k.toString(), v)),
-        );
-      }
+      return taxSettingsResult(raw, 'rate_basis_points');
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
-    return {'ok': false, 'error': 'bad_response'};
   }
 
   Future<List<Map<String, dynamic>>> getVatServiceClassifications() async {
@@ -841,17 +837,12 @@ class AccountManagementService {
     try {
       final raw = await _client.rpc(
         'upsert_vat_settings',
-        params: {'p_patch': patch},
+        params: {'p_patch': taxSettingsPatch(patch)},
       );
-      if (raw is Map) {
-        return Map<String, dynamic>.from(
-          raw.map((k, v) => MapEntry(k.toString(), v)),
-        );
-      }
+      return taxSettingsResult(raw, 'vat_rate_basis_points');
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
-    return {'ok': false, 'error': 'bad_response'};
   }
 
   Future<Map<String, dynamic>> upsertVatServiceClassification({

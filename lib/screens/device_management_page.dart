@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import '../core/auth/auth_challenge_service.dart';
 import '../core/auth/in_app_otp_handoff.dart';
 import '../core/auth/otp_autofill.dart';
@@ -1000,7 +1001,16 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
       _startTimer();
     }
 
-    var code = InAppOtpHandoff.digitsFromAny(res.devCode);
+    if (allowDevelopmentOtp) await _receiveDevelopmentOtp(res.devCode);
+    if (!mounted) return;
+    _kickOtpKeyboard();
+    final t = AppLocalizations.of(context);
+    _toast(t?.securityDeviceOtpSent ??
+        (_isAr ? 'تم إرسال رمز التحقق' : 'Verification code sent'));
+  }
+
+  Future<void> _receiveDevelopmentOtp(String? devCode) async {
+    var code = InAppOtpHandoff.digitsFromAny(devCode);
     if (code == null || code.length < _otpLen) {
       code = await InAppOtpHandoff.pollLatestCode(
         requestedAtUtc: _otpRequestStartedAt ?? DateTime.now().toUtc(),
@@ -1015,10 +1025,6 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
     }
     if (!mounted) return;
     _startOtpPolling();
-    _kickOtpKeyboard();
-    final t = AppLocalizations.of(context);
-    _toast(t?.securityDeviceOtpSent ??
-        (_isAr ? 'تم إرسال رمز التحقق' : 'Verification code sent'));
   }
 
   void _startOtpPolling() {
@@ -1096,15 +1102,15 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   Future<Map<String, dynamic>?> _latestOtpRow() async {
+    if (!allowDevelopmentOtp) return null;
     try {
       final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid == null || uid.isEmpty) return null;
       var q = Supabase.instance.client
           .from('in_app_notifications')
           .select('type, body, data, created_at, user_id')
           .eq('type', 'otp');
-      if (uid != null && uid.isNotEmpty) {
-        q = q.eq('user_id', uid);
-      }
+      q = q.eq('user_id', uid);
       final rows = await q
           .order('created_at', ascending: false)
           .limit(5)
@@ -1158,6 +1164,7 @@ class _DeviceOtpDialogState extends State<_DeviceOtpDialog>
   }
 
   void _onIncomingOtp(String text) {
+    if (!allowDevelopmentOtp) return;
     final only = text.replaceAll(RegExp(r'\D'), '');
     if (only.isEmpty) return;
     final code = only.length >= _otpLen ? only.substring(0, _otpLen) : only;

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import '../core/support/support_identity.dart';
 import '../core/support/support_ticket_assist.dart';
 import '../core/utils/phone_display.dart';
@@ -576,7 +577,7 @@ class SupportTicketService {
       error: '${map['error'] ?? ''}',
       challengeId: '${map['challenge_id'] ?? ''}',
       maskedPhone: '${map['masked_phone'] ?? ''}',
-      devCode: code.length >= 6 ? code.substring(0, 6) : '',
+      devCode: allowDevelopmentOtp && code.length >= 6 ? code.substring(0, 6) : '',
     );
   }
 

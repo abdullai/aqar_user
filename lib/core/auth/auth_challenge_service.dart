@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/core/app_flags.dart' show allowDevelopmentOtp;
 import '../security/install_device_identity.dart';
 import 'auth_completion_policy.dart';
 
@@ -98,6 +99,7 @@ abstract final class AuthChallengeService {
           : (m['challenge_id'] ?? '').toString().trim(),
       expiresAt: _parseTime(m['expiresAt'] ?? m['expires_at']),
       devCode: () {
+        if (!allowDevelopmentOtp) return null;
         final c =
             (m['dev_code'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
         return c.length >= 6 ? c.substring(0, 6) : null;
@@ -422,6 +424,7 @@ abstract final class AuthChallengeService {
   }
 
   static Future<String?> peekDevCode(String? challengeId) async {
+    if (!allowDevelopmentOtp) return null;
     final id = (challengeId ?? '').trim();
     if (id.isEmpty) return null;
     try {

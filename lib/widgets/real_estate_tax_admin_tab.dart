@@ -120,16 +120,7 @@ class _RealEstateTaxAdminTabState extends State<RealEstateTaxAdminTab> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (result['ok'] == true) {
-      RealEstateTaxEngine.applySnapshot({
-        'feature_enabled': _enabled,
-        'registered_tax': _registered,
-        'rate_basis_points': (rate * 100).round(),
-        'tax_inclusive': _inclusive,
-        'effective_from': _effectiveFrom.text.trim(),
-        'effective_to': _effectiveTo.text.trim(),
-        'legal_name_ar': _legalAr.text.trim(),
-        'legal_name_en': _legalEn.text.trim(),
-      });
+      RealEstateTaxEngine.applySnapshot(result);
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
