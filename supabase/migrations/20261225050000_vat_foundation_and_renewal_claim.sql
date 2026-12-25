@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS public.vat_settings (
   updated_by uuid
 );
 
+ALTER TABLE public.vat_settings
+  ADD COLUMN IF NOT EXISTS vat_rounding_mode text NOT NULL DEFAULT 'halalas',
+  ADD COLUMN IF NOT EXISTS vat_display_mode text NOT NULL DEFAULT 'separate',
+  ADD COLUMN IF NOT EXISTS certificate_status text NOT NULL DEFAULT 'not_configured';
+
 INSERT INTO public.vat_settings(id) VALUES(true)
 ON CONFLICT(id) DO NOTHING;
 
@@ -147,6 +152,16 @@ BEGIN
      AND v_number IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', 'vat_number_required');
   END IF;
+  IF coalesce(p_patch->>'feature_enabled','false')::boolean
+     AND coalesce(p_patch->>'registered','false')::boolean
+     AND NOT EXISTS (
+       SELECT 1 FROM public.vat_settings s
+       WHERE s.id
+         AND coalesce(p_patch->>'legal_name_ar', s.legal_name_ar) IS NOT NULL
+         AND btrim(coalesce(p_patch->>'legal_name_ar', s.legal_name_ar)) <> ''
+     ) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'legal_name_ar_required');
+  END IF;
 
   UPDATE public.vat_settings
   SET registered = coalesce((p_patch->>'registered')::boolean, registered),
@@ -163,7 +178,12 @@ BEGIN
       national_address = coalesce(p_patch->'national_address', national_address),
       contact_json = coalesce(p_patch->'contact_json', contact_json),
       vat_rate_basis_points = coalesce((p_patch->>'vat_rate_basis_points')::integer, vat_rate_basis_points),
+      rate_effective_from = coalesce((p_patch->>'rate_effective_from')::timestamptz, rate_effective_from),
+      rate_effective_to = coalesce((p_patch->>'rate_effective_to')::timestamptz, rate_effective_to),
       tax_inclusive = coalesce((p_patch->>'tax_inclusive')::boolean, tax_inclusive),
+      vat_rounding_mode = coalesce(p_patch->>'vat_rounding_mode', vat_rounding_mode),
+      vat_display_mode = coalesce(p_patch->>'vat_display_mode', vat_display_mode),
+      certificate_status = coalesce(p_patch->>'certificate_status', certificate_status),
       electronic_invoicing_enabled = coalesce((p_patch->>'electronic_invoicing_enabled')::boolean, electronic_invoicing_enabled),
       electronic_phase = coalesce(p_patch->>'electronic_phase', electronic_phase),
       zatca_environment = coalesce(p_patch->>'zatca_environment', zatca_environment),
@@ -284,6 +304,91 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_public_vat_snapshot()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT coalesce((
+    SELECT jsonb_build_object(
+      'feature_enabled', v.feature_enabled,
+      'registered', v.registered,
+      'vat_number', v.vat_number,
+      'legal_name_ar', v.legal_name_ar,
+      'legal_name_en', v.legal_name_en,
+      'vat_rate_basis_points', v.vat_rate_basis_points,
+      'tax_inclusive', v.tax_inclusive,
+      'electronic_invoicing_enabled', v.electronic_invoicing_enabled,
+      'electronic_phase', v.electronic_phase,
+      'zatca_environment', v.zatca_environment,
+      'linkage_status', v.linkage_status,
+      'national_address', v.national_address,
+      'vat_rounding_mode', v.vat_rounding_mode,
+      'vat_display_mode', v.vat_display_mode
+    )
+    FROM public.vat_settings v
+    WHERE v.id
+  ), '{}'::jsonb);
+$$;
+
+CREATE OR REPLACE FUNCTION public.quote_checkout_offer_with_vat(
+  p_plan_id uuid,
+  p_period text,
+  p_with_auto_pay boolean DEFAULT false,
+  p_promo_code text DEFAULT NULL,
+  p_upgrade_subscription_id uuid DEFAULT NULL,
+  p_purpose text DEFAULT 'subscribe_new'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path=public
+AS $$
+DECLARE
+  v_quote jsonb;
+  v_purpose text := lower(trim(coalesce(p_purpose,'subscribe_new')));
+  v_period text := public._normalize_billing_period(p_period);
+  v_service_key text;
+  v_tax jsonb;
+  v_final numeric(12,2);
+  v_base numeric(12,2);
+  v_discount numeric(12,2);
+BEGIN
+  v_quote := public.quote_checkout_offer(
+    p_plan_id,p_period,p_with_auto_pay,p_promo_code,p_upgrade_subscription_id,v_purpose
+  );
+  IF coalesce((v_quote->>'ok')::boolean,false) IS DISTINCT FROM true THEN
+    RETURN v_quote;
+  END IF;
+
+  v_service_key := CASE
+    WHEN v_purpose='upgrade' THEN 'upgrade'
+    WHEN v_purpose='auto_renew' THEN 'auto_renew'
+    WHEN v_purpose='refund' THEN 'refund'
+    WHEN v_period='yearly' THEN 'subscription_yearly'
+    WHEN v_period='one_time' THEN 'subscription_one_time'
+    ELSE 'subscription_monthly'
+  END;
+  v_final := coalesce((v_quote->>'final_amount')::numeric,0);
+  v_base := coalesce((v_quote->>'base_price')::numeric,v_final);
+  v_discount := coalesce((v_quote->>'discount_sar')::numeric,0);
+  v_tax := public.calculate_vat_charge(v_service_key,v_base,v_discount);
+
+  RETURN v_quote || jsonb_build_object(
+    'vat_snapshot',v_tax->'snapshot',
+    'vat_feature_enabled',coalesce(v_tax->>'feature_enabled','false')::boolean,
+    'vat_tax_category',v_tax->>'tax_category',
+    'vat_rate_percent',coalesce((v_tax->>'vat_rate_percent')::numeric,0),
+    'vat_sar',coalesce((v_tax->>'vat_sar')::numeric,0),
+    'vat_base_sar',coalesce((v_tax->>'base_sar')::numeric,0),
+    'vat_gross_sar',coalesce((v_tax->>'gross_sar')::numeric,0)
+  );
+END;
+$$;
+
 CREATE TABLE IF NOT EXISTS public.subscription_period_claims (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subscription_id uuid NOT NULL,
@@ -322,6 +427,61 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public._snapshot_billing_vat()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=public
+AS $$
+DECLARE
+  v_purpose text := lower(trim(coalesce(NEW.purpose, NEW.gateway_response->>'purpose', 'subscribe_new')));
+  v_service_key text;
+  v_charge jsonb;
+BEGIN
+  v_service_key := CASE
+    WHEN v_purpose = 'auto_renew' THEN 'auto_renew'
+    WHEN v_purpose = 'upgrade' THEN 'upgrade'
+    WHEN v_purpose IN ('subscribe_new','subscribe','subscription_checkout','renew','period_switch') THEN
+      CASE lower(trim(coalesce(NEW.billing_period,'')))
+        WHEN 'yearly' THEN 'subscription_yearly'
+        WHEN 'one_time' THEN 'subscription_one_time'
+        ELSE 'subscription_monthly'
+      END
+    WHEN v_purpose = 'refund' THEN 'refund'
+    ELSE 'add_on'
+  END;
+
+  v_charge := public.calculate_vat_charge(
+    v_service_key,
+    coalesce(NEW.amount,0),
+    coalesce(NEW.discount_sar,0)
+  );
+
+  NEW.vat_tax_classification := coalesce(v_charge->>'tax_category','not_classified');
+  NEW.vat_snapshot := coalesce(v_charge->'snapshot','{}'::jsonb);
+  NEW.seller_vat_number := (
+    SELECT vat_number FROM public.vat_settings WHERE id
+  );
+  NEW.seller_legal_name_ar := (
+    SELECT legal_name_ar FROM public.vat_settings WHERE id
+  );
+  NEW.vat_document_type := CASE
+    WHEN coalesce(v_charge->>'tax_category','') = 'standard'
+      AND coalesce((SELECT feature_enabled FROM public.vat_settings WHERE id),false)
+      AND coalesce((SELECT registered FROM public.vat_settings WHERE id),false)
+      THEN 'tax_invoice'
+    ELSE 'non_tax_document'
+  END;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS billing_vat_snapshot_trigger ON public.billing_transactions;
+CREATE TRIGGER billing_vat_snapshot_trigger
+BEFORE INSERT ON public.billing_transactions
+FOR EACH ROW
+EXECUTE FUNCTION public._snapshot_billing_vat();
+
 ALTER TABLE public.vat_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vat_service_classifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subscription_period_claims ENABLE ROW LEVEL SECURITY;
@@ -333,16 +493,20 @@ GRANT SELECT ON public.vat_settings TO authenticated;
 GRANT SELECT ON public.vat_service_classifications TO authenticated;
 
 REVOKE ALL ON FUNCTION public.get_vat_settings() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_public_vat_snapshot() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_vat_service_classifications() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.upsert_vat_settings(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.upsert_vat_service_classification(text,text,text,text,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.calculate_vat_charge(text,numeric,numeric) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.quote_checkout_offer_with_vat(uuid,text,boolean,text,uuid,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.claim_subscription_renewal_period(uuid,timestamptz,timestamptz,uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_vat_settings() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_public_vat_snapshot() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_vat_service_classifications() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_vat_settings(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_vat_service_classification(text,text,text,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_vat_charge(text,numeric,numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.quote_checkout_offer_with_vat(uuid,text,boolean,text,uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_subscription_renewal_period(uuid,timestamptz,timestamptz,uuid) TO service_role;
 
 COMMIT;

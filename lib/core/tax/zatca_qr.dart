@@ -9,6 +9,10 @@ class ZatcaQr {
     required String issuedAtUtc,
     required int grossHalalas,
     required int vatHalalas,
+    String invoiceHash = '',
+    String digitalSignature = '',
+    String publicKey = '',
+    String signingCertificate = '',
   }) {
     if (sellerName.trim().isEmpty ||
         !RegExp(r'^3\d{13}3$').hasMatch(vatNumber.trim())) {
@@ -21,6 +25,18 @@ class ZatcaQr {
       4: (grossHalalas / 100).toStringAsFixed(2),
       5: (vatHalalas / 100).toStringAsFixed(2),
     };
+    if (invoiceHash.trim().isNotEmpty) {
+      tags[6] = invoiceHash.trim();
+    }
+    if (digitalSignature.trim().isNotEmpty) {
+      tags[7] = digitalSignature.trim();
+    }
+    if (publicKey.trim().isNotEmpty) {
+      tags[8] = publicKey.trim();
+    }
+    if (signingCertificate.trim().isNotEmpty) {
+      tags[9] = signingCertificate.trim();
+    }
     final bytes = <int>[];
     for (final entry in tags.entries) {
       final value = utf8.encode(entry.value);

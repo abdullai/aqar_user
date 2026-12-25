@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -77,8 +79,43 @@ void main() {
       expect(qr, isNotEmpty);
       expect(qr, isNot(contains('cvv')));
     });
+
+    test('phase 2 TLV QR can carry hash and cryptographic fields', () {
+      final qr = ZatcaQr.tlvBase64(
+        sellerName: 'Aqar',
+        vatNumber: '310122393500003',
+        issuedAtUtc: '2026-12-25T05:30:25Z',
+        grossHalalas: 11500,
+        vatHalalas: 1500,
+        invoiceHash: 'sha256-test-hash',
+        digitalSignature: 'digital-signature',
+        publicKey: 'public-key',
+        signingCertificate: 'certificate-signature',
+      );
+      expect(qr, isNotEmpty);
+      final decoded = utf8.decode(base64Decode(qr));
+      expect(decoded, contains('sha256-test-hash'));
+      expect(decoded, contains('digital-signature'));
+      expect(decoded, contains('public-key'));
+    });
   });
   group('InvoiceDocument official number', () {
+    test('shows VAT number and rate independently from the 5 percent system',
+        () {
+      final doc = InvoiceDocument.fromRow({
+        'amount': 115,
+        'vat_sar': 15,
+        'seller_vat_number': '310122393500003',
+        'seller_legal_name_ar': 'شركة عقار',
+        'vat_snapshot': {'vat_rate_basis_points': 1500},
+        'status': 'success',
+      }, isAr: true);
+      expect(doc.sellerVatNumber, '310122393500003');
+      expect(doc.sellerLegalName, 'شركة عقار');
+      expect(doc.vatRatePercent, 15);
+      expect(doc.vatLabel, 'ضريبة القيمة المضافة (15%)');
+    });
+
     test('uses per-user sequence and never falls back to UUID', () {
       const uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
       final doc = InvoiceDocument.fromRow({

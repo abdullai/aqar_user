@@ -21,6 +21,12 @@ class CheckoutOffer {
     this.eligibleCodes = const [],
     this.hasEligiblePromos = false,
     this.recommendedKind = 'none',
+    this.vatFeatureEnabled = false,
+    this.vatTaxCategory = 'not_classified',
+    this.vatRatePercent = 0,
+    this.vatSar = 0,
+    this.vatBaseSar = 0,
+    this.vatGrossSar = 0,
   });
 
   final bool ok;
@@ -41,6 +47,12 @@ class CheckoutOffer {
   final List<CheckoutPromoOption> eligibleCodes;
   final bool hasEligiblePromos;
   final String recommendedKind;
+  final bool vatFeatureEnabled;
+  final String vatTaxCategory;
+  final double vatRatePercent;
+  final double vatSar;
+  final double vatBaseSar;
+  final double vatGrossSar;
 
   bool get showAutoPayRow =>
       (appliedKind == 'auto_pay' || appliedKind == 'stacked') &&
@@ -125,6 +137,12 @@ class CheckoutOffer {
       eligibleCodes: codes,
       hasEligiblePromos: m['has_eligible_promos'] == true || codes.isNotEmpty,
       recommendedKind: '${m['recommended_kind'] ?? 'none'}',
+      vatFeatureEnabled: m['vat_feature_enabled'] == true,
+      vatTaxCategory: '${m['vat_tax_category'] ?? 'not_classified'}',
+      vatRatePercent: _n(m['vat_rate_percent']),
+      vatSar: _n(m['vat_sar']),
+      vatBaseSar: _n(m['vat_base_sar']),
+      vatGrossSar: _n(m['vat_gross_sar']),
     );
   }
 

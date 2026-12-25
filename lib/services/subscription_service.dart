@@ -327,8 +327,7 @@ class SubscriptionService {
       if (p['is_trial_plan'] == true) continue;
       final n = int.tryParse('${p['sort_order'] ?? 0}') ?? 0;
       final audience = '${p['user_type'] ?? ''}'.trim().toLowerCase();
-      final program =
-          '${p['plan_program'] ?? 'monthly'}'.trim().toLowerCase();
+      final program = '${p['plan_program'] ?? 'monthly'}'.trim().toLowerCase();
       byIdentity.putIfAbsent('$audience:$n:$program', () => p);
     }
     final plans = byIdentity.values.toList();
@@ -761,9 +760,8 @@ class SubscriptionService {
     final isLifetime = row['is_lifetime'] == true ||
         '${plan['plan_program'] ?? ''}'.trim() == 'lifetime_one_time';
     if (isLifetime) return false;
-    final raw = row['cancellation_effective_at'] ??
-        row['end_date'] ??
-        row['ends_at'];
+    final raw =
+        row['cancellation_effective_at'] ?? row['end_date'] ?? row['ends_at'];
     final ed = _parseDateField(raw);
     if (ed == null) return false;
     final local = ed.toLocal();
@@ -982,7 +980,7 @@ class SubscriptionService {
   }) async {
     try {
       final res = await _sb.rpc(
-        'quote_checkout_offer',
+        'quote_checkout_offer_with_vat',
         params: {
           'p_plan_id': planId,
           'p_period': period,

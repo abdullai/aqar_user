@@ -193,7 +193,17 @@ class InvoiceService {
           ? AppMoney.formatForPdf(doc.refundAmount,
               isAr: isAr, currencyCode: doc.currency)
           : null,
-      vatNote: null,
+      vatNote: doc.showVat
+          ? [
+              if (doc.sellerVatNumber.isNotEmpty)
+                (isAr
+                    ? 'الرقم الضريبي: ${doc.sellerVatNumber}'
+                    : 'VAT number: ${doc.sellerVatNumber}'),
+              doc.vatRatePercent > 0
+                  ? doc.vatLabel
+                  : (isAr ? 'ضريبة القيمة المضافة' : 'VAT'),
+            ].join('\n')
+          : null,
       paymentReference: doc.paymentReference,
       periodStart: doc.subscriptionStart,
       periodEnd: doc.subscriptionEnd,

@@ -767,6 +767,18 @@ class AccountManagementService {
     return const {'ok': false};
   }
 
+  Future<Map<String, dynamic>> getPublicVatSnapshot() async {
+    try {
+      final raw = await _client.rpc('get_public_vat_snapshot');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {}
+    return const {};
+  }
+
   Future<List<Map<String, dynamic>>> getVatServiceClassifications() async {
     try {
       final raw = await _client.rpc('get_vat_service_classifications');

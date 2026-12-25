@@ -444,7 +444,12 @@ void addOfficialInvoicePage({
                             discountLine,
                           ),
                         if (vatLine != null)
-                          moneyRow(t('الضريبة', 'VAT'), vatLine),
+                          moneyRow(
+                            safe(vatNote).isNotEmpty
+                                ? vatNote!
+                                : t('الضريبة', 'VAT'),
+                            vatLine,
+                          ),
                         if (feesLine != null)
                           moneyRow(t('الرسوم', 'Fees'), feesLine),
                         if (refundLine != null)

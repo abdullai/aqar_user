@@ -82,7 +82,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (!d.hasInvoiceNumber) return;
     await Clipboard.setData(ClipboardData(text: d.invoiceNumber));
     if (!mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(_isAr ? 'تم نسخ رقم الفاتورة' : 'Invoice number copied'),
       ),
@@ -214,6 +215,17 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             ),
             const SizedBox(height: 18),
             _amountBlock(d),
+            if (d.sellerVatNumber.isNotEmpty)
+              _kv(
+                _isAr ? 'الرقم الضريبي' : 'VAT registration number',
+                d.sellerVatNumber,
+                latin: true,
+              ),
+            if (d.sellerLegalName.isNotEmpty)
+              _kv(
+                _isAr ? 'اسم المورد النظامي' : 'Legal supplier name',
+                d.sellerLegalName,
+              ),
             if (d.showSubtotal)
               _kvMoney(t.invoiceBreakdownSubtotal, d.subtotal, d),
             if (d.showAutoPayDiscount)
@@ -224,7 +236,12 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   d.promoDiscountLabel(isAr: _isAr), d.promoDiscountSar, d),
             if (d.showCombinedDiscount)
               _kvMoney(d.discountLabel(isAr: _isAr), d.discount, d),
-            if (d.showVat) _kvMoney(t.invoiceVatLine, d.vat, d),
+            if (d.showVat)
+              _kvMoney(
+                d.vatRatePercent > 0 ? d.vatLabel : t.invoiceVatLine,
+                d.vat,
+                d,
+              ),
             if (d.showFees) _kvMoney(t.invoiceFeesLine, d.fees, d),
             if (d.showRefund)
               _kvMoney(_isAr ? 'المسترجع' : 'Refunded', d.refundAmount, d),

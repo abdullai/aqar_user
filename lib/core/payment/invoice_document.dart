@@ -96,6 +96,26 @@ class InvoiceDocument {
   double get vat => money('vat_sar');
   double get fees => money('fees_sar');
   double get refundAmount => money('refund_amount');
+  String get sellerVatNumber =>
+      '${row['seller_vat_number'] ?? row['seller_tax_number'] ?? ''}'.trim();
+  String get sellerLegalName =>
+      '${row['seller_legal_name_ar'] ?? row['seller_name_ar'] ?? ''}'.trim();
+  double get vatRatePercent {
+    final snapshot = row['vat_snapshot'];
+    if (snapshot is Map) {
+      final basis = snapshot['vat_rate_basis_points'];
+      if (basis is num) return basis / 100.0;
+      final rate = snapshot['vat_rate_percent'];
+      if (rate is num) return rate.toDouble();
+    }
+    final rate = row['vat_rate_percent'];
+    if (rate is num) return rate.toDouble();
+    return 0;
+  }
+
+  String get vatLabel => isAr
+      ? 'ضريبة القيمة المضافة (${vatRatePercent.toStringAsFixed(vatRatePercent % 1 == 0 ? 0 : 2)}%)'
+      : 'VAT (${vatRatePercent.toStringAsFixed(vatRatePercent % 1 == 0 ? 0 : 2)}%)';
 
   bool get vatIncluded {
     final v = row['vat_included'];
@@ -380,6 +400,11 @@ class InvoiceDocument {
         issuedAtUtc: issued,
         grossHalalas: (amount * 100).round(),
         vatHalalas: (vat * 100).round(),
+        invoiceHash: '${row['invoice_hash'] ?? ''}',
+        digitalSignature:
+            '${row['invoice_signature'] ?? row['invoice_digital_signature'] ?? ''}',
+        publicKey: '${row['invoice_public_key'] ?? ''}',
+        signingCertificate: '${row['invoice_signing_certificate'] ?? ''}',
       );
       if (tlv.isNotEmpty) return tlv;
     }
