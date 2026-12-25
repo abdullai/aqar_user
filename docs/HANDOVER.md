@@ -36,4 +36,5 @@ fulfillment path or prevent two different billing rows for one period.
 Next: verify actual deployed schema and migration history in a non-production
 environment; design and test a transactional renewal claim per subscription
 period, cancellation and pending-payment recovery before changing charge timing.
-Do not process real payments during development. See `WORK_PROGRESS.md`.
+Do not process real payments during development. See `WORK_PROGRESS.md` and
+`CHATGPT_TECHNICAL_HANDOVER.md` for evidence, source excerpts and open questions.

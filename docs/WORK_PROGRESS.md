@@ -31,3 +31,7 @@ The local renewal change is not deployed. Available memory was about 196 MB
 when this handover was written. No active agent-owned background shell was
 identified. Resume with a verified test database and enough free memory;
 read `HANDOVER.md`, `SUBSCRIPTION_RULES.md` and `DATABASE_STATUS.md`.
+
+The subsequent targeted review produced `CHATGPT_TECHNICAL_HANDOVER.md`,
+including the local renewal, fulfillment, upgrade and tax evidence. It did
+not modify financial code, run tests, access the database or deploy.
