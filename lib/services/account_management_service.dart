@@ -779,6 +779,49 @@ class AccountManagementService {
     return const {};
   }
 
+  Future<Map<String, dynamic>> getPublicRealEstateTaxSnapshot() async {
+    try {
+      final raw = await _client.rpc('get_public_real_estate_tax_snapshot');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {}
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> getRealEstateTaxSettings() async {
+    try {
+      final raw = await _client.rpc('get_real_estate_tax_settings');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {}
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> upsertRealEstateTaxSettings(
+    Map<String, dynamic> patch,
+  ) async {
+    try {
+      final raw = await _client.rpc(
+        'upsert_real_estate_tax_settings',
+        params: {'p_patch': patch},
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return {'ok': false, 'error': 'bad_response'};
+  }
+
   Future<List<Map<String, dynamic>>> getVatServiceClassifications() async {
     try {
       final raw = await _client.rpc('get_vat_service_classifications');

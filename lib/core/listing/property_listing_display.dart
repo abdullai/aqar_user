@@ -11,14 +11,15 @@ import '../../models/property.dart';
 import '../l10n/locale_content.dart';
 import 'listing_media_urls.dart';
 import 'property_type_catalog.dart';
+import '../tax/real_estate_tax_engine.dart';
 
 /// عرض موحّد لغرض الإعلان على البطاقات والفلاتر.
 abstract final class PropertyListingDisplay {
   /// سطر الموقع: المدينة فقط؛ بدون « - » وباقي التفاصيل.
-  /// إجمالي يُعرض على البطاقة: أساس + ضريبة 5٪ + عمولة تسويق 2.5٪ من (الأساس+الضريبة).
+  /// إجمالي البطاقة: أساس + ضريبة التصرفات العقارية المركزية + عمولة التسويق.
   static double totalWithVatAndPlatformFee(double base) {
     if (base.isNaN || base.isInfinite || base < 0) return 0;
-    final vat = base * 0.05;
+    final vat = base * RealEstateTaxEngine.rate;
     final afterVat = base + vat;
     final platform = afterVat * 0.025;
     return afterVat + platform;

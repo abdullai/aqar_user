@@ -6,7 +6,7 @@ import '../core/utils/app_money.dart';
 ///
 /// — `enteredPrice`: المبلغ الذي وضعه المعلن في حقل «السعر الإجمالي».
 /// — `priceIncludesVat`: هل المبلغ شامل ضريبة القيمة المضافة؟
-/// — `vatRate`: نسبة الضريبة (مثلاً 0.05 = 5%).
+/// — `vatRate`: نسبة ضريبة التصرفات العقارية المسجلة لحظة المعاملة.
 /// — `commissionKind`: `none` | `percent` | `fixed`.
 /// — `commissionRate` و`commissionAmount`: قيم العمولة حسب النوع.
 class ListingInvoiceModel {
@@ -52,7 +52,8 @@ class ListingInvoiceModel {
   double get vatAmount => vatApplies ? _round2(basePrice * vatRate) : 0.0;
 
   /// الإجمالي بعد الضريبة (= السعر المدخل إن كان شامل، وإلا = الأساسي).
-  double get totalWithVat => vatApplies ? _round2(basePrice + vatAmount) : basePrice;
+  double get totalWithVat =>
+      vatApplies ? _round2(basePrice + vatAmount) : basePrice;
 
   /// قيمة عمولة التسويق.
   double get commissionTotal {
@@ -81,7 +82,7 @@ class ListingInvoiceModel {
 /// تَعرض ترتيب الأسطر بالشكل التالي (مطابق لمتطلبات ZATCA و REGA من حيث الشفافية):
 ///
 ///   1) السعر الأساسي (قبل الضريبة).
-///   2) ضريبة القيمة المضافة 5% — مع توضيح إن كانت «محتسبة ضمن المبلغ» أو «مضافة».
+///   2) ضريبة التصرفات العقارية المسجلة — مع توضيح إنها شاملة أو إضافية.
 ///   3) الإجمالي بعد الضريبة (= السعر إن كان شامل، وإلا السعر + الضريبة).
 ///   4) عمولة التسويق (نسبة أو مبلغ مقطوع) — إن وُجدت.
 ///   5) المجموع النهائي (الأساسي + الضريبة + العمولة).
@@ -108,11 +109,12 @@ class ListingPricingBreakdown extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final showVat = invoice.vatApplies;
     final vatPct = (invoice.vatRate * 100);
-    final vatPctStr =
-        vatPct == vatPct.roundToDouble() ? vatPct.toInt().toString() : vatPct.toStringAsFixed(1);
+    final vatPctStr = vatPct == vatPct.roundToDouble()
+        ? vatPct.toInt().toString()
+        : vatPct.toStringAsFixed(1);
     final vatLabel = isAr
-        ? 'ضريبة مضمّنة في المبلغ المدخل ($vatPctStr%)'
-        : 'Tax included in the entered amount ($vatPctStr%)';
+        ? 'ضريبة التصرفات العقارية مضمّنة في المبلغ المدخل ($vatPctStr%)'
+        : 'Real estate transaction tax included in the entered amount ($vatPctStr%)';
 
     final commissionPct = (invoice.commissionRate * 100);
     final commissionPctStr = commissionPct == commissionPct.roundToDouble()
@@ -143,7 +145,9 @@ class ListingPricingBreakdown extends StatelessWidget {
             ? (isAr
                 ? 'السعر الأساسي (صافي المطلوب، قبل الضريبة)'
                 : 'Base price (net required, before tax)')
-            : (isAr ? 'السعر الأساسي (صافي المطلوب)' : 'Base price (net required)'),
+            : (isAr
+                ? 'السعر الأساسي (صافي المطلوب)'
+                : 'Base price (net required)'),
         value: invoice.basePrice,
         currencyCode: invoice.currencyCode,
         isAr: isAr,
@@ -213,8 +217,7 @@ class ListingPricingBreakdown extends StatelessWidget {
           if (showTitle) ...[
             Row(
               children: [
-                Icon(Icons.receipt_long_outlined,
-                    color: cs.primary, size: 20),
+                Icon(Icons.receipt_long_outlined, color: cs.primary, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -366,8 +369,7 @@ class _InvoiceLine extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minWidth: 0, maxWidth: 240),
+                constraints: const BoxConstraints(minWidth: 0, maxWidth: 240),
                 child: valueWidget,
               ),
             ],

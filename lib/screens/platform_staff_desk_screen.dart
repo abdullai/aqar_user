@@ -44,6 +44,7 @@ import '../widgets/staff_listing_integrity_panel.dart';
 import '../widgets/staff_offer_acks_panel.dart';
 import '../widgets/subscription_staff_reports_panel.dart';
 import '../widgets/vat_admin_tab.dart';
+import '../widgets/real_estate_tax_admin_tab.dart';
 import '../widgets/support/support_labeled_table.dart';
 import 'platform_notification_proposals_screen.dart';
 
@@ -4263,6 +4264,15 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                 ? 'ضريبة القيمة المضافة والفوترة الإلكترونية'
                 : 'VAT and e-invoicing',
             page: VatAdminTab(service: _acct, isAr: _isAr),
+          ),
+        if (_isOwner || _canFinance)
+          (
+            id: 'real_estate_tax',
+            icon: Icons.home_work_outlined,
+            label: _isAr
+                ? 'ضريبة التصرفات العقارية'
+                : 'Real Estate Transaction Tax',
+            page: RealEstateTaxAdminTab(service: _acct, isAr: _isAr),
           ),
         if (_isOwner || _canGrant)
           (

@@ -13,8 +13,51 @@ import 'package:aqar_user/services/invoice_service.dart';
 import 'package:aqar_user/services/payment_service.dart';
 import 'package:aqar_user/core/tax/vat_engine.dart';
 import 'package:aqar_user/core/tax/zatca_qr.dart';
+import 'package:aqar_user/core/tax/real_estate_tax_engine.dart';
 
 void main() {
+  group('Real estate transaction tax', () {
+    test('default 5 percent is inclusive by central setting', () {
+      RealEstateTaxEngine.resetForTest(
+        rateBasisPoints: 500,
+        featureEnabled: true,
+        taxInclusive: true,
+      );
+      final q = RealEstateTaxEngine.calculate(considerationHalalas: 10500);
+      expect(q.baseHalalas, 10000);
+      expect(q.taxHalalas, 500);
+      expect(q.grossHalalas, 10500);
+    });
+
+    test('platform change to 7 percent affects calculation immediately', () {
+      RealEstateTaxEngine.resetForTest(
+        rateBasisPoints: 700,
+        featureEnabled: true,
+        taxInclusive: false,
+      );
+      final q = RealEstateTaxEngine.calculate(considerationHalalas: 10000);
+      expect(q.baseHalalas, 10000);
+      expect(q.taxHalalas, 700);
+      expect(q.grossHalalas, 10700);
+    });
+
+    test('disabled real estate tax shows no tax', () {
+      RealEstateTaxEngine.resetForTest(
+        rateBasisPoints: 500,
+        featureEnabled: false,
+        taxInclusive: true,
+      );
+      final q = RealEstateTaxEngine.calculate(considerationHalalas: 10500);
+      expect(q.taxHalalas, 0);
+      expect(q.grossHalalas, 10500);
+    });
+
+    test('Arabic and Latin digits are normalized', () {
+      expect(RealEstateTaxEngine.normalizeDigits('٣٠٥٠'), '3050');
+      expect(RealEstateTaxEngine.normalizeDigits('۳۰۵۰'), '3050');
+    });
+  });
+
   group('Independent VAT engine', () {
     test('exclusive 100 SAR at 15 percent is 15 plus 115', () {
       final q = VatEngine.calculate(

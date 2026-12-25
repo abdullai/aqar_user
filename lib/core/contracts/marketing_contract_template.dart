@@ -1,5 +1,6 @@
 import '../utils/date_helper.dart';
 import '../utils/app_money.dart';
+import '../tax/real_estate_tax_engine.dart';
 
 /// نص اتفاقية التسويق المعروض للمعلن قبل التوقيع الإلكتروني (مع التاريخ).
 class MarketingContractTemplate {
@@ -27,7 +28,7 @@ class MarketingContractTemplate {
     // مطابقاً تماماً للأسئلة في صفحة «إضافة الإعلان» وتفصيل الفاتورة.
     double? listingEnteredPrice,
     bool? listingPriceIncludesVat,
-    double? listingVatRate, // مثال 0.05
+    double? listingVatRate,
     String? listingCommissionKind, // none | percent | fixed
     double? listingCommissionRate, // مثال 0.025
     double? listingCommissionAmount, // عند fixed
@@ -156,7 +157,7 @@ Party B (marketer/entity): completed inside the app.
   }) {
     if (enteredPrice == null || enteredPrice <= 0) return '';
     final inclVat = priceIncludesVat ?? true;
-    final vRate = vatRate ?? 0.05;
+    final vRate = vatRate ?? RealEstateTaxEngine.rate;
     final basePrice = inclVat ? (enteredPrice / (1.0 + vRate)) : enteredPrice;
     final vatAmount = basePrice * vRate;
     final totalWithVat = basePrice + vatAmount;

@@ -38,6 +38,7 @@ import '../screens/settings_page.dart';
 import '../screens/subscriptions/subscriptions_root_screen.dart';
 import 'app_shimmer.dart';
 import 'listing_pricing_breakdown.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import 'listing_media_preview.dart';
 import 'aqar_text_field.dart';
 import 'saudi_riyal_symbol_icon.dart';
@@ -301,7 +302,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
   }
 
   bool get _lastCallReady {
-    final exp = DateTime.tryParse('${_liveOffer?['expires_at'] ?? ''}')?.toUtc();
+    final exp =
+        DateTime.tryParse('${_liveOffer?['expires_at'] ?? ''}')?.toUtc();
     if (exp != null && DateTime.now().toUtc().isAfter(exp)) return true;
     final ref = _liveOfferLastEventUtc();
     if (ref == null) return false;
@@ -357,7 +359,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       final res = await _autoSvc.sendLastCall(offerId);
       if (!mounted) return;
       if (res['ok'] == true) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               _copy.offerSheetReminderSent,
@@ -367,7 +370,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         await _load();
         MarketingWorkflowHub.notifyBucketsChanged();
       } else {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               _copy.offerSheetReminderSendFailed,
@@ -427,7 +431,7 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     }
 
     final inclVat = toB(r['price_includes_vat']) ?? true;
-    final vRate = toD(r['vat_rate']) ?? 0.05;
+    final vRate = toD(r['vat_rate']) ?? RealEstateTaxEngine.rate;
     final kindRaw = (r['marketing_commission_kind'] ?? 'none')
         .toString()
         .trim()
@@ -526,7 +530,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
             ),
             if (_liabilityAck)
               FilledButton(
-                onPressed: (_submitting || _effectiveBaseSar <= 0) ? null : _submit,
+                onPressed:
+                    (_submitting || _effectiveBaseSar <= 0) ? null : _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: _brandTeal,
                   padding: const EdgeInsets.symmetric(vertical: 14),
@@ -571,7 +576,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final base = _effectiveBaseSar;
     if (base <= 0) {
       if (mounted) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               ListingWorkflowCopy.t(
@@ -596,7 +602,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     final photoDetails = _photographyNotes.text.trim();
     if (_photographyRequired &&
         (photoAmount == null || photoAmount < 0 || photoDetails.length < 3)) {
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(_copy.offerSheetPhotoAmountRequired),
         ),
@@ -607,7 +614,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
     if (!_liabilityAck) return;
     if (_commissionFromMarketer && _marketerCommissionSar == null) {
       if (mounted) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               _copy.offerSheetCommissionRequired,
@@ -672,7 +680,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
       } catch (_) {}
 
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
             content:
                 Text(ListingWorkflowCopy.snackOfferSubmitted(widget.isAr))),
@@ -702,7 +711,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           } catch (_) {}
         }
         if (mounted) {
-          AppNotice.offer(context, 
+          AppNotice.offer(
+            context,
             SnackBar(
               content: Text(
                 ListingWorkflowCopy.t(
@@ -720,7 +730,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
         return;
       }
       if (mounted) {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content:
                 Text(ListingWorkflowCopy.rpcFailedFriendly(widget.isAr, e)),
@@ -821,13 +832,17 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
           ),
           const SizedBox(height: 8),
           _feeRow(
-            _copy.offerSheetVatOnValue,
+            widget.isAr
+                ? 'ضريبة التصرفات العقارية (${((RealEstateTaxEngine.rate * 100).toStringAsFixed((RealEstateTaxEngine.rate * 100) % 1 == 0 ? 0 : 2))}%)'
+                : 'Real estate transaction tax (${((RealEstateTaxEngine.rate * 100).toStringAsFixed((RealEstateTaxEngine.rate * 100) % 1 == 0 ? 0 : 2))}%)',
             _feeAmount(propVat, cs),
             cs,
           ),
           const SizedBox(height: 8),
           _feeRow(
-            _copy.offerSheetSubtotalVat,
+            widget.isAr
+                ? 'المجموع شاملاً ضريبة التصرفات العقارية'
+                : 'Subtotal including real estate transaction tax',
             _feeAmount(subtotal, cs),
             cs,
           ),
@@ -1261,9 +1276,8 @@ class _MarketingOfferSubmitPanelState extends State<MarketingOfferSubmitPanel> {
             Builder(
               builder: (context) {
                 final hasAlias = _offerAliasName.trim().isNotEmpty;
-                final source = hasAlias
-                    ? _offerNameSource
-                    : PublicNameSource.official;
+                final source =
+                    hasAlias ? _offerNameSource : PublicNameSource.official;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1590,7 +1604,8 @@ Future<void> showMarketingOfferSubmitSheet(
   final sb = Supabase.instance.client;
   if (sb.auth.currentUser == null) {
     if (context.mounted) {
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             AppLocalizations.of(context)!.offerSheetSignIn,

@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/listing/listing_media_urls.dart';
 import '../core/listing/deed_row_meta.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import '../core/branding/branding_logo_image.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/workflow/listing_workflow_copy.dart';
@@ -1594,7 +1595,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         final n = _dynNum(v);
         if (n > 0) return n > 1 ? n / 100.0 : n;
       }
-      return 0.05;
+      return RealEstateTaxEngine.rate;
     }
 
     final kind = _commissionKindOf();

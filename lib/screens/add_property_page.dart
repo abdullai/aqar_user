@@ -77,6 +77,7 @@ import '../widgets/field_group_frame.dart';
 import '../widgets/form_exit_confirm_dialog.dart';
 import '../widgets/in_app_tour_builder_sheet.dart';
 import '../widgets/listing_pricing_breakdown.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import '../widgets/property_type_hierarchy_picker.dart';
 import '../widgets/publisher_identity_options_card.dart';
 import '../widgets/rega_official_bench_card.dart';
@@ -264,7 +265,6 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
   // — `none` افتراضياً؛ يتحوّل إلى `percent` (2.5%) أو `fixed` (مبلغ مقطوع).
   String _commissionKind = '';
   final TextEditingController _commissionFixedCtrl = TextEditingController();
-  static const double _kVatRate = 0.05;
   static const double _kMarketingCommissionRate = 0.025;
   // — قفل النشر: يبقى مرفوعاً حتى انتهاء حوار النجاح ورمز الإعلان كي لا يُنشر مرتين.
   bool _publishLock = false;
@@ -1465,7 +1465,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     return ListingInvoiceModel(
       enteredPrice: _enteredPriceValue(),
       priceIncludesVat: _priceIncludesVat ?? true,
-      vatRate: _kVatRate,
+      vatRate: RealEstateTaxEngine.rate,
       commissionKind: _commissionKind,
       commissionRate: _kMarketingCommissionRate,
       commissionAmount: _fixedCommissionValue(),
@@ -1693,7 +1693,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
     }
     if (_hasRegaAdLicense == false && !_consentMarketNoLicense) return false;
     if (_propertyHasObligations == null) return false;
-    // — يجب الإجابة على سؤال «هل الإجمالي شامل ضريبة 5%؟» إلا عند «على السوم».
+    // — يجب الإجابة على سؤال هل المبلغ شامل ضريبة التصرفات العقارية؟ إلا عند «على السوم».
     if (_priceIncludesVat == null && !_priceOnSum) return false;
     if (_commissionKind.isNotEmpty &&
         _commissionKind != 'none' &&
@@ -3842,7 +3842,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       //   (مرآة للأعمدة الجديدة في الجدول؛ تُساعد عند قراءة سجلات قديمة أو نسخ احتياطية).
       'pricing': {
         'price_includes_vat': _priceIncludesVat ?? true,
-        'vat_rate': _kVatRate,
+        'vat_rate': RealEstateTaxEngine.rate,
         'marketing_commission_kind': _commissionKind,
         'marketing_commission_rate': _kMarketingCommissionRate,
         'marketing_commission_amount':
@@ -4134,7 +4134,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'area': areaStoredM2,
       'price': _parseDouble(_price.text),
       'price_includes_vat': _priceIncludesVat ?? true,
-      'vat_rate': _kVatRate,
+      'vat_rate': RealEstateTaxEngine.rate,
       'marketing_commission_kind': _commissionKind,
       'marketing_commission_rate': _kMarketingCommissionRate,
       'marketing_commission_amount':
@@ -4252,7 +4252,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'area': areaStoredM2,
       'price': _parseDouble(_price.text),
       'price_includes_vat': _priceIncludesVat ?? true,
-      'vat_rate': _kVatRate,
+      'vat_rate': RealEstateTaxEngine.rate,
       'marketing_commission_kind': _commissionKind,
       'marketing_commission_rate': _kMarketingCommissionRate,
       'marketing_commission_amount':
@@ -4375,7 +4375,7 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
       'city': _city.text.trim(),
       'price': _parseDouble(_price.text),
       'price_includes_vat': _priceIncludesVat ?? true,
-      'vat_rate': _kVatRate,
+      'vat_rate': RealEstateTaxEngine.rate,
       'marketing_commission_kind': _commissionKind,
       'marketing_commission_rate': _kMarketingCommissionRate,
       'marketing_commission_amount':

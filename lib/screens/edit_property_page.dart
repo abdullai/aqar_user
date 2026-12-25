@@ -34,6 +34,7 @@ import '../widgets/app_page_close_button.dart';
 import '../widgets/deed_civil_hijri_date_text.dart';
 import '../widgets/deed_date_calendar_dialog.dart';
 import '../widgets/listing_pricing_breakdown.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import '../widgets/saudi_riyal_symbol_icon.dart';
 import '../widgets/year_built_picker_field.dart';
 import '../widgets/in_app_tour_builder_sheet.dart';
@@ -125,7 +126,6 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
   bool _priceIncludesVat = true;
   String _commissionKind = 'none';
   final TextEditingController _commissionFixedCtrl = TextEditingController();
-  static const double _kEditVatRate = 0.05;
   static const double _kEditCommissionRate = 0.025;
 
   int? _bedrooms;
@@ -252,7 +252,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
     return ListingInvoiceModel(
       enteredPrice: _parseNum(_price.text),
       priceIncludesVat: _priceIncludesVat,
-      vatRate: _kEditVatRate,
+      vatRate: RealEstateTaxEngine.rate,
       commissionKind: _commissionKind,
       commissionRate: _kEditCommissionRate,
       commissionAmount: _editFixedCommissionValue(),
@@ -495,7 +495,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
     // — مرآة احتياطية لإعدادات الفوترة داخل listing_guidance.
     merged['pricing'] = {
       'price_includes_vat': _priceIncludesVat,
-      'vat_rate': _kEditVatRate,
+      'vat_rate': RealEstateTaxEngine.rate,
       'marketing_commission_kind': _commissionKind,
       'marketing_commission_rate': _kEditCommissionRate,
       'marketing_commission_amount':
@@ -1109,7 +1109,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
           'p_owner_requests_public_name': _ownerRequestsPublicName,
           'p_listing_guidance': _listingGuidancePayloadForSave(),
           'p_price_includes_vat': _priceIncludesVat,
-          'p_vat_rate': _kEditVatRate,
+          'p_vat_rate': RealEstateTaxEngine.rate,
           'p_marketing_commission_kind': _commissionKind,
           'p_marketing_commission_rate': _kEditCommissionRate,
           'p_marketing_commission_amount': _commissionKind == 'fixed'
@@ -1171,7 +1171,7 @@ class _EditPropertyPageState extends State<EditPropertyPage> {
             .from('properties')
             .update({
               'price_includes_vat': _priceIncludesVat,
-              'vat_rate': _kEditVatRate,
+              'vat_rate': RealEstateTaxEngine.rate,
               'marketing_commission_kind': _commissionKind,
               'marketing_commission_rate': _kEditCommissionRate,
               'marketing_commission_amount': _commissionKind == 'fixed'
@@ -2864,8 +2864,8 @@ class _EditVatQuestion extends StatelessWidget {
               Expanded(
                 child: Text(
                   isAr
-                      ? 'هل الإجمالي شامل ضريبة القيمة المضافة 5%؟'
-                      : 'Does the total include 5% VAT?',
+                      ? 'هل الإجمالي شامل ${RealEstateTaxEngine.label(true)}؟'
+                      : 'Does the total include ${RealEstateTaxEngine.label(false)}?',
                   style: const TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 13.5,
@@ -2889,7 +2889,9 @@ class _EditVatQuestion extends StatelessWidget {
                 onSelected: (_) => onChanged(true),
               ),
               StableSelectChip(
-                label: isAr ? 'لا — يضاف 5%' : 'No — add 5%',
+                label: isAr
+                    ? 'لا — تُضاف ${RealEstateTaxEngine.label(true)}'
+                    : 'No — add ${RealEstateTaxEngine.label(false)}',
                 exclusive: true,
                 showLeadingCheck: false,
                 selected: value == false,

@@ -21,6 +21,7 @@ import '../core/branding/branding_logo_image.dart';
 import '../core/input/input_normalizers.dart';
 import '../core/marketing/listing_request_marketing_price.dart';
 import '../core/listing/offer_identity_tag.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import '../core/profile/publisher_identity_prefs.dart';
 import '../core/utils/app_money.dart';
 import '../core/utils/compound_display_name.dart';
@@ -1331,7 +1332,8 @@ class _OwnerOffersPageState extends State<OwnerOffersPage> {
     return ListingInvoiceModel(
       enteredPrice: base,
       priceIncludesVat: _asBool(_listingField('price_includes_vat')) ?? false,
-      vatRate: _asDouble(_listingField('vat_rate')) ?? 0.05,
+      vatRate: _asDouble(_listingField('vat_rate')) ??
+          RealEstateTaxEngine.rate,
       commissionKind: kind,
       commissionRate: _asDouble(_adChoice(const [
             'marketing_commission_rate',

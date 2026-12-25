@@ -1,7 +1,9 @@
-/// أتعاب التسويق الثابتة: 2.5٪ من (قيمة العقار الأساسية + ضريبة القيمة المضافة 5٪ على تلك القيمة).
+import '../tax/real_estate_tax_engine.dart';
+
+/// أتعاب التسويق الثابتة تعتمد ضريبة التصرفات العقارية المركزية.
 abstract final class MarketingOfferFee {
   static const double commissionRate = 0.025;
-  static const double propertyVatRate = 0.05;
+  static double get propertyVatRate => RealEstateTaxEngine.rate;
 
   /// للنصوص في الواجهة (مثلاً «2.5٪» / «2.5%»).
   static String commissionPercentLabel({required bool isAr}) {
@@ -11,11 +13,11 @@ abstract final class MarketingOfferFee {
     return isAr ? '$s٪' : '$s%';
   }
 
-  /// ضريبة 5٪ على أصل قيمة العقار (قبل احتساب نسبة التسويق).
+  /// ضريبة التصرفات العقارية المركزية على أصل قيمة العقار.
   static double propertyVatAmount(double propertyBaseSar) =>
       propertyBaseSar * propertyVatRate;
 
-  /// أصل القيمة + ضريبة 5٪ على العقار.
+  /// أصل القيمة + ضريبة التصرفات العقارية.
   static double propertySubtotalWithVat(double propertyBaseSar) =>
       propertyBaseSar + propertyVatAmount(propertyBaseSar);
 
@@ -27,7 +29,7 @@ abstract final class MarketingOfferFee {
   static double totalDue(double propertyBaseSar) =>
       marketingFeeAmount(propertyBaseSar);
 
-  /// ما يُعرض على بطاقات «صفحتي»/السوق: أساس العقار + ضريبة 5٪ على الأصل + أتعاب التسويق 2.5٪ من (الأصل+الضريبة).
+  /// ما يُعرض في بطاقات المسوق: أساس العقار + ضريبة التصرفات + أتعاب التسويق.
   static double listingDisplayTotalIncVatAndFee(double propertyBaseSar) {
     if (propertyBaseSar <= 0) return 0;
     final sub = propertySubtotalWithVat(propertyBaseSar);

@@ -46,6 +46,7 @@ import 'core/session/web_visibility.dart';
 import 'core/navigation/web_bootstrap_diag.dart';
 import 'core/navigation/web_dashboard_hash.dart';
 import 'core/payment/platform_fee_catalog.dart';
+import 'core/tax/real_estate_tax_engine.dart';
 import 'core/subscription/app_subscription_gate.dart';
 import 'widgets/app_notice.dart';
 import 'widgets/web_browser_lifecycle_host.dart';
@@ -450,6 +451,17 @@ Future<void> main() async {
     url: SupabaseConfig.supabaseUrl,
     anonKey: supabaseAnon,
   );
+  try {
+    final tax = await Supabase.instance.client
+        .rpc('get_public_real_estate_tax_snapshot');
+    if (tax is Map) {
+      RealEstateTaxEngine.applySnapshot(
+        Map<String, dynamic>.from(
+          tax.map((key, value) => MapEntry(key.toString(), value)),
+        ),
+      );
+    }
+  } catch (_) {}
   OccasionThemeCatalog.onApplyMode = setAppTheme;
   OccasionThemeCatalog.currentMode = () => themeModeNotifier.value;
   await OccasionThemeCatalog.load();
@@ -1306,7 +1318,8 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
-                                                appGlyph(Icons.wifi_off_rounded),
+                                                appGlyph(
+                                                    Icons.wifi_off_rounded),
                                                 size: 48,
                                                 color: cs.error,
                                               ),
@@ -1352,7 +1365,8 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                                                     ),
                                                   ),
                                                   icon: Icon(
-                                                    appGlyph(Icons.refresh_rounded),
+                                                    appGlyph(
+                                                        Icons.refresh_rounded),
                                                   ),
                                                   label: Text(
                                                     loc?.retryLabel ??
@@ -1697,7 +1711,8 @@ class _StartRouterState extends State<StartRouter> {
             final prefs = await SharedPreferences.getInstance();
             final entry =
                 (prefs.getString(kPrefEntryMode) ?? '').trim().toLowerCase();
-            guest = (prefs.getBool(kPrefGuestMode) ?? false) || entry == 'guest';
+            guest =
+                (prefs.getBool(kPrefGuestMode) ?? false) || entry == 'guest';
           } catch (_) {}
           if (!mounted) return;
           if (!kIsOpsDesktopSurface && guest) {
@@ -1905,9 +1920,8 @@ class _StartRouterState extends State<StartRouter> {
               ModalRoute.of(context)?.settings.name == '/fastLogin';
           setState(() {
             _loading = false;
-            _target = alreadyLock
-                ? const FastLoginScreen()
-                : const SizedBox.shrink();
+            _target =
+                alreadyLock ? const FastLoginScreen() : const SizedBox.shrink();
           });
           if (alreadyLock || _fastLoginNavScheduled) return;
           _fastLoginNavScheduled = true;
@@ -2094,7 +2108,8 @@ class OfflineGate extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(appGlyph(Icons.wifi_off_rounded), size: 56, color: title),
+                      Icon(appGlyph(Icons.wifi_off_rounded),
+                          size: 56, color: title),
                       const SizedBox(height: 10),
                       Text(
                         l10n.offlineNoInternetTitle,

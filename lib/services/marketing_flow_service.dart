@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/network/supabase_interceptor.dart';
 
 import '../core/contracts/marketing_contract_template.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 import '../core/notifications/in_app_notifications.dart';
 import '../core/listing/listing_media_hydration.dart';
 import '../core/utils/profile_greeting_from_row.dart';
@@ -3662,7 +3663,9 @@ class MarketingFlowService {
     final entered = toD(req['price']) ?? toD(pricingMap['entered_price']);
     final inclVat =
         toB(req['price_includes_vat']) ?? toB(pricingMap['price_includes_vat']);
-    final vRate = toD(req['vat_rate']) ?? toD(pricingMap['vat_rate']);
+    final vRate = toD(req['vat_rate']) ??
+        toD(pricingMap['vat_rate']) ??
+        RealEstateTaxEngine.rate;
     final kind = (req['marketing_commission_kind'] ??
             pricingMap['marketing_commission_kind'] ??
             'none')

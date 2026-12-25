@@ -9056,7 +9056,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     final incl =
         flag(row['price_includes_vat'] ?? row['preview_price_includes_vat']) ??
             false;
-    final rate = numOf(row['vat_rate'] ?? row['preview_vat_rate']) ?? 0;
+    final rate = numOf(row['vat_rate'] ?? row['preview_vat_rate']) ??
+        RealEstateTaxEngine.rate;
     final kind = (row['marketing_commission_kind'] ??
             row['preview_marketing_commission_kind'] ??
             'none')

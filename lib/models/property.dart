@@ -2,6 +2,7 @@ import '../core/branding/app_branding.dart';
 import '../core/workflow/listing_workflow_stage.dart';
 import '../core/listing/in_app_tour.dart';
 import '../core/listing/property_type_catalog.dart';
+import '../core/tax/real_estate_tax_engine.dart';
 
 enum PropertyType { villa, apartment, land }
 
@@ -335,9 +336,13 @@ class Property {
       .trim()
       .toLowerCase();
 
-  bool get needsPhotographerShoot =>
-      const {'open', 'pending', 'accepted', 'in_progress', 'pending_review'}
-          .contains(photoShootStatus);
+  bool get needsPhotographerShoot => const {
+        'open',
+        'pending',
+        'accepted',
+        'in_progress',
+        'pending_review'
+      }.contains(photoShootStatus);
 
   String photographerShootBadge({required bool isAr}) {
     final st = photoShootStatus;
@@ -379,7 +384,7 @@ class Property {
     required this.area,
     required this.price,
     this.priceIncludesVat = true,
-    this.vatRate = 0.05,
+    this.vatRate = -1,
     this.marketingCommissionKind = 'none',
     this.marketingCommissionRate = 0.025,
     this.marketingCommissionAmount = 0.0,
@@ -571,17 +576,20 @@ class Property {
   }
 
   /// السعر الأساسي قبل الضريبة (مبلغ المالك الفعلي).
+  double get effectiveVatRate =>
+      vatRate >= 0 ? vatRate : RealEstateTaxEngine.rate;
+
   double get effectiveBasePrice {
     final p = price.toDouble();
     if (priceIncludesVat) {
-      return _round2(p / (1.0 + vatRate));
+      return _round2(p / (1.0 + effectiveVatRate));
     }
     return _round2(p);
   }
 
   /// الضريبة المضمّنة في المبلغ الذي أدخله المعلن. صفر إذا اختار سعراً صافياً.
   double get vatAmount =>
-      priceIncludesVat ? _round2(effectiveBasePrice * vatRate) : 0.0;
+      priceIncludesVat ? _round2(effectiveBasePrice * effectiveVatRate) : 0.0;
 
   /// الإجمالي بعد الضريبة فقط (قبل عمولة التسويق).
   /// — شامل: يساوي المبلغ الذي أدخله المعلن.
@@ -1061,7 +1069,7 @@ class Property {
       area: _toDouble0(json['area']),
       price: _toDouble0(json['price']),
       priceIncludesVat: _toBool(json['price_includes_vat']) ?? true,
-      vatRate: _toDouble(json['vat_rate']) ?? 0.05,
+      vatRate: _toDouble(json['vat_rate']) ?? RealEstateTaxEngine.rate,
       marketingCommissionKind:
           _normalizeCommissionKind(json['marketing_commission_kind']),
       marketingCommissionRate:
@@ -1225,7 +1233,7 @@ class Property {
       area: _toDouble0(map['area']),
       price: _toDouble0(map['price']),
       priceIncludesVat: _toBool(map['price_includes_vat']) ?? true,
-      vatRate: _toDouble(map['vat_rate']) ?? 0.05,
+      vatRate: _toDouble(map['vat_rate']) ?? RealEstateTaxEngine.rate,
       marketingCommissionKind:
           _normalizeCommissionKind(map['marketing_commission_kind']),
       marketingCommissionRate:
