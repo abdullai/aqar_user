@@ -638,6 +638,41 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     }
   }
 
+  Future<void> _downloadVideo(HomeShortsItem item, String url) async {
+    if (_downloading) return;
+    if (widget.isGuest) {
+      widget.onRequireLogin?.call();
+      return;
+    }
+    setState(() => _downloading = true);
+    try {
+      await ShortsBrandedExport.saveWatermarkedVideo(
+        sourceUrl: url,
+        accessToken: Supabase.instance.client.auth.currentSession?.accessToken,
+        listingCode: item.property?.listingPublicCode ??
+            item.request?.requestPublicCode ??
+            '',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(widget.isAr
+              ? 'تم تنزيل الفيديو بعلامة مائية متحركة.'
+              : 'Video downloaded with a moving watermark.'),
+        ));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(widget.isAr
+              ? 'تعذر تنزيل الفيديو الموسوم. تحقق من الاتصال وحاول مجددًا.'
+              : 'Could not download the watermarked video. Check your connection and try again.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
   Future<void> _showOptionsSheet(HomeShortsItem item) async {
     final slides = _slidesFor(item);
     final hasVideo = slides.any((e) => e.kind == _ShortKind.video);
@@ -769,6 +804,19 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                       onTap: () {
                         Navigator.of(ctx).pop();
                         unawaited(_downloadPhoto(item, currentSlide!.url!));
+                      },
+                    ),
+                  if (currentSlide?.kind == _ShortKind.video &&
+                      currentSlide?.url != null &&
+                      ShortsBrandedExport.canDownloadWatermarkedVideo)
+                    option(
+                      icon: Icons.download_rounded,
+                      label: widget.isAr
+                          ? 'تنزيل الفيديو بعلامة متحركة'
+                          : 'Download watermarked video',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        unawaited(_downloadVideo(item, currentSlide!.url!));
                       },
                     ),
                   option(

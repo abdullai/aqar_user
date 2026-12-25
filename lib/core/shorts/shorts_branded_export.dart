@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
@@ -13,6 +14,25 @@ import 'shorts_url_guard.dart';
 /// تصدير موسوم بعلامة موثوق — لا يُحفظ الأصل الخام.
 abstract final class ShortsBrandedExport {
   static const _maxBytes = 12 * 1024 * 1024;
+  static const _maxVideoBytes = 64 * 1024 * 1024;
+  static const _videoServiceBaseUrl =
+      String.fromEnvironment('SHORTS_VIDEO_WATERMARK_URL');
+
+  static Uri? get _videoServiceEndpoint {
+    final uri = Uri.tryParse(_videoServiceBaseUrl.trim());
+    if (uri == null ||
+        !uri.isScheme('https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    return uri.replace(path: '/v1/watermark');
+  }
+
+  static bool get canDownloadWatermarkedVideo => _videoServiceEndpoint != null;
 
   static Future<Uint8List?> fetchSafeImage(String url) async {
     if (!ShortsUrlGuard.isDownloadableMedia(url)) return null;
@@ -24,7 +44,9 @@ abstract final class ShortsBrandedExport {
       final bytes = res.bodyBytes;
       if (bytes.isEmpty || bytes.length > _maxBytes) return null;
       final ct = (res.headers['content-type'] ?? '').toLowerCase();
-      if (ct.contains('video') || ct.contains('html') || ct.contains('javascript')) {
+      if (ct.contains('video') ||
+          ct.contains('html') ||
+          ct.contains('javascript')) {
         return null;
       }
       return Uint8List.fromList(bytes);
@@ -91,6 +113,78 @@ abstract final class ShortsBrandedExport {
       fileExtension: 'jpg',
       mimeType: MimeType.jpeg,
     );
+  }
+
+  static Future<void> saveWatermarkedVideo({
+    required String sourceUrl,
+    required String? accessToken,
+    required String listingCode,
+  }) async {
+    final endpoint = _videoServiceEndpoint;
+    if (endpoint == null) {
+      throw StateError('video_export_unavailable');
+    }
+    final token = (accessToken ?? '').trim();
+    if (token.isEmpty) throw StateError('authentication_required');
+    if (!ShortsUrlGuard.isDownloadableMedia(sourceUrl)) {
+      throw const FormatException('Unsupported video source');
+    }
+
+    final client = http.Client();
+    try {
+      final request = http.Request('POST', endpoint)
+        ..headers.addAll({
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+          'Accept': 'video/mp4',
+        })
+        ..body = jsonEncode({
+          'source_url': sourceUrl,
+          'listing_code': listingCode,
+        });
+      final response = await client.send(request).timeout(
+            const Duration(minutes: 3),
+          );
+      if (response.statusCode != 200) {
+        await response.stream.drain<void>();
+        throw StateError('video_export_failed');
+      }
+      if (!(response.headers['content-type'] ?? '')
+          .toLowerCase()
+          .startsWith('video/mp4')) {
+        await response.stream.drain<void>();
+        throw StateError('video_export_invalid_response');
+      }
+      final declaredLength = int.tryParse(
+        response.headers['content-length'] ?? '',
+      );
+      if (declaredLength != null &&
+          (declaredLength <= 0 || declaredLength > _maxVideoBytes)) {
+        await response.stream.drain<void>();
+        throw StateError('video_export_too_large');
+      }
+
+      final bytes = BytesBuilder(copy: false);
+      var total = 0;
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 45),
+      )) {
+        total += chunk.length;
+        if (total > _maxVideoBytes) {
+          throw StateError('video_export_too_large');
+        }
+        bytes.add(chunk);
+      }
+      if (total == 0) throw StateError('video_export_empty');
+      await FileSaver.instance.saveFile(
+        name: 'mawthuq_line',
+        bytes: bytes.takeBytes(),
+        fileExtension: 'mp4',
+        mimeType: MimeType.mp4Video,
+      );
+    } finally {
+      client.close();
+    }
   }
 
   static Future<void> shareStamped({
