@@ -20,3 +20,7 @@ approval. No new database migration was created for the local renewal guard.
 ## 2026-12-25 | Unapplied development payment settings
 
 Local draft 20261225070000_development_payment_settings.sql introduces a singleton, authenticated read RPC and active owner write RPC with revision and audit. Enabling requires a private development_payments_allowed opt-in in auth_runtime_config. Missing opt-in disables both settings. Neither the migration nor supabase/tests/development_payment_settings.sql was executed. Verify grants, helper dependencies, audit, Realtime publication and rollback in isolated development first. No remote state inferred.
+
+## 2026-12-25 | Staff controls awaiting staging
+
+The new local migrations 20261225080000_owner_staff_permissions.sql and 20261225090000_staff_subscription_review.sql are unapplied. Review schema compatibility, current RPC overloads and client grants, then exercise supabase/tests/owner_staff_permissions.sql and supabase/tests/staff_subscription_review.sql on an isolated seeded test database with outbound notifications disabled. Verify owner protection, independent approval, ticket expiry, overlapping grants, refund and renewal races, unchanged terms, audit and exactly one notice. No claims about remote grants or execution.

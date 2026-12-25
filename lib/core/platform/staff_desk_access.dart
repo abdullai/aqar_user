@@ -3,7 +3,8 @@ class StaffDeskAccess {
   const StaffDeskAccess(this._profile);
   final Map<String, dynamic> _profile;
 
-  bool get staff => _profile['is_staff'] == true && _profile['is_active'] != false;
+  bool get staff =>
+      _profile['is_staff'] == true && _profile['is_active'] != false;
   bool get owner => staff && _profile['is_owner'] == true;
   bool _allows(String key) => staff && (owner || _profile[key] == true);
   bool get team => _allows('can_grant');

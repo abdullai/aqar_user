@@ -65,7 +65,8 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
       _loading = validStaffUserFilter(value);
     });
     if (_loading) {
-      _debounce = Timer(const Duration(milliseconds: 350), () => unawaited(_load()));
+      _debounce =
+          Timer(const Duration(milliseconds: 350), () => unawaited(_load()));
     }
   }
 
@@ -77,19 +78,27 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
     _fetching = true;
     if (!quiet) setState(() => _loading = true);
     try {
-      final result = await _client.rpc('platform_staff_subscription_desk',
+      final result = await _client.rpc(
+        'platform_staff_subscription_desk',
         params: {'p_user_id': id.isEmpty ? null : id},
       ).timeout(const Duration(seconds: 12));
-      if (!paymentAccountActive || version != _version) return;
+      if (!mounted || !paymentAccountActive || version != _version) return;
       if (result is! Map || result['ok'] != true || result['rows'] is! List) {
         throw const FormatException();
       }
-      final rows = (result['rows'] as List).map((e) => Map<String, dynamic>.from(e as Map))
-          .where((row) => id.isEmpty || row['user_id'] == id).toList();
-      final pending = rows.where((row) => row['can_review'] == true)
-          .map((row) => row['request_id']).whereType<String>().toSet();
+      final rows = (result['rows'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .where((row) => id.isEmpty || row['user_id'] == id)
+          .toList();
+      final pending = rows
+          .where((row) => row['can_review'] == true)
+          .map((row) => row['request_id'])
+          .whereType<String>()
+          .toSet();
       final previous = _seenRequests;
-      if (quiet && previous != null && pending.difference(previous).isNotEmpty &&
+      if (quiet &&
+          previous != null &&
+          pending.difference(previous).isNotEmpty &&
           ModalRoute.of(context)?.isCurrent == true) {
         playInAppNotificationChime(kind: 'notice');
       }
@@ -114,15 +123,19 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
     }
   }
 
-  String _label(AppLocalizations t, StaffSubscriptionAction action) => switch (action) {
-    StaffSubscriptionAction.stop => t.opsSubStop,
-    StaffSubscriptionAction.restore => t.opsSubRestore,
-    StaffSubscriptionAction.approve => t.opsSubApprove,
-    StaffSubscriptionAction.reject => t.opsSubReject,
-  };
+  String _label(AppLocalizations t, StaffSubscriptionAction action) =>
+      switch (action) {
+        StaffSubscriptionAction.stop => t.opsSubStop,
+        StaffSubscriptionAction.restore => t.opsSubRestore,
+        StaffSubscriptionAction.approve => t.opsSubApprove,
+        StaffSubscriptionAction.reject => t.opsSubReject,
+      };
 
-  Future<void> _act(Map<String, dynamic> row, StaffSubscriptionAction action) async {
-    if (_saving || !paymentAccountActive || !_rows.contains(row) ||
+  Future<void> _act(
+      Map<String, dynamic> row, StaffSubscriptionAction action) async {
+    if (_saving ||
+        !paymentAccountActive ||
+        !_rows.contains(row) ||
         !staffSubscriptionActions(row, _actor).contains(action)) {
       return;
     }
@@ -145,17 +158,23 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
               Text(t.opsSubTerms),
               const SizedBox(height: 12),
               AqarTextField(
-                autofocus: true, minLines: 2, maxLines: 4, maxLength: 300,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 300,
                 keyboardType: TextInputType.multiline,
                 decoration: InputDecoration(labelText: t.opsSubReason),
                 onChanged: (text) => update(() => reason = text),
               ),
             ]),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(t.opsSubClose)),
+              TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(t.opsSubClose)),
               FilledButton(
                 onPressed: validStaffReason(reason) && paymentAccountActive
-                    ? () => Navigator.pop(dialog, reason.trim()) : null,
+                    ? () => Navigator.pop(dialog, reason.trim())
+                    : null,
                 child: Text(t.opsSubConfirm),
               ),
             ],
@@ -164,14 +183,17 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
       );
       if (confirmation == null || !paymentAccountActive) return;
       final result = await _client.rpc(
-        review ? 'platform_staff_review_subscription' : 'platform_staff_set_subscription_status',
+        review
+            ? 'platform_staff_review_subscription'
+            : 'platform_staff_set_subscription_status',
         params: {
           if (review) ...{
             'p_request_id': row['request_id'],
             'p_approve': action == StaffSubscriptionAction.approve,
           } else ...{
             'p_subscription_id': row['id'],
-            'p_status': action == StaffSubscriptionAction.stop ? 'cancelled' : 'active',
+            'p_status':
+                action == StaffSubscriptionAction.stop ? 'cancelled' : 'active',
           },
           'p_reason': confirmation,
         },
@@ -179,12 +201,15 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
       if (!mounted || !paymentAccountActive) return;
       final ok = result is Map && result['ok'] == true;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(ok ? (review ? t.opsSubRecorded : t.opsSubSubmitted) : t.opsSubFailed),
+        content: Text(ok
+            ? (review ? t.opsSubRecorded : t.opsSubSubmitted)
+            : t.opsSubFailed),
       ));
       await _load();
     } catch (_) {
       if (!mounted || !paymentAccountActive) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.opsSubFailed)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(t.opsSubFailed)));
       await _load();
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -198,21 +223,27 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
     final pending = row['request_id'] != null;
     final active = row['status'] == 'active';
     final date = DateTime.tryParse(row['end_date'].toString());
-    return Card(child: Padding(padding: const EdgeInsets.all(12),
+    return Card(
+        child: Padding(
+      padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_name(row), style: Theme.of(context).textTheme.titleMedium),
         SelectableText(DateHelper.ltrIsolate(row['user_id'].toString())),
-        if (date != null) Text('${t.opsSubEnd} · ${DateHelper.ltrIsolate(DateHelper.civilDigits(date))}'),
+        if (date != null)
+          Text(
+              '${t.opsSubEnd} · ${DateHelper.ltrIsolate(DateHelper.civilDigits(date))}'),
         Text(active ? t.opsDeskPromoActive : t.opsDeskPromoInactive),
         if (pending) ...[
           Text(row['requested_status'] == 'cancelled'
-              ? t.opsSubPendingStop : t.opsSubPendingRestore),
+              ? t.opsSubPendingStop
+              : t.opsSubPendingRestore),
           Text(row['reason']?.toString() ?? ''),
         ],
         Wrap(spacing: 8, runSpacing: 4, children: [
           for (final action in staffSubscriptionActions(row, _actor))
-            OutlinedButton(onPressed: _saving ? null : () => _act(row, action),
-              child: Text(_label(t, action))),
+            OutlinedButton(
+                onPressed: _saving ? null : () => _act(row, action),
+                child: Text(_label(t, action))),
         ]),
       ]),
     ));
@@ -230,17 +261,26 @@ class _StaffSubscriptionDeskState extends State<StaffSubscriptionDesk>
         Text(t.opsSubTerms),
         const SizedBox(height: 12),
         AqarTextField(
-          controller: _filter, enabled: !_saving, onChanged: _search,
-          textInputAction: TextInputAction.search, onSubmitted: (_) => _load(),
+          controller: _filter,
+          enabled: !_saving,
+          onChanged: _search,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _load(),
           textDirection: TextDirection.ltr,
-          decoration: InputDecoration(labelText: t.opsSubUser,
-            errorText: validStaffUserFilter(_filter.text) ? null : t.opsSubInvalidUser,
-            suffixIcon: IconButton(tooltip: t.refreshLabel,
-              onPressed: _saving || _loading ? null : () => _load(), icon: const Icon(Icons.refresh))),
+          decoration: InputDecoration(
+              labelText: t.opsSubUser,
+              errorText: validStaffUserFilter(_filter.text)
+                  ? null
+                  : t.opsSubInvalidUser,
+              suffixIcon: IconButton(
+                  tooltip: t.refreshLabel,
+                  onPressed: _saving || _loading ? null : () => _load(),
+                  icon: const Icon(Icons.refresh))),
         ),
         if (pending > 0) Text('${t.opsSubPending} · $pending'),
         if (_loading)
-          const SizedBox(height: 140, child: CartRowSkeletonList(count: 2, topPadding: 8))
+          const SizedBox(
+              height: 140, child: CartRowSkeletonList(count: 2, topPadding: 8))
         else if (_failed)
           Text(t.opsSubFailed)
         else if (_rows.isEmpty && validStaffUserFilter(_filter.text))

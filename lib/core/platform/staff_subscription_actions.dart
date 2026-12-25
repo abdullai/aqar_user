@@ -18,8 +18,11 @@ bool validStaffReason(String reason) {
 
 List<StaffSubscriptionAction> staffSubscriptionActions(
     Map<String, dynamic> row, String? actor) {
-  if (actor == null || actor.isEmpty || row['user_id'] == actor ||
-      row['user_id'] == null || row['id'] == null) {
+  if (actor == null ||
+      actor.isEmpty ||
+      row['user_id'] == actor ||
+      row['user_id'] == null ||
+      row['id'] == null) {
     return const [];
   }
   if (row['request_id'] != null) {
@@ -27,7 +30,10 @@ List<StaffSubscriptionAction> staffSubscriptionActions(
     if (row['can_review'] != true || requester == null || requester == actor) {
       return const [];
     }
-    return const [StaffSubscriptionAction.approve, StaffSubscriptionAction.reject];
+    return const [
+      StaffSubscriptionAction.approve,
+      StaffSubscriptionAction.reject
+    ];
   }
   if (row['can_request'] != true) return const [];
   return switch (row['status']) {

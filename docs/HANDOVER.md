@@ -42,3 +42,7 @@ Do not process real payments during development. See `WORK_PROGRESS.md` and
 ## 2026-12-25 | Test payment controls
 
 See WORK_PROGRESS.md and DATABASE_STATUS.md for the local owner panel and deployment prerequisites. Test payments will be unavailable until a verified non-production server supports the new settings and the owner enables them. Recheck billing authorization on the server. The client setting alone cannot enforce gateway policy.
+
+## 2026-12-25 | Navigation and staff verification
+
+Read WORK_PROGRESS.md, DATABASE_STATUS.md and CLOSE_ACTIONS_AR.md before continuing. Validate the two new SQL drafts only on isolated staging. Rebuild web through scripts/build_web_release.ps1 when resources permit. Test login with a pasted code, nested close, back/forward, filters and search after returning from shorts, switching users, and account-specific restored tabs. Check loading and payment lock behavior on small and wide screens. No production changes were made.
