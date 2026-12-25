@@ -2,6 +2,22 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Rechecked the linked migration history read-only: 16 local versions remain
+  unrecorded, from 20261219034000 through 20261225100000. An absent history
+  entry does not prove that the migration's objects or effects are absent.
+  Earlier checks found manually applied objects and unverified changes to
+  permissions, payments and participant visibility. No migration, history
+  repair, fixture write or production deployment was performed.
+- Refreshed origin/main: the local branch is 29 commits ahead and pushing it
+  triggers Firebase Hosting automatically. GitHub has no repository
+  variables, including SHORTS_VIDEO_WATERMARK_URL, and the GCP OIDC secrets
+  for deploying the new video service are absent. Node tests passed 6 with
+  the FFmpeg smoke test skipped; Flutter analysis/build and deployed video
+  export remain unverified. Available memory was 263 MiB; Docker and psql
+  were unavailable. Next dependencies: verify an isolated non-production
+  database and restorable backup, test and reconcile each migration, and
+  configure and verify the video service before a separately approved
+  production migration or deployment.
 - User requested applying every unrecorded migration to the current database.
   Not executed: available memory was 293 MiB, and prior read-only checks show
   non-idempotent create statements for objects that already exist, an existing
