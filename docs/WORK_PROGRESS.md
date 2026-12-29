@@ -2,6 +2,22 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- User identified Firebase project eaqar-mawthuq and confirmed they can access
+  Google Cloud with project and billing administration privileges. Assistant
+  access is not yet established: gcloud and GitHub deployment variables remain
+  unavailable. Memory subsequently measured 260 MiB. No cloud configuration,
+  isolated database, migration, build or deployment was performed. Next restore
+  at least 500 MiB available and establish authorized access without sharing
+  credentials in chat.
+- User again requested completing the work and publishing a new version.
+  Rechecked the worktree and deployment prerequisites: 30 local commits are
+  ahead of origin/main, available memory is 371 MiB, and Docker, FFmpeg and
+  gcloud are unavailable. GitHub repository variables and the required GCP
+  OIDC secrets remain absent. The most recent Firebase workflow successes
+  predate these local commits and do not verify them. No build, migration or
+  deployment was performed. Next: restore sufficient resources, provide
+  authorized GCP access and an isolated non-production database, then verify
+  the video service, migrations and release before any production change.
 - Rechecked the linked migration history read-only: 16 local versions remain
   unrecorded, from 20261219034000 through 20261225100000. An absent history
   entry does not prove that the migration's objects or effects are absent.
