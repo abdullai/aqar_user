@@ -233,34 +233,36 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
                           child: Text(widget.isAr ? 'موافقة' : 'Approve'),
                         ),
                       ],
-                      if (history.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                        widget.isAr ? 'سجل تغييرات اشتراط الباقة' : 'Subscription requirement history',
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 6),
-                        for (final item in history)
-                        Card(
-                          child: ListTile(
-                            dense: true,
-                            title: Text(
-                              item['subscription_required'] == true
-                                  ? (widget.isAr
-                                      ? 'تم اشتراط باقة إتمام الصفقة'
-                                      : 'Deal subscription requirement enabled')
-                                  : (widget.isAr
-                                      ? 'تم إلغاء اشتراط باقة إتمام الصفقة'
-                                      : 'Deal subscription requirement removed'),
-                            ),
-                            subtitle: Text(
-                              '${item['status'] ?? ''} · ${item['source'] ?? ''} · '
-                              '${item['created_at'] ?? ''}',
-                            ),
-                          ),
-                        ),
-                      ],
+                    ),
+                  ),
+                ),
+            ],
+            if (history.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                widget.isAr
+                    ? 'سجل تغييرات اشتراط الباقة'
+                    : 'Subscription requirement history',
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              for (final item in history)
+                Card(
+                  child: ListTile(
+                    dense: true,
+                    title: Text(
+                      item['subscription_required'] == true
+                          ? (widget.isAr
+                              ? 'تم اشتراط باقة إتمام الصفقة'
+                              : 'Deal subscription requirement enabled')
+                          : (widget.isAr
+                              ? 'تم إلغاء اشتراط باقة إتمام الصفقة'
+                              : 'Deal subscription requirement removed'),
+                    ),
+                    subtitle: Text(
+                      '${item['status'] ?? ''} · ${item['source'] ?? ''} · '
+                      '${item['created_at'] ?? ''}',
                     ),
                   ),
                 ),
