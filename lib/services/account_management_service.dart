@@ -124,6 +124,7 @@ class AccountManagementService {
   Future<Map<String, dynamic>> requestDealCompletionGate({
     required bool enabled,
     int? revision,
+    bool? subscriptionRequired,
   }) async {
     try {
       final raw = await _client.rpc(
@@ -131,6 +132,7 @@ class AccountManagementService {
         params: {
           'p_enabled': enabled,
           'p_revision': revision,
+          'p_subscription_required': subscriptionRequired,
         },
       );
       if (raw is Map) {

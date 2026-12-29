@@ -2,6 +2,17 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Corrected the deal-completion policy migration: the default now means
+  subscriptions are not required. Toggling ON means require an active
+  subscription/allowance for deal actions; toggling OFF immediately removes
+  the requirement for all account types. The server migration records
+  owner/direct changes, delegated pending requests, approvals/rejections and
+  history. Existing bypass periods are recorded by user and asset, so later
+  subscription enforcement does not retroactively consume or refund those
+  deals. No refund or monetary wallet transfer is invented; only existing
+  subscription allowance behavior is resumed. Migration
+  20261230021000_deal_completion_subscription_policy.sql remains unexecuted
+  until the database environment is explicitly verified.
 - Added development OTP consistency for login, device removal and fast/PIN
   settings dialogs. Release builds now pass explicit INTERNAL_OTP and PROD
   compile-time values; internal codes are shown only when INTERNAL_OTP=true

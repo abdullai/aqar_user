@@ -3,6 +3,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.development_deal_completion_gate (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
   enabled boolean NOT NULL DEFAULT true,
+  subscription_required boolean NOT NULL DEFAULT false,
   revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
   enabled_at timestamptz,
   disabled_at timestamptz,

@@ -71,9 +71,10 @@ class _DealCompletionGatePanel extends StatefulWidget {
 class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
   bool _loading = true;
   bool _busy = false;
-  bool enabled = true;
+  bool subscriptionRequired = false;
   int revision = 0;
   List<Map<String, dynamic>> pending = const [];
+  List<Map<String, dynamic>> history = const [];
 
   @override
   void initState() {
@@ -88,10 +89,19 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
     final list = await widget.service.listDealCompletionGateRequests();
     if (!mounted) return;
     setState(() {
-      enabled = gate['enabled'] != false;
+      subscriptionRequired =
+          gate['subscription_required'] is bool
+              ? gate['subscription_required'] as bool
+              : gate['enabled'] == false;
       revision = int.tryParse('${gate['revision'] ?? 0}') ?? 0;
       pending = list['pending'] is List
           ? (list['pending'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const [];
+      history = list['history'] is List
+          ? (list['history'] as List)
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList()
@@ -104,7 +114,8 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
     if (_busy) return;
     setState(() => _busy = true);
     final result = await widget.service.requestDealCompletionGate(
-      enabled: next,
+      enabled: !next,
+      subscriptionRequired: next,
       revision: revision,
     );
     if (!mounted) return;
@@ -165,8 +176,8 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
             ),
             Text(
               widget.isAr
-                  ? 'عند التشغيل يمكن لكل أنواع الحسابات إتمام صفقات الطلب والإعلان دون اشتراك، وتُحسب الاشتراكات المعتادة عند إيقاف هذه الخدمة.'
-                  : 'When enabled, every account type can complete request and listing deals without a subscription. Normal subscription allowances resume when disabled.',
+                  ? 'إذا كان اشتراط الباقة متوقفًا يمكن لكل أنواع الحسابات إتمام الصفقات دون اشتراك. عند تفعيله تُطبق الحصص الفعلية للباقة، وتبقى الصفقات التي أُبرمت أثناء الإعفاء مفتوحة دون خصم جديد.'
+                  : 'When the subscription requirement is off, every account type can complete deals without a subscription. When on, actual plan allowances apply, while deals completed during the exemption remain valid without an extra deduction.',
             ),
             const SizedBox(height: 8),
             if (_loading)
@@ -175,12 +186,12 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(widget.isAr
-                    ? 'السماح بإتمام الصفقات للجميع'
-                    : 'Allow everyone to complete deals'),
-                subtitle: Text(enabled
-                    ? (widget.isAr ? 'مفعّل الآن' : 'Enabled now')
-                    : (widget.isAr ? 'متوقف الآن' : 'Disabled now')),
-                value: enabled,
+                    ? 'اشتراط باقة لإتمام الصفقات'
+                    : 'Require a subscription for deal completion'),
+                subtitle: Text(subscriptionRequired
+                    ? (widget.isAr ? 'اشتراط الباقة مفعّل الآن' : 'Subscription requirement enabled')
+                    : (widget.isAr ? 'الإتمام متاح للجميع الآن' : 'Everyone can complete deals now')),
+                value: subscriptionRequired,
                 onChanged: !_busy && (widget.isOwner || widget.canDelegate)
                     ? (v) => unawaited(_change(v))
                     : null,
@@ -198,13 +209,13 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
                 Card(
                   child: ListTile(
                     title: Text(
-                      request['requested_enabled'] == true
+                      request['requested_enabled'] == false
                           ? (widget.isAr
-                              ? 'تفعيل إتمام الصفقات للجميع'
-                              : 'Enable deal completion for everyone')
+                              ? 'اشتراط باقة لإتمام الصفقات'
+                              : 'Require subscription for deal completion')
                           : (widget.isAr
-                              ? 'إيقاف إتمام الصفقات للجميع'
-                              : 'Disable deal completion for everyone'),
+                              ? 'إلغاء اشتراط باقة إتمام الصفقات'
+                              : 'Remove deal subscription requirement'),
                     ),
                     trailing: Wrap(
                       spacing: 4,
@@ -220,6 +231,34 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
                               ? null
                               : () => unawaited(_review(request, true)),
                           child: Text(widget.isAr ? 'موافقة' : 'Approve'),
+                        ),
+                      ],
+                      if (history.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                        widget.isAr ? 'سجل تغييرات اشتراط الباقة' : 'Subscription requirement history',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final item in history)
+                        Card(
+                          child: ListTile(
+                            dense: true,
+                            title: Text(
+                              item['subscription_required'] == true
+                                  ? (widget.isAr
+                                      ? 'تم اشتراط باقة إتمام الصفقة'
+                                      : 'Deal subscription requirement enabled')
+                                  : (widget.isAr
+                                      ? 'تم إلغاء اشتراط باقة إتمام الصفقة'
+                                      : 'Deal subscription requirement removed'),
+                            ),
+                            subtitle: Text(
+                              '${item['status'] ?? ''} · ${item['source'] ?? ''} · '
+                              '${item['created_at'] ?? ''}',
+                            ),
+                          ),
                         ),
                       ],
                     ),

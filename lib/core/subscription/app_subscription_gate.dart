@@ -36,7 +36,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   String? organizationId;
 
   bool marketingFeatureAccess = false;
-  bool dealCompletionGateEnabled = true;
+  bool dealCompletionSubscriptionRequired = false;
   Map<String, dynamic>? subscriptionRow;
   IndividualMarketOfferAllowance? marketOfferAllowance;
   ListingRequestsAllowance? listingRequestsAllowance;
@@ -50,7 +50,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   bool get canCompleteMarketDeal {
     if (AppConfig.devBypassSubscriptionGate) return true;
     if (isGuest) return false;
-    if (dealCompletionGateEnabled) return true;
+    if (!dealCompletionSubscriptionRequired) return true;
     // أثناء التحميل لا نمنع الزر حتى لا تومض شاشة الاشتراك خطأً.
     if (!loaded) return true;
     final a = marketOfferAllowance;
@@ -227,7 +227,7 @@ class AppSubscriptionGate extends ChangeNotifier {
     accountType = 'user';
     organizationId = null;
     marketingFeatureAccess = false;
-    dealCompletionGateEnabled = true;
+    dealCompletionSubscriptionRequired = false;
     subscriptionRow = null;
     marketOfferAllowance = null;
     listingRequestsAllowance = null;
@@ -312,8 +312,13 @@ class AppSubscriptionGate extends ChangeNotifier {
       try {
         final gateRaw = await _sb.rpc('get_development_deal_completion_gate');
         if (gateRaw is Map) {
-          dealCompletionGateEnabled =
-              gateRaw['enabled'] != false;
+          if (gateRaw['subscription_required'] is bool) {
+            dealCompletionSubscriptionRequired =
+                gateRaw['subscription_required'] as bool;
+          } else {
+            dealCompletionSubscriptionRequired =
+                gateRaw['enabled'] == false;
+          }
         }
       } catch (_) {
         // Development fallback remains enabled until a server setting is available.
