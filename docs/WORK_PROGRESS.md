@@ -2,6 +2,11 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Fixed the web deployment build gate: the workflow now builds when
+  SHORTS_VIDEO_WATERMARK_URL is absent. The Flutter app keeps the
+  video-download action hidden until a verified HTTPS service URL is configured.
+  The GitHub repository still lacks GCP deployment credentials and the service
+  URL, so Cloud Run and production media export remain unconfigured.
 - User identified Firebase project eaqar-mawthuq and confirmed they can access
   Google Cloud with project and billing administration privileges. Assistant
   access is not yet established: gcloud and GitHub deployment variables remain

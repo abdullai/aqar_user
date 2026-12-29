@@ -29,7 +29,6 @@ jobs:
         env:
           SHORTS_VIDEO_WATERMARK_URL: ${{ vars.SHORTS_VIDEO_WATERMARK_URL }}
         run: >
-          test -n "$SHORTS_VIDEO_WATERMARK_URL" &&
           flutter build web --release --no-wasm-dry-run
           --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}"
           --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
