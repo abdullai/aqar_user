@@ -2,6 +2,16 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Database reconciliation preflight on 2026-12-30 found the linked project
+  Aqar-Reliable (czfvqhepsqkgsrfnknwm). Supabase migration history reports 18
+  local migrations pending, including 20261230020000 and 20261230021000.
+  They cannot be described as fully deployed from migration-history evidence
+  alone. A manual SQL execution of 20261230021000 was reported successful,
+  but remote object verification remains pending. No automatic migration push
+  was executed. A pre-migration schema dump could not run because Docker was
+  unavailable, and linked database lint failed PostgreSQL CLI password auth.
+  Do not push the pending migrations until a restorable backup is verified,
+  remote objects are reconciled and a separate production approval is confirmed.
 - Corrected the deal-completion policy migration: the default now means
   subscriptions are not required. Toggling ON means require an active
   subscription/allowance for deal actions; toggling OFF immediately removes
