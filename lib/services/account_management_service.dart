@@ -109,6 +109,80 @@ class AccountManagementService {
     return const {'ok': false, 'is_staff': false};
   }
 
+  Future<Map<String, dynamic>> dealCompletionGate() async {
+    try {
+      final raw = await _client.rpc('get_development_deal_completion_gate');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {}
+    return const {'ok': false, 'enabled': true};
+  }
+
+  Future<Map<String, dynamic>> requestDealCompletionGate({
+    required bool enabled,
+    int? revision,
+  }) async {
+    try {
+      final raw = await _client.rpc(
+        'request_development_deal_completion_gate',
+        params: {
+          'p_enabled': enabled,
+          'p_revision': revision,
+        },
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return const {'ok': false, 'error': 'bad_response'};
+  }
+
+  Future<Map<String, dynamic>> reviewDealCompletionGate({
+    required String requestId,
+    required bool approve,
+    String? note,
+  }) async {
+    try {
+      final raw = await _client.rpc(
+        'review_development_deal_completion_gate',
+        params: {
+          'p_request_id': requestId,
+          'p_approve': approve,
+          'p_note': note?.trim(),
+        },
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return const {'ok': false, 'error': 'bad_response'};
+  }
+
+  Future<Map<String, dynamic>> listDealCompletionGateRequests() async {
+    try {
+      final raw = await _client.rpc(
+        'list_development_deal_completion_requests',
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(
+          raw.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {}
+    return const {'ok': false, 'pending': <dynamic>[]};
+  }
+
   Future<List<Map<String, dynamic>>> listListingReports(
       {int limit = 80}) async {
     try {

@@ -26,6 +26,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   final SupabaseClient _sb;
   StreamSubscription<Map<String, dynamic>>? _subEvents;
   StreamSubscription<AuthState>? _authSub;
+  RealtimeChannel? _dealGateChannel;
   Future<void>? _refreshInFlight;
   String? _boundUid;
 
@@ -35,6 +36,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   String? organizationId;
 
   bool marketingFeatureAccess = false;
+  bool dealCompletionGateEnabled = true;
   Map<String, dynamic>? subscriptionRow;
   IndividualMarketOfferAllowance? marketOfferAllowance;
   ListingRequestsAllowance? listingRequestsAllowance;
@@ -48,6 +50,7 @@ class AppSubscriptionGate extends ChangeNotifier {
   bool get canCompleteMarketDeal {
     if (AppConfig.devBypassSubscriptionGate) return true;
     if (isGuest) return false;
+    if (dealCompletionGateEnabled) return true;
     // أثناء التحميل لا نمنع الزر حتى لا تومض شاشة الاشتراك خطأً.
     if (!loaded) return true;
     final a = marketOfferAllowance;
@@ -152,6 +155,15 @@ class AppSubscriptionGate extends ChangeNotifier {
     final uid = _sb.auth.currentUser?.id;
     if (uid != null && uid.isNotEmpty) {
       SubscriptionService.ensureRealtimeChannelFor(_sb, uid);
+      _dealGateChannel ??= _sb
+          .channel('deal-completion-gate-$uid')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'development_deal_completion_gate',
+            callback: (_) => unawaited(refresh(force: true)),
+          )
+          .subscribe();
     }
     _subEvents ??= SubscriptionService.subscriptionEvents.listen((_) {
       SubscriptionService.invalidateSubscriptionCache();
@@ -215,9 +227,13 @@ class AppSubscriptionGate extends ChangeNotifier {
     accountType = 'user';
     organizationId = null;
     marketingFeatureAccess = false;
+    dealCompletionGateEnabled = true;
     subscriptionRow = null;
     marketOfferAllowance = null;
     listingRequestsAllowance = null;
+    final channel = _dealGateChannel;
+    _dealGateChannel = null;
+    if (channel != null) _sb.removeChannel(channel).ignore();
     notifyListeners();
   }
 
@@ -293,6 +309,15 @@ class AppSubscriptionGate extends ChangeNotifier {
       }
 
       listingRequestsAllowance = ListingRequestsAllowance.fromRpc(listingRaw);
+      try {
+        final gateRaw = await _sb.rpc('get_development_deal_completion_gate');
+        if (gateRaw is Map) {
+          dealCompletionGateEnabled =
+              gateRaw['enabled'] != false;
+        }
+      } catch (_) {
+        // Development fallback remains enabled until a server setting is available.
+      }
     } catch (_) {
       // احتفظ بآخر لقطة إن وُجدت؛ loaded=true لتجنّب حلقة إعادة المحاولة.
     }
@@ -302,6 +327,9 @@ class AppSubscriptionGate extends ChangeNotifier {
   void dispose() {
     _subEvents?.cancel();
     _authSub?.cancel();
+    final channel = _dealGateChannel;
+    _dealGateChannel = null;
+    if (channel != null) _sb.removeChannel(channel).ignore();
     super.dispose();
   }
 }

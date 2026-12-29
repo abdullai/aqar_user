@@ -303,7 +303,7 @@ class _VerifyScreenState extends State<VerifyScreen>
           if (!mounted) return;
           onIncomingOtp(
             _expectedCode,
-            source: kDebugMode ? OtpSource.dev : OtpSource.inApp,
+            source: allowDevelopmentOtp ? OtpSource.dev : OtpSource.inApp,
           );
         });
         return;
@@ -866,7 +866,7 @@ class _VerifyScreenState extends State<VerifyScreen>
       if (peeked != null && peeked.length >= _otpLen && mounted) {
         onIncomingOtp(
           peeked,
-          source: kDebugMode ? OtpSource.dev : OtpSource.inApp,
+          source: allowDevelopmentOtp ? OtpSource.dev : OtpSource.inApp,
         );
         return;
       }

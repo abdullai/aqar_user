@@ -2,6 +2,18 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Added development OTP consistency for login, device removal and fast/PIN
+  settings dialogs. Release builds now pass explicit INTERNAL_OTP and PROD
+  compile-time values; internal codes are shown only when INTERNAL_OTP=true
+  and PROD=false. External/SMS behavior remains distinct and unexposed.
+- Added a local deal-completion gate migration draft
+  20261230020000_development_deal_completion_gate.sql. It defaults the
+  development gate to enabled for all account types, adds owner approval for
+  staff activation/disable requests, in-app notifications, audit records and
+  realtime refresh. The migration was not executed against production or a
+  verified isolated database. Added the existing platform desktop billing
+  tab control and client/server gate reads; full database and UI integration
+  remain unverified until migration application and isolated testing.
 - Added an explicit INTERNAL_OTP compile-time switch for development web
   releases. The workflow passes PROD and INTERNAL_OTP from GitHub repository
   variables, so OTP display is enabled only for internal development builds

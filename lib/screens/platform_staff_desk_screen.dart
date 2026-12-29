@@ -50,6 +50,189 @@ import '../widgets/real_estate_tax_admin_tab.dart';
 import '../widgets/support/support_labeled_table.dart';
 import 'platform_notification_proposals_screen.dart';
 
+class _DealCompletionGatePanel extends StatefulWidget {
+  const _DealCompletionGatePanel({
+    required this.service,
+    required this.isAr,
+    required this.isOwner,
+    required this.canDelegate,
+  });
+
+  final AccountManagementService service;
+  final bool isAr;
+  final bool isOwner;
+  final bool canDelegate;
+
+  @override
+  State<_DealCompletionGatePanel> createState() =>
+      _DealCompletionGatePanelState();
+}
+
+class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
+  bool _loading = true;
+  bool _busy = false;
+  bool enabled = true;
+  int revision = 0;
+  List<Map<String, dynamic>> pending = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    final gate = await widget.service.dealCompletionGate();
+    final list = await widget.service.listDealCompletionGateRequests();
+    if (!mounted) return;
+    setState(() {
+      enabled = gate['enabled'] != false;
+      revision = int.tryParse('${gate['revision'] ?? 0}') ?? 0;
+      pending = list['pending'] is List
+          ? (list['pending'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const [];
+      _loading = false;
+    });
+  }
+
+  Future<void> _change(bool next) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final result = await widget.service.requestDealCompletionGate(
+      enabled: next,
+      revision: revision,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (result['ok'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(widget.isAr
+            ? 'تعذر تحديث إتمام الصفقات.'
+            : 'Could not update deal completion.'),
+      ));
+      return;
+    }
+    await _load();
+  }
+
+  Future<void> _review(
+    Map<String, dynamic> request,
+    bool approve,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final id = '${request['id'] ?? ''}'.trim();
+    final result = await widget.service.reviewDealCompletionGate(
+      requestId: id,
+      approve: approve,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (result['ok'] == true) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.isAr
+                        ? 'إتمام الصفقات في مرحلة التطوير'
+                        : 'Development deal completion',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: widget.isAr ? 'تحديث' : 'Refresh',
+                  onPressed: _busy ? null : () => unawaited(_load()),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            Text(
+              widget.isAr
+                  ? 'عند التشغيل يمكن لكل أنواع الحسابات إتمام صفقات الطلب والإعلان دون اشتراك، وتُحسب الاشتراكات المعتادة عند إيقاف هذه الخدمة.'
+                  : 'When enabled, every account type can complete request and listing deals without a subscription. Normal subscription allowances resume when disabled.',
+            ),
+            const SizedBox(height: 8),
+            if (_loading)
+              const LinearProgressIndicator()
+            else
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(widget.isAr
+                    ? 'السماح بإتمام الصفقات للجميع'
+                    : 'Allow everyone to complete deals'),
+                subtitle: Text(enabled
+                    ? (widget.isAr ? 'مفعّل الآن' : 'Enabled now')
+                    : (widget.isAr ? 'متوقف الآن' : 'Disabled now')),
+                value: enabled,
+                onChanged: !_busy && (widget.isOwner || widget.canDelegate)
+                    ? (v) => unawaited(_change(v))
+                    : null,
+              ),
+            if (_busy) const LinearProgressIndicator(),
+            if (widget.isOwner && pending.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                widget.isAr ? 'طلبات موافقة المدير' : 'Owner approval requests',
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              for (final request in pending)
+                Card(
+                  child: ListTile(
+                    title: Text(
+                      request['requested_enabled'] == true
+                          ? (widget.isAr
+                              ? 'تفعيل إتمام الصفقات للجميع'
+                              : 'Enable deal completion for everyone')
+                          : (widget.isAr
+                              ? 'إيقاف إتمام الصفقات للجميع'
+                              : 'Disable deal completion for everyone'),
+                    ),
+                    trailing: Wrap(
+                      spacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => unawaited(_review(request, false)),
+                          child: Text(widget.isAr ? 'رفض' : 'Reject'),
+                        ),
+                        FilledButton(
+                          onPressed: _busy
+                              ? null
+                              : () => unawaited(_review(request, true)),
+                          child: Text(widget.isAr ? 'موافقة' : 'Approve'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DevelopmentPaymentsPanel extends StatefulWidget {
   const _DevelopmentPaymentsPanel();
 
@@ -3736,6 +3919,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       padding: const EdgeInsets.all(12),
       children: [
         if (_isOwner) const _DevelopmentPaymentsPanel(),
+        if (_isOwner || _canGrant || _canFinance)
+          _DealCompletionGatePanel(
+            service: _acct,
+            isAr: _isAr,
+            isOwner: _isOwner,
+            canDelegate: _canGrant || _canFinance,
+          ),
         Text(l10n.opsDeskWatchHint),
         const SizedBox(height: 8),
         if (_billingWatch['ok'] == true)
