@@ -2,6 +2,11 @@
 
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- Added an explicit INTERNAL_OTP compile-time switch for development web
+  releases. The workflow passes PROD and INTERNAL_OTP from GitHub repository
+  variables, so OTP display is enabled only for internal development builds
+  and remains blocked when PROD=true. The server must still allow the internal
+  OTP provider and peek RPC; external production OTP is not exposed by Flutter.
 - Fixed the web deployment build gate: the workflow now builds when
   SHORTS_VIDEO_WATERMARK_URL is absent. The Flutter app keeps the
   video-download action hidden until a verified HTTPS service URL is configured.
