@@ -63,8 +63,8 @@ abstract final class ShortsFeedCommentsService {
           for (final e in raw)
             _fromRow(Map<String, dynamic>.from(e as Map)),
         ]);
-      } catch (_) {
-        _remoteReady = false;
+      } catch (e) {
+        if (_isMissingTable(e)) _remoteReady = false;
       }
     }
     return _withAuthorLabels(
@@ -93,8 +93,8 @@ abstract final class ShortsFeedCommentsService {
           out[pid] = (out[pid] ?? 0) + 1;
         }
         return out;
-      } catch (_) {
-        _remoteReady = false;
+      } catch (e) {
+        if (_isMissingTable(e)) _remoteReady = false;
       }
     }
 
@@ -159,7 +159,9 @@ abstract final class ShortsFeedCommentsService {
           userId: parsed.userId,
           authorLabel: author.isNotEmpty ? author : parsed.authorLabel,
         );
-      } catch (_) {
+      } catch (e) {
+        // فشل الشبكة لا يُحفظ محلياً بصمت: الواجهة تعيد النص ليعيد الإرسال.
+        if (!_isMissingTable(e)) return null;
         _remoteReady = false;
       }
     }
@@ -195,11 +197,16 @@ abstract final class ShortsFeedCommentsService {
     try {
       await Supabase.instance.client.from(_table).select('id').limit(1);
       _remoteReady = true;
-    } catch (_) {
+    } catch (e) {
+      if (!_isMissingTable(e)) return true;
       _remoteReady = false;
     }
     return _remoteReady == true;
   }
+
+  static bool _isMissingTable(Object e) =>
+      e is PostgrestException &&
+      (e.code == '42P01' || e.code == 'PGRST205');
 
   static ShortsFeedComment _fromRow(Map<String, dynamic> row) {
     return ShortsFeedComment(

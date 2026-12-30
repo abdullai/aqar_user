@@ -1386,7 +1386,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get shortsCommenterFallback => 'شريك مهتم';
 
   @override
-  String get shortsCommenterMyDeal => 'صفقتي';
+  String get shortsCommenterMyDeal => 'أنت';
 
   @override
   String get marketPropertySubmitSuccessTitle => 'تم إرسال الطلب إلى الرئيسية';

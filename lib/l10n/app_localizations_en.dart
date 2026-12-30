@@ -1397,7 +1397,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortsCommenterFallback => 'Interested partner';
 
   @override
-  String get shortsCommenterMyDeal => 'My deal';
+  String get shortsCommenterMyDeal => 'You';
 
   @override
   String get marketPropertySubmitSuccessTitle => 'Sent to Home';

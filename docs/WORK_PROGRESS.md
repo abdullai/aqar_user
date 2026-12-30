@@ -1,5 +1,21 @@
 # Subscription work progress
 
+## 2026-12-30 | Short-feed comments
+
+- Comments sheet (`lib/widgets/shorts_comments_sheet.dart`) lifts above the
+  keyboard (the sheet wrapper zeroed insets, so it never moved).
+- Send is optimistic with a duplicate guard; on failure the text returns with
+  an error. A network failure no longer saves the comment locally in silence.
+- Own-comment badge was «صفقتي», now «أنت»/"You".
+- Migration `20261230100000` is now **applied to production** (supersedes the
+  "pending" note below).
+- Tested: analyze on changed files, full suite 398/398.
+- Unverified: real iOS/Android phone keyboard.
+- Open: comments on market requests are still device-only (the table has only
+  `property_id`); needs a new migration.
+- Windows desktop build needs Visual Studio (not installed here); a GitHub
+  Actions Windows job would be the alternative.
+
 ## 2026-12-30 | Bars over last card, calm reveal, publish upload failure
 
 - Bottom bar re-appeared at the end of a list and clipped the last card's

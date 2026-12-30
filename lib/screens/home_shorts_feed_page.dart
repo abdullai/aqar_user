@@ -7,32 +7,28 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/branding/branding_logo_image.dart';
-import '../core/gestures/app_keyboard_inset.dart';
 import '../core/gestures/app_keyboard_popups.dart';
-import '../core/gestures/soft_keyboard_ensure_visible.dart';
 import '../core/listing/in_app_tour.dart';
 import '../core/listing/listing_media_urls.dart';
 import '../core/listing/property_listing_display.dart';
 import '../core/navigation/safe_overlay_pop.dart';
-import '../core/shorts/shorts_canned_comments.dart';
 import '../core/shorts/shorts_branded_export.dart';
 import '../core/shorts/shorts_feed_layout.dart';
 import '../core/shorts/shorts_feed_prefs.dart';
 import '../core/shorts/shorts_feed_logic.dart';
 import '../core/utils/app_money.dart';
-import '../l10n/app_localizations.dart';
 import '../models/market_property_request_row.dart';
 import '../models/property.dart';
 import '../services/partner_membership_service.dart';
 import '../services/shorts_feed_comments_service.dart';
 import '../widgets/app_page_close_button.dart';
-import '../widgets/aqar_text_field.dart';
 import '../widgets/partner_membership_card.dart';
 import '../widgets/partner_profile_sheet.dart';
 import '../widgets/deal_clasp_icon.dart';
 import '../widgets/in_app_tour_viewer.dart';
 import '../widgets/listing_watermark_overlay.dart';
 import '../widgets/listing_report_sheet.dart';
+import '../widgets/shorts_comments_sheet.dart';
 import '../widgets/shorts_feed_video_player.dart';
 import '../widgets/shorts_tour_pane.dart';
 
@@ -901,7 +897,9 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
       widget.onRequireLogin?.call();
       return;
     }
-    final added = await showAppModalBottomSheet<int>(
+    final property = item.property;
+    final purpose = item.request?.purpose ?? '';
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,
@@ -911,16 +909,22 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
-      builder: (ctx) => _ShortsCommentsSheet(
-        item: item,
+      builder: (ctx) => ShortsCommentsSheet(
+        isProperty: item.isProperty,
+        id: item.id,
+        isRent: property != null
+            ? PropertyListingDisplay.purposeFilterKey(property) == 'rent'
+            : purpose.toLowerCase().contains('rent') ||
+                purpose.contains('إيجار'),
         isAr: widget.isAr,
+        onAdded: () {
+          if (!mounted) return;
+          setState(() {
+            _commentCounts[item.id] = (_commentCounts[item.id] ?? 0) + 1;
+          });
+        },
       ),
     );
-    if (added != null && added > 0 && mounted) {
-      setState(() {
-        _commentCounts[item.id] = (_commentCounts[item.id] ?? 0) + added;
-      });
-    }
   }
 
   @override
@@ -1624,281 +1628,6 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ShortsCommentsSheet extends StatefulWidget {
-  const _ShortsCommentsSheet({
-    required this.item,
-    required this.isAr,
-  });
-
-  final HomeShortsItem item;
-  final bool isAr;
-
-  @override
-  State<_ShortsCommentsSheet> createState() => _ShortsCommentsSheetState();
-}
-
-class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
-  final _ctrl = TextEditingController();
-  final _focus = FocusNode();
-  List<ShortsFeedComment> _rows = const [];
-  bool _loading = true;
-  int _added = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (_focus.hasFocus) {
-        AppSoftKeyboardEnsureVisible.scheduleEnsureVisible();
-      }
-    });
-    unawaited(_load());
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final rows = await ShortsFeedCommentsService.load(
-      isProperty: widget.item.isProperty,
-      id: widget.item.id,
-    );
-    if (!mounted) return;
-    setState(() {
-      _rows = rows;
-      _loading = false;
-    });
-  }
-
-  Future<void> _send([String? canned]) async {
-    final body = (canned ?? _ctrl.text).trim();
-    if (body.isEmpty) return;
-    final added = await ShortsFeedCommentsService.add(
-      isProperty: widget.item.isProperty,
-      id: widget.item.id,
-      body: body,
-    );
-    if (!mounted) return;
-    if (added == null) return;
-    _ctrl.clear();
-    setState(() {
-      _rows = [added, ..._rows];
-      _added += 1;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final kbOpen = AppKeyboardInset.isOpen(context);
-    final pad = MediaQuery.paddingOf(context);
-    final rent = widget.item.property != null
-        ? PropertyListingDisplay.purposeFilterKey(widget.item.property!) ==
-            'rent'
-        : ((widget.item.request?.purpose ?? '')
-                .toLowerCase()
-                .contains('rent') ||
-            (widget.item.request?.purpose ?? '').contains('إيجار'));
-    final canned = ShortsCannedComments.forItem(
-      isAr: widget.isAr,
-      isProperty: widget.item.isProperty,
-      isRent: rent,
-    );
-    return SizedBox.expand(
-      child: Padding(
-        padding: EdgeInsets.only(
-          top: pad.top,
-          bottom: kbOpen ? 0 : pad.bottom,
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n?.shortsCommentsTitle ??
-                          (widget.isAr ? 'التعليقات' : 'Comments'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  AppPageCloseButton(
-                    color: Colors.white70,
-                    onPressed: () => Navigator.pop(context, _added),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Colors.white70),
-                    )
-                  : _rows.isEmpty
-                      ? Center(
-                          child: Text(
-                            l10n?.shortsCommentEmpty ??
-                                (widget.isAr
-                                    ? 'لا تعليقات بعد'
-                                    : 'No comments yet'),
-                            style: const TextStyle(color: Colors.white70),
-                          ),
-                        )
-                      : ListView.builder(
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.manual,
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: BouncingScrollPhysics(),
-                          ),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          itemCount: _rows.length,
-                          itemBuilder: (_, i) {
-                            final c = _rows[i];
-                            final name = c.authorLabel.trim().isNotEmpty
-                                ? c.authorLabel.trim()
-                                : (l10n?.shortsCommenterFallback ??
-                                    (widget.isAr
-                                        ? 'شريك مهتم'
-                                        : 'Interested partner'));
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Color(0xFF7EE0D6),
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                      if (c.mine) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white12,
-                                            borderRadius:
-                                                BorderRadius.circular(99),
-                                          ),
-                                          child: Text(
-                                            l10n?.shortsCommenterMyDeal ??
-                                                (widget.isAr
-                                                    ? 'صفقتي'
-                                                    : 'My deal'),
-                                            style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 10,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    c.body,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-            ),
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: canned.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  return ActionChip(
-                    label: Text(
-                      canned[i],
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onPressed: () => unawaited(_send(canned[i])),
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AqarTextField(
-                      controller: _ctrl,
-                      focusNode: _focus,
-                      style: const TextStyle(color: Colors.white),
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        hintText: l10n?.shortsCommentHint ??
-                            (widget.isAr ? 'اكتب تعليقاً' : 'Write a comment'),
-                        hintStyle: const TextStyle(color: Colors.white54),
-                        filled: true,
-                        fillColor: Colors.white10,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => unawaited(_send()),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: () => unawaited(_send()),
-                    icon: Icon(appGlyph(Icons.send_rounded)),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
