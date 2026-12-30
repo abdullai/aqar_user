@@ -23,9 +23,12 @@ import '../core/utils/app_money.dart';
 import '../l10n/app_localizations.dart';
 import '../models/market_property_request_row.dart';
 import '../models/property.dart';
+import '../services/partner_membership_service.dart';
 import '../services/shorts_feed_comments_service.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/aqar_text_field.dart';
+import '../widgets/partner_membership_card.dart';
+import '../widgets/partner_profile_sheet.dart';
 import '../widgets/deal_clasp_icon.dart';
 import '../widgets/in_app_tour_viewer.dart';
 import '../widgets/listing_watermark_overlay.dart';
@@ -115,6 +118,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
   late List<HomeShortsItem> _live;
   final Map<String, int> _slideOf = {};
   final Map<String, Map<String, String?>> _publisherCache = {};
+  final Map<String, Future<PartnerMembership?>> _publisherCards = {};
   bool _hasNewer = false;
   Timer? _freshTimer;
   Timer? _advanceTimer;
@@ -484,58 +488,62 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     );
   }
 
+  /// يحمّل ملفات المعلنين حول العنصر الحالي فقط.
   Future<void> _warmPublisherProfiles() async {
+    final items = _visible;
+    if (items.isEmpty) return;
+    final from = (_index - 2).clamp(0, items.length - 1);
     final ids = <String>{};
-    for (final item in _live) {
-      if (item.property != null) {
-        if (!item.property!.canShowAdvertiserName) continue;
-        final id = item.property!.publishedByMarketerId ??
-            item.property!.selectedMarketerId ??
-            item.property!.ownerId;
-        if (id.trim().isNotEmpty) ids.add(id.trim());
-      } else if (item.request != null &&
-          item.request!.showRequesterName &&
-          item.request!.requesterId.trim().isNotEmpty) {
-        ids.add(item.request!.requesterId.trim());
+    for (final item in items.skip(from).take(10)) {
+      final id = (_publisherFor(item)['id'] ?? '').trim();
+      if (id.isNotEmpty && !_publisherCache.containsKey(id)) ids.add(id);
+    }
+    await Future.wait(ids.map(_loadPublisher));
+  }
+
+  Future<void> _loadPublisher(String id) async {
+    _publisherCache[id] = const {};
+    final card = PartnerMembershipService.publicCard(id);
+    _publisherCards[id] = card;
+    var name = '';
+    var avatar = '';
+    try {
+      final row = await Supabase.instance.client
+          .from('users_profiles')
+          .select(
+            'user_id,full_name,full_name_ar,full_name_en,office_name,avatar_url',
+          )
+          .eq('user_id', id)
+          .maybeSingle();
+      if (row != null) {
+        final localized =
+            widget.isAr ? row['full_name_ar'] : row['full_name_en'];
+        for (final v in [row['office_name'], localized, row['full_name']]) {
+          name = (v ?? '').toString().trim();
+          if (name.isNotEmpty) break;
+        }
+        avatar = (row['avatar_url'] ?? '').toString().trim();
       }
-    }
-    if (ids.isEmpty) return;
-    for (final id in ids.take(30)) {
-      try {
-        final row = await Supabase.instance.client
-            .from('users_profiles')
-            .select(
-              'user_id,full_name,full_name_ar,full_name_en,office_name,avatar_url',
-            )
-            .eq('user_id', id)
-            .maybeSingle();
-        if (!mounted || row == null) continue;
-        final name = widget.isAr
-            ? (row['office_name'] ??
-                    row['full_name_ar'] ??
-                    row['full_name'] ??
-                    '')
-                .toString()
-                .trim()
-            : (row['office_name'] ??
-                    row['full_name_en'] ??
-                    row['full_name'] ??
-                    '')
-                .toString()
-                .trim();
-        _publisherCache[id] = {
-          'name': name,
-          'avatar': (row['avatar_url'] ?? '').toString().trim(),
-        };
-        if (mounted) setState(() {});
-      } catch (_) {}
-    }
+    } catch (_) {}
+    final m = await card;
+    if (!mounted) return;
+    setState(() {
+      _publisherCache[id] = {
+        'name': name,
+        'avatar': avatar.isNotEmpty ? avatar : m?.avatarUrl ?? '',
+        'accountType': m?.accountType ?? '',
+        'tier': m == null ? null : '${m.tier}',
+      };
+    });
   }
 
   Map<String, String?> _publisherFor(HomeShortsItem item) {
     if (item.property != null) {
       final p = item.property!;
-      if (!p.canShowAdvertiserName) return const {};
+      // المعلن أخفى اسمه: يظهر وصف عام بلا صورة ولا ملف.
+      if (!p.canShowAdvertiserName) {
+        return {'name': widget.isAr ? 'معلن عقاري' : 'Advertiser'};
+      }
       final id = p.publishedByMarketerId ?? p.selectedMarketerId ?? p.ownerId;
       final cached = _publisherCache[id.trim()];
       final fallbackName = Property.marketerEntityLineFromLicenseSnapshot(
@@ -549,10 +557,14 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
             ? cached!['name']
             : fallbackName,
         'avatar': cached?['avatar'] ?? '',
+        'accountType': cached?['accountType'],
+        'tier': cached?['tier'],
       };
     }
     final r = item.request!;
-    if (!r.showRequesterName) return const {};
+    if (!r.showRequesterName) {
+      return {'name': widget.isAr ? 'صاحب طلب عقاري' : 'Property seeker'};
+    }
     final cached = _publisherCache[r.requesterId.trim()];
     return {
       'id': r.requesterId.trim(),
@@ -560,6 +572,8 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
           ? cached!['name']
           : (r.requesterPublicName ?? ''),
       'avatar': cached?['avatar'] ?? r.requesterAvatarUrl ?? '',
+      'accountType': cached?['accountType'],
+      'tier': cached?['tier'],
     };
   }
 
@@ -849,88 +863,14 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     if (!_paused) setState(() => _paused = true);
     _advanceTimer?.cancel();
     final name = (publisher['name'] ?? '').trim();
-    final avatar = (publisher['avatar'] ?? '').trim();
-    await showAppModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      useSafeArea: false,
-      backgroundColor: const Color(0xFF121212),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.sizeOf(ctx).height * 0.82,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (avatar.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: avatar,
-                fit: BoxFit.cover,
-                errorWidget: (_, __, ___) => const ColoredBox(
-                  color: Color(0xFF1A1A1A),
-                  child: Center(
-                    child: Icon(Icons.person, color: Colors.white38, size: 96),
-                  ),
-                ),
-              )
-            else
-              const ColoredBox(
-                color: Color(0xFF1A1A1A),
-                child: Center(
-                  child: Icon(Icons.person, color: Colors.white38, size: 96),
-                ),
-              ),
-            Positioned(
-              top: MediaQuery.paddingOf(ctx).top + 8,
-              right: 12,
-              child: AppPageCloseButton(
-                isArabic: widget.isAr,
-                color: Colors.white,
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 18 + MediaQuery.paddingOf(ctx).bottom,
-              child: IgnorePointer(
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        name.isEmpty
-                            ? (widget.isAr ? 'الناشر' : 'Publisher')
-                            : name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        widget.isAr
-                            ? 'هوية الناشر وتقييمه الشخصي متاحة ضمن موثوق'
-                            : 'Publisher identity and personal rating are available in Mawthuq',
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final userId = (publisher['id'] ?? '').trim();
+    await showPartnerProfileSheet(
+      context,
+      userId: userId,
+      name: name,
+      isAr: widget.isAr,
+      avatarUrl: (publisher['avatar'] ?? '').trim(),
+      card: _publisherCards[userId],
     );
     if (!mounted) return;
     setState(() => _paused = wasPaused);
@@ -1028,6 +968,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                       _paused = false;
                       if (i == 0) _hasNewer = false;
                       _warmAround(items, i);
+                      unawaited(_warmPublisherProfiles());
                       _scheduleAutoAdvance();
                     }),
                     itemCount: items.length,
@@ -1265,62 +1206,58 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                   ),
                                 Builder(builder: (context) {
                                   final publisher = _publisherFor(item);
-                                  final name = (publisher['name'] ?? '').trim();
-                                  final avatar =
-                                      (publisher['avatar'] ?? '').trim();
-                                  if (name.isEmpty && avatar.isEmpty) {
-                                    return const SizedBox.shrink();
-                                  }
+                                  final id = (publisher['id'] ?? '').trim();
+                                  final name =
+                                      (publisher['name'] ?? '').trim();
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 8),
                                     child: GestureDetector(
-                                      onTap: () =>
-                                          unawaited(_showPublisherProfile(
-                                        item,
-                                        publisher,
-                                      )),
+                                      onTap: id.isEmpty
+                                          ? null
+                                          : () => unawaited(
+                                                _showPublisherProfile(
+                                                  item,
+                                                  publisher,
+                                                ),
+                                              ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          if (avatar.isNotEmpty)
-                                            ClipOval(
-                                              child: CachedNetworkImage(
-                                                imageUrl: avatar,
-                                                width: 38,
-                                                height: 38,
-                                                fit: BoxFit.cover,
-                                                errorWidget: (_, __, ___) =>
-                                                    const ColoredBox(
-                                                  color: Colors.white24,
-                                                  child: Icon(
-                                                    Icons.person,
-                                                    color: Colors.white,
-                                                  ),
-                                                ),
-                                              ),
+                                          PartnerAvatar(
+                                            url: (publisher['avatar'] ?? '')
+                                                .trim(),
+                                            accountType:
+                                                publisher['accountType'] ?? '',
+                                            tier: int.tryParse(
+                                              publisher['tier'] ?? '',
                                             ),
-                                          if (avatar.isNotEmpty &&
-                                              name.isNotEmpty)
-                                            const SizedBox(width: 8),
-                                          if (name.isNotEmpty)
-                                            Flexible(
-                                              child: Text(
-                                                name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 14,
-                                                  shadows: [
-                                                    Shadow(
-                                                      blurRadius: 8,
-                                                      color: Colors.black54,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: Text(
+                                              name.isNotEmpty
+                                                  ? name
+                                                  : partnerAccountLabel(
+                                                      publisher[
+                                                              'accountType'] ??
+                                                          '',
+                                                      widget.isAr,
                                                     ),
-                                                  ],
-                                                ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 14,
+                                                shadows: [
+                                                  Shadow(
+                                                    blurRadius: 8,
+                                                    color: Colors.black54,
+                                                  ),
+                                                ],
                                               ),
                                             ),
+                                          ),
                                         ],
                                       ),
                                     ),

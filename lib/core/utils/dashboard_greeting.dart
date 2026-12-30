@@ -26,13 +26,24 @@ abstract final class DashboardGreeting {
 
   static DateTime _nowSaudiArabia() => nowSaudiArabia();
 
-  /// تحية حسب وقت المملكة: صباح الخير (5–12) أو مساء الخير (باقي اليوم).
-  static String salutationOnly({required bool isAr}) {
-    final h = _nowSaudiArabia().hour;
-    if (h >= 5 && h < 12) {
+  /// صباح من 12 منتصف الليل حتى 12 ظهراً، ومساء بعدها.
+  static String salutationOnly({required bool isAr, DateTime? riyadhNow}) {
+    final h = (riyadhNow ?? _nowSaudiArabia()).hour;
+    if (h < 12) {
       return isAr ? 'صباح الخير' : 'Good morning';
     }
     return isAr ? 'مساء الخير' : 'Good evening';
+  }
+
+  /// المدة حتى منتصف الليل أو الظهر التالي بتوقيت الرياض.
+  static Duration untilNextSalutation(DateTime riyadhNow) {
+    final boundary = DateTime.utc(
+      riyadhNow.year,
+      riyadhNow.month,
+      riyadhNow.day,
+      riyadhNow.hour < 12 ? 12 : 24,
+    );
+    return boundary.difference(riyadhNow);
   }
 
   static String partnerBrand({required bool isAr}) =>

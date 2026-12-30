@@ -73,6 +73,9 @@ class CapsLockFieldAffixes {
     required Color iconColor,
     required Widget eyeButton,
     IconData lockIcon = Icons.lock_outline_rounded,
+
+    /// شاشات اللمس: قفل ثم عين ثم Caps معاً عند بداية الحقل.
+    bool groupAtStart = false,
   }) {
     final capsColor = isLight
         ? const Color(0xFFB45309)
@@ -108,7 +111,28 @@ class CapsLockFieldAffixes {
       ),
     );
 
-    // القفل عند بداية الحقل، وسهم Caps في الجهة المقابلة بجانب العين.
+    if (groupAtStart) {
+      return CapsLockFieldAffixes(
+        prefix: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(lockIcon, color: iconColor),
+              // لا تدخل العين في ترتيب «التالي» حتى يصل المؤشر للحقل مباشرة.
+              FocusTraversalGroup(
+                descendantsAreTraversable: false,
+                child: eyeButton,
+              ),
+              glyph,
+            ],
+          ),
+        ),
+        prefixConstraints: const BoxConstraints(minHeight: 46),
+      );
+    }
+
+    // ويندوز: القفل عند بداية الحقل، والعين في الجهة المقابلة.
     return CapsLockFieldAffixes(
       prefix: Padding(
         padding: EdgeInsetsDirectional.only(

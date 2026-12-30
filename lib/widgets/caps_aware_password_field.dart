@@ -142,6 +142,8 @@ class _CapsAwarePasswordFieldState extends State<CapsAwarePasswordField> {
 
   void _onFocus() {
     _tracker.onFocusChanged(_focus.hasFocus);
+    // رمز الحقل الفارغ يتبع التركيز حتى لو لم تتغير إشارة المتتبع.
+    if (mounted) setState(() {});
   }
 
   String _capsLabel(BuildContext context) {
@@ -159,7 +161,9 @@ class _CapsAwarePasswordFieldState extends State<CapsAwarePasswordField> {
     final useText = widget.debugUseTextUnderField ??
         SmartKeyboardFormatter.useCapsTextUnderField(context);
     final capsOk = SmartKeyboardFormatter.allowCapsLockChrome(context);
-    final on = capsOk && _tracker.isOn && focused;
+    // لوحة اللمس تفتح بحرف كبير، فيظهر الرمز حتى أول حرف.
+    final softStart = !useText && widget.controller.text.isEmpty;
+    final on = capsOk && focused && (_tracker.isOn || softStart);
     final showGlyph = on && !useText;
     final showText = on && useText;
     final label = _capsLabel(context);
@@ -188,6 +192,7 @@ class _CapsAwarePasswordFieldState extends State<CapsAwarePasswordField> {
       iconColor: iconColor,
       eyeButton: eyeButton(),
       lockIcon: widget.lockIcon,
+      groupAtStart: !useText,
     );
 
     final base = widget.decoration ?? const InputDecoration();
@@ -208,9 +213,21 @@ class _CapsAwarePasswordFieldState extends State<CapsAwarePasswordField> {
           enabled: widget.enabled,
           textInputAction: widget.textInputAction,
           onSubmitted: widget.onSubmitted,
+          textDirection: useText ? null : TextDirection.ltr,
+          textAlign: !useText && rtl ? TextAlign.right : TextAlign.start,
+          textCapitalization: useText
+              ? TextCapitalization.none
+              : TextCapitalization.sentences,
           onChanged: (v) {
-            _tracker.inferFromInsertedLatin(_lastText, v);
+            // أول حرف كبير على لوحة اللمس هو Shift التلقائي وليس Caps.
+            final autoShift = !useText && _lastText.isEmpty && v.length == 1;
+            _tracker.inferFromInsertedLatin(
+              _lastText,
+              autoShift ? v.toLowerCase() : v,
+            );
+            final emptinessChanged = _lastText.isEmpty != v.isEmpty;
             _lastText = v;
+            if (emptinessChanged && mounted) setState(() {});
             widget.onChanged?.call(v);
           },
           keyboardType: SmartKeyboardFormatter.passwordKeyboard,

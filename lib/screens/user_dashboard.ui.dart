@@ -8202,9 +8202,7 @@ class _UserDashboardState extends State<UserDashboard>
       );
     }
 
-    final salute = DashboardGreeting.partnerSalutationLine(isAr: _isArabic);
     final raw = _resolvedGreetingDisplayName();
-    final nameLine = _displayNameForDashboardTitle(raw);
     final nested = (_nestedShellTitle ?? '').trim();
     final pageLine =
         compactChrome ? (nested.isNotEmpty ? nested : tabTitle) : '';
@@ -8235,7 +8233,7 @@ class _UserDashboardState extends State<UserDashboard>
                   child: mine
                       ? null
                       : Icon(
-                          Icons.person,
+                          partnerAccountIcon(_accountType),
                           size: compactChrome ? 16 : 18,
                           color: cs.primary,
                         ),
@@ -8252,6 +8250,22 @@ class _UserDashboardState extends State<UserDashboard>
                   ? 13.5
                   : (constraints.maxWidth < 280 ? 15.0 : 16.5);
               final pageSize = constraints.maxWidth < 220 ? 11.0 : 12.5;
+              final nameStyle = TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: nameSize < 15 ? 15 : nameSize,
+                height: 1.2,
+                color: cs.onSurface,
+                fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+              );
+              final name = fitIdentityName(
+                context,
+                fullName: raw.isNotEmpty
+                    ? raw
+                    : (_tabIndex == 0 ? l10n.navHome : tabTitle),
+                tradeName: AppRoleHelper.isOrgEntity(_accountType),
+                maxWidth: constraints.maxWidth,
+                style: nameStyle,
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -8262,23 +8276,24 @@ class _UserDashboardState extends State<UserDashboard>
                     alignment: _isArabic
                         ? Alignment.centerRight
                         : Alignment.centerLeft,
-                    child: Text(
-                      salute,
-                      maxLines: 1,
-                      softWrap: false,
+                    child: LiveSalutationText(
+                      isAr: _isArabic,
                       style: subStyle,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  ReadableIdentityName(
-                    name: nameLine.isNotEmpty
-                        ? nameLine
-                        : (_tabIndex == 0 ? l10n.navHome : tabTitle),
-                    fontSize: nameSize < 15 ? 15 : nameSize,
-                    align: _isArabic ? TextAlign.right : TextAlign.left,
-                    color: cs.onSurface,
+                  Text(
+                    name.text,
+                    maxLines: name.lines,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: _isArabic ? TextAlign.right : TextAlign.left,
+                    style: nameStyle.copyWith(
+                      fontSize: name.fontSize,
+                      height: name.lines > 1 ? 1.1 : 1.2,
+                    ),
                   ),
-                  if (pageLine.isNotEmpty) ...[
+                  // اسم على سطرين يأخذ مكان سطر عنوان التبويب.
+                  if (pageLine.isNotEmpty && name.lines == 1) ...[
                     const SizedBox(height: 1),
                     FittedBox(
                       fit: BoxFit.scaleDown,

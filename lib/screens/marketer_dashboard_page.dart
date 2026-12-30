@@ -9,10 +9,11 @@ import '../core/session/web_session_ttl.dart';
 import '../theme.dart';
 import '../core/share/listing_deep_link.dart';
 import '../core/utils/compound_display_name.dart';
-import '../core/utils/dashboard_greeting.dart';
 import '../l10n/app_localizations.dart';
 import '../main.dart' show langNotifier;
 import '../services/org_team_service.dart';
+import '../widgets/live_salutation_text.dart';
+import '../widgets/login_known_user_hero.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import 'org_join_requests_desk_page.dart';
@@ -365,15 +366,7 @@ class _MarketerDashboardPageState extends State<MarketerDashboardPage>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
-    final salute = DashboardGreeting.salutationOnly(isAr: _isAr);
-    final mqW = MediaQuery.sizeOf(context).width;
     final rawName = _quadName();
-    final name = rawName.isEmpty
-        ? ''
-        : DashboardGreeting.displayNameForAppBar(
-            rawName,
-            compact: mqW < 480,
-          );
 
     if (_loading) {
       return Directionality(
@@ -428,31 +421,40 @@ class _MarketerDashboardPageState extends State<MarketerDashboardPage>
           toolbarHeight: 72,
           title: LayoutBuilder(
             builder: (ctx, c) {
+              const nameStyle = TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 17,
+              );
+              final name = fitIdentityName(
+                ctx,
+                fullName: rawName,
+                tradeName: false,
+                maxWidth: c.maxWidth,
+                style: nameStyle,
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    salute,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurfaceVariant,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: LiveSalutationText(
+                      isAr: _isAr,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  if (name.isNotEmpty) ...[
+                  if (name.text.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      name,
-                      maxLines: 2,
+                      name.text,
+                      maxLines: name.lines,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 17,
-                      ),
+                      style: nameStyle.copyWith(fontSize: name.fontSize),
                     ),
                   ],
                 ],

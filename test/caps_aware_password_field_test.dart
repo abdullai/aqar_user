@@ -225,7 +225,8 @@ void main() {
     );
   });
 
-  testWidgets('mobile glyph infers ON after typing unshifted capital',
+  testWidgets(
+      'touch keyboard: caps shown when empty, off after first letter, on again for capitals',
       (tester) async {
     final c = TextEditingController();
     addTearDown(c.dispose);
@@ -246,18 +247,51 @@ void main() {
     );
     await tester.tap(find.byType(TextField));
     await tester.pump();
+    double glyph() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byIcon(Icons.keyboard_capslock_rounded),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(glyph(), 1);
     await tester.enterText(find.byType(TextField), 'A');
     await tester.pump();
+    expect(glyph(), 0);
+    await tester.enterText(find.byType(TextField), 'AB');
+    await tester.pump();
+    expect(glyph(), 1);
+    await tester.enterText(find.byType(TextField), 'ABc');
+    await tester.pump();
+    expect(glyph(), 0);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(glyph(), 1);
+  });
+
+  testWidgets('touch layout in Arabic is lock, eye, caps and types from right',
+      (tester) async {
+    final c = TextEditingController();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      _wrap(
+        _field(controller: c, isAr: true, useText: false),
+        dir: TextDirection.rtl,
+        locale: const Locale('ar'),
+      ),
+    );
+    final lock = tester.getCenter(find.byIcon(Icons.lock_outline_rounded)).dx;
+    final eye = tester.getCenter(find.byIcon(Icons.visibility_outlined)).dx;
+    final caps =
+        tester.getCenter(find.byIcon(Icons.keyboard_capslock_rounded)).dx;
+    expect(lock, greaterThan(eye));
+    expect(eye, greaterThan(caps));
     expect(
-      tester
-          .widget<Opacity>(
-            find.ancestor(
-              of: find.byIcon(Icons.keyboard_capslock_rounded),
-              matching: find.byType(Opacity),
-            ).first,
-          )
-          .opacity,
-      1,
+      tester.widget<TextField>(find.byType(TextField)).textAlign,
+      TextAlign.right,
     );
   });
 

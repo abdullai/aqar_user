@@ -1,5 +1,25 @@
 # Subscription work progress
 
+## 2026-12-30 | Membership tiers, password affixes, greeting, shorts authors
+
+- Migration `20261230090000_partner_membership.sql` applied to the linked
+  production project; `supabase/tests/partner_membership.sql` (8 checks) passed
+  on a local copy first. Anon check: public card returns 200, own-membership
+  RPC is denied.
+- Member numbers use a new `AQ-` sequence; `users_profiles.public_member_id`
+  is an organisation join code and is not exposed. Platform staff have no
+  membership.
+- Touch password fields: lock, eye, caps glyph. Greeting follows Saudi time and
+  updates live. Narrow-screen names shorten; trade names wrap. Shorts show the
+  publisher and avatar; a tap opens the public partner card.
+- Checked: analyze on changed Dart files (no issues); greeting/name/membership
+  and caps-lock tests (36/36 passed).
+- Unverified: no device or browser click-through; soft-keyboard shift state is
+  not readable, so the glyph follows the typed letters.
+- Limits: tiers refresh when viewed (no cron); peer ratings count only from
+  three raters because any signed-in user can rate.
+- Next: try the deployed site on a phone; native builds only when requested.
+
 ## 2026-12-30 | Deal cards, toggle filters, instant search, touch swipe-back
 
 - Migration `20261230080000_restore_hidden_deal_cards.sql` applied to the

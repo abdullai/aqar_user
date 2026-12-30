@@ -70,6 +70,7 @@ import '../routes.dart';
 import '../core/auth/safe_sign_out_service.dart';
 import '../screens/change_password_screen.dart';
 import '../screens/device_management_page.dart';
+import 'partner_membership_screen.dart';
 import '../services/account_completion_service.dart';
 import '../services/auth_service.dart';
 import '../services/fast_login_service.dart';
@@ -3036,6 +3037,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: const TextStyle(color: Colors.grey),
             textAlign: TextAlign.center,
           ),
+          MyMembershipBadge(isAr: _isAr, name: _fullDisplayName),
           const Divider(height: 28),
           KeyedSubtree(
             key: _profileCompletionKey,

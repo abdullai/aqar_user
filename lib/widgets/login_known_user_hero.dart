@@ -42,6 +42,50 @@ class LoginBrandHero extends StatelessWidget {
   }
 }
 
+/// أطول صيغة للاسم تسعها المساحة في سطر. المسمى التجاري يبقى كاملاً:
+/// يلتف على سطرين ويصغر خطه حتى يُقرأ دون قص.
+({String text, double fontSize, int lines}) fitIdentityName(
+  BuildContext context, {
+  required String fullName,
+  required bool tradeName,
+  required double maxWidth,
+  required TextStyle style,
+}) {
+  final direction = Directionality.of(context);
+  final scaler = MediaQuery.textScalerOf(context);
+  bool fits(String text, double size, int lines) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style.copyWith(fontSize: size)),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: lines,
+    )..layout(maxWidth: maxWidth);
+    final ok = !painter.didExceedMaxLines;
+    painter.dispose();
+    return ok;
+  }
+
+  final size = style.fontSize ?? 16;
+  if (tradeName) {
+    final name = CompoundDisplayName.normalize(fullName);
+    if (fits(name, size, 1)) return (text: name, fontSize: size, lines: 1);
+    var small = size < 13 ? size : 13.0;
+    while (small > 9.5 && !fits(name, small, 2)) {
+      small -= 0.5;
+    }
+    return (text: name, fontSize: small, lines: 2);
+  }
+
+  final candidates = CompoundDisplayName.fitCandidates(fullName);
+  for (final text in candidates) {
+    if (fits(text, size, 1)) return (text: text, fontSize: size, lines: 1);
+  }
+  final last = candidates.length > 1
+      ? candidates[candidates.length - 2]
+      : (candidates.isEmpty ? '' : candidates.first);
+  return (text: last, fontSize: size < 13 ? size : 13.0, lines: 2);
+}
+
 /// الاسم يبقى واضحاً. سطر واحد إن اتسع، وسطران إن طال، بلا تصغير يضيع القراءة.
 class ReadableIdentityName extends StatelessWidget {
   const ReadableIdentityName({

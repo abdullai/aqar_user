@@ -267,6 +267,19 @@ abstract final class CompoundDisplayName {
     return parts.take(4).join(' ');
   }
 
+  /// صيغ العرض من الأطول للأقصر؛ الوحدة المركّبة لا تُقسم.
+  static List<String> fitCandidates(String fullName) {
+    final u = units(fullName);
+    if (u.isEmpty) return const [];
+    return <String>{
+      forIdentity(fullName),
+      if (u.length > 3) '${u[0]} ${u[1]} ${u[2]}',
+      if (u.length > 3) '${u[0]} ${u[1]} ${u.last}',
+      if (u.length > 1) '${u.first} ${u.last}',
+      u.first,
+    }.toList();
+  }
+
   /// للشريط العلوي: ضيق = أول+آخر وحدة | متوسط = أول+ثاني+آخر | واسع = الكل.
   static String forToolbar(
     String fullName, {

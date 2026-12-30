@@ -121,6 +121,8 @@ import '../core/session/account_role_cache.dart';
 import '../core/session/account_warm_store.dart';
 import '../widgets/deal_clasp_icon.dart';
 import '../widgets/login_known_user_hero.dart';
+import '../widgets/live_salutation_text.dart';
+import '../widgets/partner_membership_card.dart';
 import '../core/session/dashboard_greeting_cache.dart';
 import '../core/motion/app_motion_widgets.dart';
 import '../core/config/app_config.dart' show AppConfig, AppLayout;
