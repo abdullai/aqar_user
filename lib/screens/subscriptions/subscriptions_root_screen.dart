@@ -21,6 +21,7 @@ class SubscriptionsRootScreen extends StatefulWidget {
     required this.accountType,
     this.organizationId,
     this.initialIndex = 0,
+    this.openPaymentHistory = false,
     this.embedAppBar = false,
     this.onClose,
     this.resumeAfterPurchase,
@@ -31,6 +32,9 @@ class SubscriptionsRootScreen extends StatefulWidget {
   final String accountType;
   final String? organizationId;
   final int initialIndex;
+
+  /// يبدأ من «سجل المدفوعات» أياً كان ترتيبه بين التبويبات.
+  final bool openPaymentHistory;
 
   /// عند `true`: بدون [AppBar] علوي (للدمج مع شريط لوحة التحكم الخارجية).
   final bool embedAppBar;
@@ -217,7 +221,10 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
     }
 
     _ctrl?.dispose();
-    final idx = widget.initialIndex.clamp(0, tabs.length - 1);
+    final historyIndex = bodies.indexWhere((w) => w is PaymentHistoryScreen);
+    final idx = widget.openPaymentHistory && historyIndex >= 0
+        ? historyIndex
+        : widget.initialIndex.clamp(0, tabs.length - 1);
     _ctrl = TabController(length: tabs.length, vsync: this, initialIndex: idx);
     _tabs = tabs;
     _bodies = bodies;

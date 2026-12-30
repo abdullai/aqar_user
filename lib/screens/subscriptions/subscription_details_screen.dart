@@ -53,8 +53,8 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     final r = await _svc.getCurrentSubscription(
       organizationId: widget.organizationId,
     );
@@ -138,7 +138,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
         ),
       ),
     );
-    await _load();
+    await _load(silent: true);
   }
 
   Future<void> _openCancelFlow() async {
@@ -163,7 +163,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     if (msg.isNotEmpty) {
       AppNotice.offer(context, SnackBar(content: Text(msg)));
     }
-    await _load();
+    await _load(silent: true);
   }
 
   Widget _usageMeter({

@@ -48,9 +48,9 @@ class _OwnerInstantPaymentsHubScreenState
     unawaited(_load());
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
     setState(() {
-      _loading = true;
+      if (!silent) _loading = true;
       _error = null;
     });
     try {
@@ -129,7 +129,7 @@ class _OwnerInstantPaymentsHubScreenState
             ),
           ),
         );
-        await _load();
+        await _load(silent: true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -172,7 +172,7 @@ class _OwnerInstantPaymentsHubScreenState
             ),
           ),
         );
-        await _load();
+        await _load(silent: true);
       } else {
         AppNotice.offer(context, 
           SnackBar(content: Text('${res['error'] ?? 'error'}')),
@@ -239,7 +239,7 @@ class _OwnerInstantPaymentsHubScreenState
           ),
         ),
       );
-      await _load();
+      await _load(silent: true);
     } catch (e) {
       if (!mounted) return;
       AppNotice.offer(context, 

@@ -9,6 +9,8 @@ import '../core/notifications/in_app_notification_catalog.dart';
 import '../core/navigation/post_auth_navigation.dart';
 import '../core/workflow/listing_workflow.dart';
 import '../navigation/chat_navigation.dart';
+import '../screens/chat_page.dart' show ConversationKind;
+import '../screens/listing_loader_page.dart';
 import '../routes.dart';
 import '../screens/subscriptions/subscriptions_root_screen.dart';
 import 'in_app_notification_hub.dart';
@@ -37,8 +39,8 @@ class InAppNotificationRouter {
     Object? arguments,
   }) {
     if (!context.mounted) return Future<T?>.value(null);
+    // يُفتح فوق المركز، فيعود إغلاقه إلى الإشعار نفسه.
     final nav = Navigator.of(context, rootNavigator: true);
-    _leaveHubIfCovering(nav, context);
     return nav.pushNamed<T>(
       name,
       arguments: arguments,
@@ -94,6 +96,24 @@ class InAppNotificationRouter {
     });
   }
 
+  /// يفتح الإعلان فوق المكان الحالي، فيعيد إغلاقه المستخدم إليه.
+  static Future<void> openProperty(
+    BuildContext context,
+    String propertyId, {
+    required String lang,
+  }) async {
+    final opener = InAppDashboardDeepLink.openPropertyAbove;
+    try {
+      if (opener != null && await opener(propertyId)) return;
+    } catch (_) {}
+    if (!context.mounted) return;
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ListingLoaderPage(propertyId: propertyId, lang: lang),
+      ),
+    );
+  }
+
   /// يفتح الشاشة المناسبة ويضع علامة مقروء عند الحاجة.
   static Future<void> open(
     BuildContext context,
@@ -131,11 +151,20 @@ class InAppNotificationRouter {
         (data['main_tab'] ?? '').toString().trim().toLowerCase() == 'chat';
     final opensChatDeepLink = deepRoute == 'chat' || mainTabChat;
 
+    // رسالة العقد تحمل معرّف العقد والطلب لا معرّف محادثة: تُفتح صفحة الطلب.
+    final contractMessage = convId.isEmpty &&
+        (data['contract_id'] ?? '').toString().trim().isNotEmpty &&
+        (data[WorkflowNotificationKeys.requestId] ?? '')
+            .toString()
+            .trim()
+            .isNotEmpty;
+
     // محادثات: يمرّر معرفات من data عند توفرها (محادثة مباشرة / عقار / طلب سوق / قناة فريق).
-    if (typeLower == InAppNotifTypes.chatMessage ||
-        typeLower == 'message' ||
-        typeLower == 'chat' ||
-        (opensChatDeepLink && convId.isNotEmpty)) {
+    if (!contractMessage &&
+        (typeLower == InAppNotifTypes.chatMessage ||
+            typeLower == 'message' ||
+            typeLower == 'chat' ||
+            (opensChatDeepLink && convId.isNotEmpty))) {
       if (context.mounted) {
         final cp = (data['counterparty_id'] ??
                 data['sender_id'] ??
@@ -153,6 +182,13 @@ class InAppNotificationRouter {
           counterpartyId: cp.isEmpty ? null : cp,
           propertyId: propChat.isEmpty ? null : propChat,
           marketRequestId: mkt.isEmpty ? null : mkt,
+          kind: mkt.isNotEmpty
+              ? ConversationKind.marketRequest
+              : propChat.isNotEmpty
+                  ? ConversationKind.property
+                  : cp.isNotEmpty
+                      ? ConversationKind.direct
+                      : null,
         );
       }
       return;
@@ -165,6 +201,22 @@ class InAppNotificationRouter {
       if (context.mounted) {
         await _pushRootNamed<void>(context, '/settings');
       }
+      return;
+    }
+
+    final targetPropertyId = (data[WorkflowNotificationKeys.previewPropertyId] ??
+            data[WorkflowNotificationKeys.propertyId] ??
+            (entityType == InAppEntityTypes.property ? entityId : ''))
+        .toString()
+        .trim();
+    if (_hubIsCurrent(context) &&
+        targetPropertyId.isNotEmpty &&
+        !typeLower.startsWith('viewing_') &&
+        (deepRoute == InAppDeepRoutes.propertyDetails ||
+            typeLower == InAppNotifTypes.listingReported ||
+            typeLower == InAppNotifTypes.listingReportEscalated ||
+            (deepRoute.isEmpty && entityType == InAppEntityTypes.property))) {
+      await openProperty(context, targetPropertyId, lang: lang);
       return;
     }
 
@@ -253,15 +305,7 @@ class InAppNotificationRouter {
       }
     }
 
-    if (entityType == InAppEntityTypes.listingRequest && entityId.isNotEmpty) {
-      await _pushRootNamed<void>(
-        context,
-        AppRoutes.listingRequestStatus,
-        arguments: <String, dynamic>{'requestId': entityId, 'lang': lang},
-      );
-      return;
-    }
-
+    // مسارات التقديم الصريحة قبل التوجيه العام لـ listing_request.
     if (deepRoute == InAppDeepRoutes.submitPermits &&
         (data[WorkflowNotificationKeys.requestId] ?? entityId)
             .toString()
@@ -290,6 +334,15 @@ class InAppNotificationRouter {
         context,
         AppRoutes.submitOffer,
         arguments: <String, dynamic>{'requestId': rid, 'lang': lang},
+      );
+      return;
+    }
+
+    if (entityType == InAppEntityTypes.listingRequest && entityId.isNotEmpty) {
+      await _pushRootNamed<void>(
+        context,
+        AppRoutes.listingRequestStatus,
+        arguments: <String, dynamic>{'requestId': entityId, 'lang': lang},
       );
       return;
     }
@@ -327,6 +380,8 @@ class InAppNotificationRouter {
               accountType: at.isEmpty ? 'user' : at,
               organizationId: null,
               initialIndex: 0,
+              openPaymentHistory:
+                  typeLower == InAppNotifTypes.billingPaymentSuccess,
               embedAppBar: false,
             ),
           ),

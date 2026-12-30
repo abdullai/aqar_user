@@ -72,6 +72,7 @@ import '../widgets/listing_public_actions_menu.dart';
 import '../widgets/listing_report_sheet.dart';
 import '../widgets/listing_watermark_overlay.dart';
 import '../widgets/marketer_policy_notice_card.dart';
+import '../widgets/market_request_home_sheet.dart' show saveDealReappearance;
 import '../widgets/marketing_offer_submit_sheet.dart';
 import '../widgets/property_video_sheet.dart';
 import '../widgets/property_viewing_panel.dart';
@@ -3789,6 +3790,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   Future<void> _restoreListingToHomeFeed() async {
+    // لا أثر له إن لم تكن البطاقة مخفية بسبب سحب عرض سابق.
+    await saveDealReappearance(_sb, 'listing', _property.id, true);
     await UserListingPreferencesService.removeHiddenProperty(_property.id);
     if (!mounted) return;
     widget.onVisitorListingPreferenceChanged?.call();

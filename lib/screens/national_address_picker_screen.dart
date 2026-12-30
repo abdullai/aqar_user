@@ -68,6 +68,7 @@ class _NationalAddressPickerScreenState
   NationalAddressModel? _selected;
   List<NationalAddressModel> _searchResults = const [];
   Timer? _reverseDebounce;
+  Timer? _typeDebounce;
   int _requestGeneration = 0;
   bool _mapReady = false;
   bool _searching = false;
@@ -100,6 +101,7 @@ class _NationalAddressPickerScreenState
 
   @override
   void dispose() {
+    _typeDebounce?.cancel();
     _reverseDebounce?.cancel();
     _requestGeneration++;
     _service.dispose();
@@ -114,6 +116,7 @@ class _NationalAddressPickerScreenState
       latitude: _center.latitude,
       longitude: _center.longitude,
     );
+    _typeDebounce?.cancel();
     _reverseDebounce?.cancel();
     _requestGeneration++;
     _service.cancelPending();
@@ -237,12 +240,23 @@ class _NationalAddressPickerScreenState
     }
   }
 
+  void _onSearchTextChanged(String value) {
+    _typeDebounce?.cancel();
+    if (!NationalAddressService.isValidSearchTerm(value.trim())) return;
+    _typeDebounce = Timer(
+      const Duration(milliseconds: 450),
+      () => unawaited(_search()),
+    );
+  }
+
   void _submitSearch() {
+    _typeDebounce?.cancel();
     FocusScope.of(context).unfocus();
     unawaited(_search());
   }
 
   void _selectAddress(NationalAddressModel address) {
+    _typeDebounce?.cancel();
     final latitude = address.latitude;
     final longitude = address.longitude;
     if (latitude == null || longitude == null) {
@@ -385,6 +399,7 @@ class _NationalAddressPickerScreenState
   }
 
   Future<void> _openDetailedAddressSearch() async {
+    _typeDebounce?.cancel();
     _reverseDebounce?.cancel();
     _requestGeneration++;
     _service.cancelPending();
@@ -504,8 +519,8 @@ class _NationalAddressPickerScreenState
                       Expanded(
                         child: AqarTextField(
                           controller: _searchController,
-                          enabled: !_searching,
                           textInputAction: TextInputAction.search,
+                          onChanged: _onSearchTextChanged,
                           onSubmitted: (_) => _submitSearch(),
                           decoration: InputDecoration(
                             hintText: _isAr

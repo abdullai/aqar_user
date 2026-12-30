@@ -756,8 +756,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         return;
       }
 
-      // 2) فتح محادثة عقار
-      if (widget.kind == ConversationKind.property &&
+      // 2) فتح محادثة عقار (رقم العقار دون نوع صريح = محادثة إعلان)
+      if ((widget.kind == ConversationKind.property ||
+              (widget.kind == null &&
+                  (widget.marketRequestId ?? '').trim().isEmpty)) &&
           (widget.propertyId ?? '').trim().isNotEmpty) {
         final info = await _getOrCreatePropertyConversation(
           propertyId: widget.propertyId!.trim(),
@@ -1091,27 +1093,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     var draft = (widget.initialDraftMessage ?? '').trim();
     if (draft.isEmpty) return;
 
-    if (!widget.seedComposerOnly) {
-      try {
-        final existing = await _sb
-            .from('messages')
-            .select('id, sender_id, content')
-            .eq('conversation_id', cid)
-            .order('created_at', ascending: true)
-            .limit(40);
-        final rows = existing;
-        for (final e in rows) {
-          final content = (e['content'] ?? '').toString();
-          if (MarketerOwnerChatIntroAr.looksLikeOpeningIntro(content)) {
-            return;
-          }
-        }
-        // إن وُجدت محادثة سابقة بلا افتتاحية قديمة — لا نفرض إرسال تلقائي.
-        if (rows.isNotEmpty) return;
-      } catch (_) {
-        // عند فشل الفحص: لا تُرسل تلقائياً لتجنّب التكرار.
-        return;
-      }
+    // النص الذكي لأول مراسلة فقط: أي رسالة سابقة تُبقي الحقل فارغاً.
+    try {
+      final existing = await _sb
+          .from('messages')
+          .select('id')
+          .eq('conversation_id', cid)
+          .limit(1);
+      if (existing.isNotEmpty) return;
+    } catch (_) {
+      // عند فشل الفحص: لا تُكرّر النص.
+      return;
     }
 
     final peerId = (_activeCounterpartyId ?? '').trim();
@@ -1313,13 +1305,18 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
     }
 
-    var marketerId =
+    final listingMarketer =
         ReservationsService.marketerCounterpartyIdForPropertyChat(
-              Map<String, dynamic>.from(row),
-            ) ??
-            ((widget.counterpartyId ?? '').trim().isNotEmpty
-                ? (widget.counterpartyId ?? '').trim()
-                : null);
+      Map<String, dynamic>.from(row),
+    );
+    final hintedPeer = (widget.counterpartyId ?? '').trim();
+    // طرف الإعلان (المالك/المسوّق) يراسل الشخص المحدد؛ غيره يراسل المسوّق فقط.
+    final listingSide = _uid == (row['owner_id'] ?? '').toString().trim() ||
+        _uid == listingMarketer;
+    var marketerId =
+        listingSide && hintedPeer.isNotEmpty && hintedPeer != _uid
+            ? hintedPeer
+            : listingMarketer ?? (hintedPeer.isNotEmpty ? hintedPeer : null);
     if ((resolvedTitle ?? '').trim().isEmpty) {
       resolvedTitle = (row['title'] as String?)?.trim();
     }
@@ -2229,7 +2226,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             : (_activeConversationId ?? '').isEmpty ||
                     widget.embedInParentDashboardShell
                 ? _ConversationsListRpc(
-                    key: ValueKey(_listReloadTick),
+                    refreshTick: _listReloadTick,
                     isAr: widget.isAr,
                     currentUserId: _uid,
                     sb: _sb,
@@ -2756,8 +2753,11 @@ class _ConversationsListRpc extends StatefulWidget {
   )? onBindOverflow;
   final void Function(VoidCallback toggleSearch)? onBindSearch;
 
+  /// تغيّره يحدّث القائمة بصمت دون إعادة إنشائها.
+  final int refreshTick;
+
   const _ConversationsListRpc({
-    super.key,
+    required this.refreshTick,
     required this.isAr,
     required this.currentUserId,
     required this.sb,
@@ -2800,6 +2800,12 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
       if (!mounted) return;
       widget.onBindSearch?.call(_toggleSearch);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConversationsListRpc oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) _scheduleReload();
   }
 
   @override
@@ -3305,7 +3311,8 @@ class _ConversationsListRpcState extends State<_ConversationsListRpc> {
                       label: lab(f),
                       selected: _filter == f,
                       badge: _unreadForFilter(grouped, f),
-                      onTap: () => setState(() => _filter = f),
+                      onTap: () => setState(() => _filter =
+                          _filter == f ? _ChatInboxFilter.all : f),
                     ),
                 ],
                 overflowTooltip: widget.isAr ? 'المزيد' : 'More',

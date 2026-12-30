@@ -181,7 +181,7 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
 
   void _scheduleAutoAdvance() {
     _advanceTimer?.cancel();
-    if (!_autoAdvance || _paused || !mounted) return;
+    if (!_autoAdvance || _paused || _coveredByDetails || !mounted) return;
     final items = _visible;
     if (_index < 0 || _index >= items.length) return;
     final item = items[_index];
@@ -251,9 +251,14 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
       return true;
     });
     if (fresh.isEmpty) return;
+    final before = _visible;
+    final currentId =
+        _index >= 0 && _index < before.length ? before[_index].id : null;
     setState(() {
       _live = [...fresh, ..._live];
-      _index += fresh.length;
+      // الفهرس على القائمة المفلترة؛ نثبّته على البطاقة نفسها.
+      final at = _visible.indexWhere((e) => e.id == currentId);
+      if (at >= 0) _index = at;
       _hasNewer = _index > 0;
     });
     if (_page.hasClients) _page.jumpToPage(_index);
@@ -932,13 +937,22 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
     if (!wasPaused) _scheduleAutoAdvance();
   }
 
+  bool _coveredByDetails = false;
+
   Future<void> _openItem(HomeShortsItem item) async {
     final p = item.property;
     final r = item.request;
-    if (p != null) {
-      await widget.onOpenProperty?.call(p);
-    } else if (r != null) {
-      await widget.onOpenRequest?.call(r);
+    _coveredByDetails = true;
+    _advanceTimer?.cancel();
+    try {
+      if (p != null) {
+        await widget.onOpenProperty?.call(p);
+      } else if (r != null) {
+        await widget.onOpenRequest?.call(r);
+      }
+    } finally {
+      _coveredByDetails = false;
+      _scheduleAutoAdvance();
     }
   }
 
@@ -1514,17 +1528,20 @@ class _HomeShortsFeedPageState extends State<HomeShortsFeedPage> {
                                   _filterChip(
                                     widget.isAr ? 'خاصتي' : 'Mine',
                                     _scope == 'mine',
-                                    () => _setFilter(() => _scope = 'mine'),
+                                    () => _setFilter(() => _scope =
+                                        _scope == 'mine' ? 'all' : 'mine'),
                                   ),
                                 _filterChip(
                                   widget.isAr ? 'إعلانات' : 'Listings',
                                   _scope == 'listings',
-                                  () => _setFilter(() => _scope = 'listings'),
+                                  () => _setFilter(() => _scope =
+                                      _scope == 'listings' ? 'all' : 'listings'),
                                 ),
                                 _filterChip(
                                   widget.isAr ? 'طلبات' : 'Requests',
                                   _scope == 'requests',
-                                  () => _setFilter(() => _scope = 'requests'),
+                                  () => _setFilter(() => _scope =
+                                      _scope == 'requests' ? 'all' : 'requests'),
                                 ),
                                 _filterChip(
                                   widget.isAr ? 'بيع' : 'Sale',

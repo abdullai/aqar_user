@@ -225,7 +225,8 @@ class _MarketingListingEntryPageState extends State<MarketingListingEntryPage> {
           ),
         ),
       );
-      if (!mounted) return;
+      // إغلاق المعالج دون نشر يُبقي المستخدم في صفحة الترخيص.
+      if (!mounted || res == null || res == 'closed') return;
       Navigator.of(context).pop(res);
       return;
     }
@@ -255,7 +256,7 @@ class _MarketingListingEntryPageState extends State<MarketingListingEntryPage> {
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || res == null || res == 'closed') return;
     Navigator.of(context).pop(res);
   }
 

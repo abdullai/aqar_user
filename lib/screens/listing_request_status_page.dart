@@ -107,7 +107,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = true;
+      _loading = _row == null;
       _err = null;
     });
 
@@ -900,8 +900,8 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
 
   Future<void> _openSubmitPermitsLocal() async {
     if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    final submitted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         fullscreenDialog: true,
         builder: (_) => SubmitPermitsPage(
           requestId: widget.requestId,
@@ -909,7 +909,7 @@ class _ListingRequestStatusPageState extends State<ListingRequestStatusPage> {
         ),
       ),
     );
-    if (mounted) unawaited(_load());
+    if (submitted == true && mounted) unawaited(_load());
   }
 
   bool _contractRowFullySigned(Map<String, dynamic> c) {

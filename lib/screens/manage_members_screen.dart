@@ -55,7 +55,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen>
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() => _loading = _members.isEmpty);
     final ctx = await _svc.myOrgContext();
     final oid = ctx?['org_id']?.toString();
     final owner = ctx?['is_owner'] == true;

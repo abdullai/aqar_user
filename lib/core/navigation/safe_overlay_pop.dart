@@ -21,6 +21,9 @@ abstract final class SafeOverlayPop {
   /// ملاح جسم اللوحة. إغلاق صفحة فوقه يمر من [popNested] ليعيد التبويب السابق.
   static GlobalKey<NavigatorState>? nestedNavigatorKey;
 
+  /// يُحقَن من [UserDashboard] — رجوع إيماءة السحب حين لا توجد صفحة فوق اللوحة.
+  static VoidCallback? shellBack;
+
   /// يحدد إن كان هناك مسار ظاهر يمكن إغلاقه دون إسقاط هيكل التطبيق.
   /// يستخدمه شريط الصفحة حتى لا يعرض زر X لا يملك عملية إغلاق حقيقية.
   static bool canPop({

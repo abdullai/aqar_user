@@ -175,10 +175,15 @@ abstract final class InAppNotificationCatalog {
 
     if (tl == InAppNotifTypes.listingRequestSubmitted ||
         tl == InAppNotifTypes.propertyCreated) {
-      setDeep(InAppDeepRoutes.listingRequestStatus);
-      const rk = WorkflowNotificationKeys.requestId;
-      if (entityId.isNotEmpty && (data[rk] ?? '').toString().trim().isEmpty) {
-        data[rk] = entityId;
+      // معرّف العقار ليس معرّف طلب: يُفتح الإعلان نفسه.
+      if (entityType == InAppEntityTypes.property) {
+        setDeep(InAppDeepRoutes.propertyDetails);
+      } else {
+        setDeep(InAppDeepRoutes.listingRequestStatus);
+        const rk = WorkflowNotificationKeys.requestId;
+        if (entityId.isNotEmpty && (data[rk] ?? '').toString().trim().isEmpty) {
+          data[rk] = entityId;
+        }
       }
     }
     if (tl == InAppNotifTypes.offerApologyFromOwner) {

@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/app_config.dart';
 import '../core/branding/app_branding.dart';
+import '../core/share/app_listing_links.dart';
 import '../core/platform/viewport_scroll_policy.dart';
 import '../widgets/app_refresh_blocking_overlay.dart';
 import '../core/l10n/locale_content.dart';
@@ -119,7 +120,7 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
 
   Future<void> _load() async {
     setState(() {
-      _loading = true;
+      _loading = _items.isEmpty;
       _err = null;
     });
     try {
@@ -709,29 +710,20 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
     await _persistAdInboxPrefs();
     if (!mounted) return;
     final link = (ad.linkUrl ?? '').trim();
-    final fromLink = RegExp(
-      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
-    ).firstMatch(link)?.group(0);
-    final propertyId = (ad.propertyId ?? fromLink ?? '').trim();
-    final nav = Navigator.of(context, rootNavigator: true);
-    final onHub =
-        (ModalRoute.of(context)?.settings.name ?? '') == '/app_communication_hub';
+    final uri = Uri.tryParse(link);
+    // روابط الإعلان المعروفة فقط؛ أي UUID في رابط خارجي ليس عقاراً.
+    final propertyId = (ad.propertyId ??
+            AppListingLinks.listingIdFromUri(uri) ??
+            '')
+        .trim();
     if (propertyId.isNotEmpty) {
-      if (onHub && nav.canPop()) nav.pop();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        InAppDashboardDeepLink.pending.value = {
-          'id': 'ad-${ad.id}',
-          'type': 'listing',
-          'data': {
-            'deep_route': 'property_details',
-            'property_id': propertyId,
-            'preview_property_id': propertyId,
-          },
-        };
-      });
+      await InAppNotificationRouter.openProperty(
+        context,
+        propertyId,
+        lang: _lang,
+      );
       return;
     }
-    final uri = Uri.tryParse(link);
     if (uri != null && uri.hasScheme) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
       return;
@@ -1034,8 +1026,9 @@ class _InAppNotificationsPageState extends State<InAppNotificationsPage>
         selected: _tabCtrl.index == i,
         badge: i != _archiveIndex ? _unreadCountForTab(i) : 0,
         onTap: () {
-          if (_tabCtrl.index == i) return;
-          _tabCtrl.animateTo(i);
+          final next = _tabCtrl.index == i ? 0 : i;
+          if (_tabCtrl.index == next) return;
+          _tabCtrl.animateTo(next);
           setState(() {});
         },
       );

@@ -253,6 +253,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// يُزاد بعد كل تحميل/حفظ للملف حتى تُعاد بناء تبويبات الويب الكسولة.
   int _settingsContentEpoch = 0;
+  String? _profileSignature;
 
   void _bumpSettingsContent() {
     _settingsContentEpoch++;
@@ -310,8 +311,17 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _deviceSettings.removeListener(_onDeviceSettingsChanged);
+    for (final c in _paneScrolls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  /// موضع التمرير لقائمة الأقسام ولكل قسم، يبقى بعد الإغلاق أو تحديث المحتوى.
+  final Map<String, _OffsetMemoryScrollController> _paneScrolls = {};
+
+  ScrollController _paneScroll(String id) =>
+      _paneScrolls.putIfAbsent(id, _OffsetMemoryScrollController.new);
 
   Future<void> _loadPresenceDisplayPrefs() async {
     final prefs = PresenceDisplayPrefs.instance;
@@ -1545,8 +1555,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? official
                     : (built.isNotEmpty ? built : _pickStr(map, 'full_name')))),
       );
+      final signature = '$map';
       setState(() {
-        _bumpSettingsContent();
+        // إغلاق صفحة دون تغيير الملف لا يعيد بناء الأقسام.
+        if (signature != _profileSignature) _bumpSettingsContent();
+        _profileSignature = signature;
         _email = u.email ?? '';
         _fullDisplayName = resolvedName.isNotEmpty
             ? resolvedName
@@ -4643,13 +4656,13 @@ class _SettingsPageState extends State<SettingsPage> {
               secondary: Icon(appGlyph(Icons.swipe_left_alt_outlined)),
               title: Text(
                 _isAr
-                    ? 'الرجوع بالسحب يميناً أو يساراً'
-                    : 'Swipe left or right to go back',
+                    ? 'الرجوع بالسحب من اليمين إلى اليسار'
+                    : 'Swipe left to right to go back',
               ),
               subtitle: Text(
                 _isAr
-                    ? 'يعمل داخل صفحات التطبيق المفتوحة فوق اللوحة مع بقاء التبويبات ظاهرة.'
-                    : 'Works inside pages opened above the dashboard while keeping navigation visible.',
+                    ? 'يغلق الصفحة أو النافذة الظاهرة ويعيدك إلى ما كنت عليه، مثل زر الإغلاق.'
+                    : 'Closes the visible page or popup and returns you to where you were, like the close button.',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
               value: _swipeBackEnabled,
@@ -5143,6 +5156,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final compact = _useCompactSettingsHub;
     final children = _settingsSectionContent(s);
     final list = ListView(
+      key: ValueKey('section_${s.name}'),
+      controller: _paneScroll(s.name),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
       padding: EdgeInsets.fromLTRB(
         16,
@@ -5164,6 +5179,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 : c.maxWidth);
         final body = wide
             ? ListView(
+                key: ValueKey('section_${s.name}'),
+                controller: _paneScroll(s.name),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.manual,
                 padding: EdgeInsets.fromLTRB(
@@ -5225,6 +5242,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _mobileHubList(List<_SettingsSection> sections) {
     final cs = Theme.of(context).colorScheme;
     return ListView(
+      key: const ValueKey('settings_hub'),
+      controller: _paneScroll('hub'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         for (final s in sections)
@@ -5344,7 +5363,7 @@ class _SettingsPageState extends State<SettingsPage> {
       initialIndex:
           initialIndex.clamp(0, sections.isEmpty ? 0 : sections.length - 1),
       key: ValueKey(
-        '${sections.map((e) => e.name).join('|')}#$_settingsContentEpoch'
+        '${sections.map((e) => e.name).join('|')}'
         '${widget.focusPresenceDisplay ? '#presence' : ''}'
         '${widget.focusProfileCompletion ? '#complete' : ''}',
       ),
@@ -5474,6 +5493,19 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 /// يعيد بناء محتوى التبويب مع كل إطار أب — حتى تعمل المفاتيح والأزرار فوراً.
+class _OffsetMemoryScrollController extends ScrollController {
+  double _last = 0;
+
+  @override
+  double get initialScrollOffset => _last;
+
+  @override
+  void attach(ScrollPosition position) {
+    super.attach(position);
+    position.addListener(() => _last = position.pixels);
+  }
+}
+
 class _SettingsSectionLazyPane extends StatefulWidget {
   const _SettingsSectionLazyPane({
     required this.builder,

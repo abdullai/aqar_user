@@ -721,6 +721,7 @@ class _MarketerRequestDetailsPageState
         propertyId: pid,
         title: _t('محادثة مع المالك', 'Chat with owner'),
         initialDraftMessage: draft,
+        seedComposerOnly: true,
       );
       return;
     }
@@ -735,6 +736,7 @@ class _MarketerRequestDetailsPageState
         kind: ConversationKind.direct,
         title: _t('محادثة مع المالك', 'Chat with owner'),
         initialDraftMessage: draft,
+        seedComposerOnly: true,
       );
     }
   }

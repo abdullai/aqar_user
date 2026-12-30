@@ -730,9 +730,9 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     );
   }
 
-  Future<void> _loadCards() async {
+  Future<void> _loadCards({bool silent = false}) async {
     final generation = ++_loadGeneration;
-    if (_cards.isEmpty && !_loading) setState(() => _loading = true);
+    if (!silent && _cards.isEmpty && !_loading) setState(() => _loading = true);
     final cards = await _pay.getSavedCards();
     if (!mounted || !paymentAccountActive || generation != _loadGeneration) return;
     final c = cards
@@ -1365,7 +1365,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
         page: AddPaymentCardScreen(lang: widget.lang),
       );
       if (added != true || !mounted) return;
-      await _loadCards();
+      await _loadCards(silent: true);
       if (!mounted || _selectedCardId == null) return;
       setState(() => _mode = 'saved');
       AppNotice.offer(
@@ -2237,7 +2237,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
                               page: AddPaymentCardScreen(lang: widget.lang),
                             );
                             if (ok == true) {
-                              await _loadCards();
+                              await _loadCards(silent: true);
                               if (!mounted) return;
                               AppNotice.offer(
                                 context,

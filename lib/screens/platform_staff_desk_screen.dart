@@ -1714,9 +1714,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final filter = TextEditingController();
     var rows = await _acct.promoRedemptions(id);
     if (!mounted) return;
+    var generation = 0;
 
     Future<void> refresh(StateSetter setLocal) async {
-      rows = await _acct.promoRedemptions(id, q: filter.text.trim());
+      final request = ++generation;
+      final next = await _acct.promoRedemptions(id, q: filter.text.trim());
+      if (request != generation) return;
+      rows = next;
       setLocal(() {});
     }
 
@@ -1768,6 +1772,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
                           onPressed: () => unawaited(refresh(setLocal)),
                         ),
                       ),
+                      onChanged: (_) => unawaited(refresh(setLocal)),
                       onSubmitted: (_) => unawaited(refresh(setLocal)),
                     ),
                     const SizedBox(height: 8),
@@ -2304,7 +2309,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
       label: Text(label),
       selected: _userFilter == value,
       onSelected: (_) {
-        setState(() => _userFilter = value);
+        setState(() => _userFilter = _userFilter == value ? 'all' : value);
         unawaited(_searchUsers());
       },
     );
@@ -3037,17 +3042,20 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
             FilterChip(
               label: Text(l10n.opsDeskFilterOnline),
               selected: _teamFilter == 'online',
-              onSelected: (_) => setState(() => _teamFilter = 'online'),
+              onSelected: (on) =>
+                  setState(() => _teamFilter = on ? 'online' : 'all'),
             ),
             FilterChip(
               label: Text(l10n.opsDeskTeamActive),
               selected: _teamFilter == 'active',
-              onSelected: (_) => setState(() => _teamFilter = 'active'),
+              onSelected: (on) =>
+                  setState(() => _teamFilter = on ? 'active' : 'all'),
             ),
             FilterChip(
               label: Text(l10n.opsDeskTeamInactive),
               selected: _teamFilter == 'inactive',
-              onSelected: (_) => setState(() => _teamFilter = 'inactive'),
+              onSelected: (on) =>
+                  setState(() => _teamFilter = on ? 'inactive' : 'all'),
             ),
           ],
         ),

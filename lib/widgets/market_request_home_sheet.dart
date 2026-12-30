@@ -99,8 +99,8 @@ Future<bool?> chooseDealReappearance(BuildContext context, bool ar) {
       scrollable: true,
       title: Text(ar ? 'سحب العرض' : 'Withdraw offer'),
       content: Text(ar
-          ? 'هل تريد ظهور البطاقة في الرئيسية بعد سحب عرضك؟ ستظهر فقط إذا تبقت لك محاولات. اختيار «لا» يخفيها نهائيًا عنك.'
-          : 'Show this card on Home after withdrawing? It can return only if you have attempts left. Choosing No hides it permanently for you.'),
+          ? 'هل تريد ظهور البطاقة في الرئيسية بعد سحب عرضك؟ اختيار «لا» يخفيها، ويمكنك إعادتها من البحث المتقدم ← المخفية. بعد السحب الثاني تختفي نهائيًا.'
+          : 'Show this card on Home after withdrawing? Choosing No hides it; you can restore it from advanced search → Hidden. After a second withdrawal it stays hidden.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'تراجع' : 'Back')),
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'لا، اسحب وأخفِ' : 'No, withdraw and hide')),
@@ -446,7 +446,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         counterpartyId: counterpartyId,
       );
       if (!mounted) return;
-      Navigator.of(context).pop();
       await ChatNavigation.push(
         context,
         isAr: widget.isAr,

@@ -70,7 +70,7 @@ class _ProfileEnrollmentGateScreenState
   }
 
   Future<void> _load({bool announceComplete = true}) async {
-    setState(() => _loading = true);
+    setState(() => _loading = _row == null);
     final row = await AccountCompletionService.loadRow(Supabase.instance.client);
     if (!mounted) return;
     final missing = AccountCompletionService.missingFieldLabels(

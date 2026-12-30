@@ -383,7 +383,8 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
   }
 
   Future<void> _openPhotographerPlans() async {
-    await Navigator.of(context).push<MarketingSubscriptionResumeIntent?>(
+    final purchased =
+        await Navigator.of(context).push<MarketingSubscriptionResumeIntent?>(
       MaterialPageRoute<MarketingSubscriptionResumeIntent?>(
         builder: (_) => SubscriptionsRootScreen(
           lang: widget.lang,
@@ -395,7 +396,7 @@ class _PhotographerHubPageState extends State<PhotographerHubPage>
         ),
       ),
     );
-    if (!mounted) return;
+    if (purchased == null || !mounted) return;
     SubscriptionService.invalidateSubscriptionCache();
     await _reload();
   }

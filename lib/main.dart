@@ -94,6 +94,7 @@ import 'core/theme/occasion_themes.dart';
 import 'core/theme/app_appearance_bridge.dart';
 import 'core/gestures/app_keyboard_inset.dart';
 import 'core/gestures/app_outside_unfocus.dart';
+import 'core/gestures/app_swipe_back.dart';
 import 'core/gestures/hardware_keyboard_scroll.dart';
 import 'core/gestures/soft_keyboard_ensure_visible.dart';
 import 'core/utils/listing_date_display.dart';
@@ -672,6 +673,13 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
     }
   }
 
+  // ويب: كل history.back (زر الإغلاق أو رجوع المتصفح) يجعل محرك Flutter يرسل
+  // pushRoute للمسار الحالي، فتُبنى لوحة جديدة فوق الصفحة. الرجوع يعالجه
+  // WebInAppNav وحده.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async =>
+      kIsWeb;
+
   @override
   void initState() {
     super.initState();
@@ -1208,6 +1216,10 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                         final l10n = AppLocalizations.of(context);
                         Widget wrapped = child ?? const SizedBox.shrink();
 
+                        wrapped = AppSwipeBackHost(
+                          navigatorKey: _navKey,
+                          child: wrapped,
+                        );
                         wrapped = AppKeyboardHost(child: wrapped);
                         wrapped = AppNoticeHost(child: wrapped);
 

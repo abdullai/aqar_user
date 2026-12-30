@@ -58,6 +58,7 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
   final _overviewKey = GlobalKey<_OverviewTabState>();
   var _activeTabIndex = 0;
   var _previousTabIndex = 0;
+  final _visitedTabs = <int>{0};
 
   @override
   void initState() {
@@ -133,20 +134,30 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
       ),
     ];
 
+    // التبويب المزار يبقى حيّاً، فيعود إليه إغلاق المدفوعات دون إعادة تحميل.
     final tabView = kIsWeb
         ? AnimatedBuilder(
             animation: _tab,
             builder: (context, _) {
               final i = _tab.index.clamp(0, deskChildren.length - 1);
-              return KeyedSubtree(
-                key: ValueKey<int>(i),
-                child: deskChildren[i],
+              _visitedTabs.add(i);
+              return IndexedStack(
+                index: i,
+                sizing: StackFit.expand,
+                children: [
+                  for (var t = 0; t < deskChildren.length; t++)
+                    _visitedTabs.contains(t)
+                        ? deskChildren[t]
+                        : const SizedBox.shrink(),
+                ],
               );
             },
           )
         : TabBarView(
             controller: _tab,
-            children: deskChildren,
+            children: [
+              for (final child in deskChildren) _KeepAliveTab(child: child),
+            ],
           );
 
     if (widget.embedAppBar) {
@@ -185,6 +196,27 @@ class _OwnerIndividualDeskPageState extends State<OwnerIndividualDeskPage>
         body: tabView,
       ),
     );
+  }
+}
+
+class _KeepAliveTab extends StatefulWidget {
+  const _KeepAliveTab({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

@@ -236,18 +236,14 @@ Future<void> _showScenarioBottomSheet(
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: () {
-                    Navigator.of(ctx).pop();
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!context.mounted) return;
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ListingRequestStatusPage(
-                            requestId: rid,
-                            lang: lang,
-                          ),
+                    Navigator.of(ctx).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ListingRequestStatusPage(
+                          requestId: rid,
+                          lang: lang,
                         ),
-                      );
-                    });
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.open_in_new_outlined, size: 20),
                   label: Text(l10n.scenarioOpenRequestStatusButton),
@@ -256,15 +252,11 @@ Future<void> _showScenarioBottomSheet(
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () {
-                  Navigator.of(ctx).pop();
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!context.mounted) return;
-                    unawaited(CommunicationHubNavigation.push(
-                      context,
-                      lang: lang,
-                      isAr: lang != 'en',
-                    ));
-                  });
+                  unawaited(CommunicationHubNavigation.push(
+                    ctx,
+                    lang: lang,
+                    isAr: lang != 'en',
+                  ));
                 },
                 icon: const Icon(Icons.notifications_outlined, size: 20),
                 label: Text(l10n.marketerFullScenarioOpenInbox),

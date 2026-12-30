@@ -867,7 +867,7 @@ class _OrganizationRolesTabState extends State<_OrganizationRolesTab> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() => _loading = _members.isEmpty);
     final ctx = await _svc.myOrgContext();
     final oid = ctx?['org_id']?.toString();
     if (oid == null || oid.isEmpty || ctx?['is_owner'] != true) {

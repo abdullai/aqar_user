@@ -1175,6 +1175,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     String? marketerHubPhase,
     Future<void> Function()? onPublishMarketingListing,
     Future<void> Function()? onReportLicenseMismatch,
+    bool overRoot = false,
   }) async {
     if (!_isGuest) {
       unawaited(
@@ -1257,7 +1258,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
     // الشورتز طبقة جذر. تفاصيل الإعلان تُفتح فوقها حتى زر X يعيد الشورتز
     // لا التبويب الذي تحته.
-    if (_shortsRouteOpen) {
+    if (_shortsRouteOpen || overRoot) {
       await _pushRootOverlay<void>(route);
     } else {
       await _pushBody<void>(route);
@@ -2636,6 +2637,14 @@ extension _UserDashboardStateActions on _UserDashboardState {
             (state['hidden_listing_ids'] as List).whereType<String>().toSet();
         _dealHiddenRequests =
             (state['hidden_request_ids'] as List).whereType<String>().toSet();
+        _dealRestorableListings = (state['restorable_listing_ids'] as List?)
+                ?.whereType<String>()
+                .toSet() ??
+            {};
+        _dealRestorableRequests = (state['restorable_request_ids'] as List?)
+                ?.whereType<String>()
+                .toSet() ??
+            {};
         _hasDealSnapshot = true;
         _markDashboardFeedDirty();
       } catch (_) {
@@ -2813,8 +2822,37 @@ extension _UserDashboardStateActions on _UserDashboardState {
     }
   }
 
+  Future<bool> _restoreDealCard(String kind, String id) async {
+    final restorable =
+        kind == 'listing' ? _dealRestorableListings : _dealRestorableRequests;
+    if (!restorable.contains(id)) return true;
+    final visible = await saveDealReappearance(_sb, kind, id, true);
+    if (!mounted) return false;
+    if (visible != true) {
+      _showNotification(
+        widget.isAr ? 'تعذّر الإظهار' : 'Could not restore',
+        widget.isAr ? 'تحقق من الاتصال وحاول مرة أخرى.' : 'Try again.',
+        isError: true,
+      );
+      return false;
+    }
+    _ss(() {
+      _visibilityVersion++;
+      if (kind == 'listing') {
+        _dealHiddenListings.remove(id);
+        _dealRestorableListings.remove(id);
+      } else {
+        _dealHiddenRequests.remove(id);
+        _dealRestorableRequests.remove(id);
+      }
+      _markDashboardFeedDirty();
+    });
+    return true;
+  }
+
   Future<void> _onRestorePropertyToHome(Property p) async {
     if (_isGuest) return;
+    if (!await _restoreDealCard('listing', p.id)) return;
     await UserListingPreferencesService.removeHiddenProperty(p.id);
     if (!mounted) return;
     _ss(() {
@@ -2841,6 +2879,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   Future<void> _onRestoreMarketRequest(MarketPropertyRequestRow r) async {
     if (_isGuest) return;
+    if (!await _restoreDealCard('request', r.id)) return;
     await UserListingPreferencesService.removeHiddenMarketRequest(r.id);
     if (!mounted) return;
     _ss(() {

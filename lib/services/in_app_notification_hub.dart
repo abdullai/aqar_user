@@ -416,6 +416,9 @@ class InAppDashboardDeepLink {
   static final ValueNotifier<Map<String, dynamic>?> pending =
       ValueNotifier<Map<String, dynamic>?>(null);
 
+  /// تسجّلها لوحة المستخدم: تفتح الإعلان فوق الشاشة الحالية دون إغلاقها.
+  static Future<bool> Function(String propertyId)? openPropertyAbove;
+
   static void clear() {
     pending.value = null;
   }

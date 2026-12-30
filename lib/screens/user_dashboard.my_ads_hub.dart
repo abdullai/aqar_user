@@ -3591,7 +3591,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
         ),
       ),
     );
-    if (mounted) await _loadOwnerRequestsBuckets(force: true);
   }
 
   Future<void> _ownerRelistMarketingRequestFromRow(
@@ -4082,7 +4081,6 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       return;
     }
     final draft = _marketerOwnerChatDraftFromRow(r);
-    final rid = _marketingRequestIdFromRow(r);
     final pid = (r['preview_property_id'] ??
             r['property_id'] ??
             r['linked_property_id'] ??
@@ -4107,20 +4105,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
       return;
     }
     if (oid.isNotEmpty && oid != _uid) {
-      if (rid.isNotEmpty) {
-        await ChatNavigation.push(
-          context,
-          isAr: widget.isAr,
-          kind: ConversationKind.marketRequest,
-          marketRequestId: rid,
-          counterpartyId: oid,
-          title: widget.isAr ? 'مراسلة مع المالك' : 'Message the owner',
-          initialDraftMessage: draft,
-          seedComposerOnly: true,
-        );
-        InAppNotificationHub.onInboxInvalidate?.call();
-        return;
-      }
+      // طلب التسويق ليس «طلباً عقارياً»: محادثة مباشرة مع المالك.
       await ChatNavigation.push(
         context,
         isAr: widget.isAr,
@@ -9962,8 +9947,8 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           if (!useGrid) {
             return ListView.separated(
               cacheExtent: _myAdsHubListCacheExtent,
-              key: ValueKey<String>(
-                  'owner_pub_list_${items.length}_${emptyText.hashCode}'),
+              // مفتاح بلا عدّاد: تغيّر البيانات لا يعيد التمرير للأعلى.
+              key: ValueKey<String>('owner_pub_list_${emptyText.hashCode}'),
               padding: EdgeInsets.fromLTRB(paddingH, 12, paddingH, 12),
               physics: _myAdsHubScrollPhysics,
               itemCount: items.length,
@@ -9993,8 +9978,7 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
           }
 
           return ListView(
-            key: ValueKey<String>(
-                'owner_pub_grid_${items.length}_${emptyText.hashCode}'),
+            key: ValueKey<String>('owner_pub_grid_${emptyText.hashCode}'),
             padding: EdgeInsets.fromLTRB(paddingH, 12, paddingH, 12),
             physics: _myAdsHubScrollPhysics,
             children: rowChildren,
@@ -10025,14 +10009,11 @@ extension _UserDashboardStateMyAdsHub on _UserDashboardState {
     bool marketerHubUnifiedMarketCard = true,
   }) {
     final useGrid = rows.isNotEmpty && _useGridLayout(context);
-    final firstId = rows.isNotEmpty
-        ? (rows.first['id'] ?? rows.first['request_id'] ?? '').toString()
-        : '';
     final filterSig =
         '${_myPageAdvancedFilters.photoFilter}|$_marketerPhotographyMarketFilter|${_myPageAdvancedFilters.query}|${_myPageAdvancedFilters.sort}|${_myPageAdvancedFilters.homeKind.name}';
     final animKey = rows.isEmpty
         ? 'mk_${type}_empty_$filterSig'
-        : 'mk_${type}_${useGrid ? 'grid' : 'list'}_${rows.length}_${firstId}_$filterSig';
+        : 'mk_${type}_${useGrid ? 'grid' : 'list'}_$filterSig';
 
     late final Widget child;
     if (rows.isEmpty) {

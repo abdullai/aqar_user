@@ -35,6 +35,8 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
   late final InvoiceService _invoices;
   late final TabController _tabs;
   final _search = TextEditingController();
+  Timer? _searchDebounce;
+  int _loadGeneration = 0;
   RealtimeChannel? _billingCh;
 
   bool _loading = true;
@@ -92,6 +94,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
       _billingCh?.unsubscribe();
     } catch (_) {}
     _tabs.dispose();
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -101,11 +104,14 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
     final hasRows = _rowsByTab.values.any((rows) => rows.isNotEmpty);
     if (!silent && !hasRows) setState(() => _loading = true);
     final search = _search.text.trim().isEmpty ? null : _search.text.trim();
+    final generation = ++_loadGeneration;
     final all = await _repo.listTransactions(
       search: search,
       dateFilter: _dateFilter,
       limit: 400,
     );
+    // نتيجة حرف أقدم لا تستبدل نتيجة أحدث.
+    if (generation != _loadGeneration) return;
     PaymentTab tabFor(Map<String, dynamic> row) {
       final st = BillingTransactionRepository.normalizedStatus(row);
       if (st == 'refunded' || st == 'partially_refunded') {
@@ -549,6 +555,13 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen>
                     onPressed: _loadAll,
                   ),
                 ),
+                onChanged: (_) {
+                  _searchDebounce?.cancel();
+                  _searchDebounce = Timer(
+                    const Duration(milliseconds: 200),
+                    () => unawaited(_loadAll(silent: true)),
+                  );
+                },
                 onSubmitted: (_) => unawaited(_loadAll()),
               ),
               const SizedBox(height: 8),

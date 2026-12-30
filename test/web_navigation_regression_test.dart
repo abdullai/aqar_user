@@ -36,6 +36,14 @@ void main() {
     expect(programmaticCheck, greaterThan(historyCheck));
   });
 
+  test('history back on web does not push a second dashboard', () {
+    final src = File('lib/main.dart').readAsStringSync();
+    final start = src.indexOf('didPushRouteInformation(');
+
+    expect(start, isNonNegative);
+    expect(src.substring(start, start + 120), contains('kIsWeb;'));
+  });
+
   test('map picker routes are excluded from browser history syncing', () {
     final src =
         File('lib/core/navigation/web_in_app_nav.dart').readAsStringSync();
@@ -125,6 +133,9 @@ void main() {
     expect(settings.contains('onPressed: _closeSettingsPage'), isTrue);
     expect(desk.contains('_tab.animateTo(_previousTabIndex)'), isTrue);
     expect(desk.contains('onClose: _closePaymentsTab'), isTrue);
+    // التبويب السابق يبقى حيّاً عند الإغلاق.
+    expect(desk.contains('IndexedStack('), isTrue);
+    expect(desk.contains('_KeepAliveTab(child: child)'), isTrue);
   });
 
   test('dashboard close only pops an open route, not a different tab', () {

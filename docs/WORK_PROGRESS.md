@@ -1,5 +1,74 @@
 # Subscription work progress
 
+## 2026-12-30 | Deal cards, toggle filters, instant search, touch swipe-back
+
+- Migration `20261230080000_restore_hidden_deal_cards.sql` applied to the
+  linked production project; `supabase/tests/restore_hidden_deal_cards.sql`
+  passed first. Withdrawn cards the user did not return to Home stay hidden and
+  can be restored from advanced search (hidden); a second withdrawal is final.
+- Completed deals are excluded from Home and shorts, including own cards.
+- Filters repaint at once (dashboard filter signature); a second tap clears the
+  chip. Cart panes and page tabs stay as navigation.
+- Instant search: payment history, promo redemptions, national address (from
+  four characters or a short address, debounced).
+- Swipe-back now accepts touch on every platform; mouse drags are ignored.
+- Checked: `flutter analyze --no-pub` on 37 changed files (no issues);
+  swipe, close and web navigation tests (23/23 passed).
+- Unverified: no phone, tablet, iOS or smart-screen run; filters not clicked
+  through in a browser. Release is web only (push to `main`), no APK/IPA.
+- Next: try the deployed site on a phone; native builds only when requested.
+
+## 2026-12-30 | Central swipe-back and chat open targets
+
+- Swipe-back: `lib/core/gestures/app_swipe_back.dart`, mounted once in
+  `lib/main.dart`; replaces the dashboard-only swipe. Toggle stays in Settings
+  navigation gestures (default on).
+- Chat: property links open the property thread; listing owner/marketer opens
+  the chosen counterparty; opening text only on an empty conversation; no
+  auto-send from marketer request details.
+- Added after audit: Android system back at tab level returns to the previous
+  tab; settings sections remember scroll; forms/payments reload silently;
+  notification and campaign targets open above the current screen without a
+  home/my-ads refetch.
+- Checked: `flutter analyze --no-pub` on all changed Dart files (no issues);
+  `app_swipe_back_test`, `close_keeps_place_test`,
+  `web_navigation_regression_test` (22/22 passed).
+- Unverified: no device or browser check; audits were not exhaustive.
+- Limits: browser back does not switch main tabs; the setting cannot disable
+  the Android system gesture; non-dismissible dialogs ignore the swipe;
+  closing a receipt also closes checkout (avoids double payment);
+  listing-request chat without a property has no request context. Mobile
+  viewing-request push opens only the property and mobile payment push does
+  nothing: needs `supabase/functions/send_push` change and approved deploy.
+- Next: check on a phone and in a browser. No migration. Not committed or
+  deployed.
+
+## 2026-12-30 | Web close button rebuilt the dashboard
+
+- Cause: closing a page calls `history.back()`; the Flutter web engine answers
+  with `pushRoute` for the current path, which pushed a fresh dashboard over the
+  previous page (map, invoice, and other in-app pages).
+- Fix: `didPushRouteInformation` in `lib/main.dart` consumes it on web only.
+- Tested: analyzer on changed files and `web_navigation_regression_test.dart`.
+- Unverified: live browser check of map close, invoice close and browser back.
+  Not deployed.
+- Next: build web, verify in a browser, then deploy with approval.
+- Follow-up (close no longer refreshes): contract chat never reloads; permits
+  and photographer plans reload only after a submit/purchase; "My desk" keeps
+  visited tabs alive, so closing Payments does not rebuild the previous tab.
+  Analyzer and tests not yet run for this follow-up (free RAM below 500 MB).
+- Close-path audit: card lists keep scroll on data changes; shorts feed pauses
+  under details; chat inbox, settings, notifications, request status, member
+  and enrollment screens refresh silently; notification hub and bottom sheets
+  stay open behind the pages they launch; closing the listing wizard stays on
+  the license page; tour replay restores the previous tab.
+- Checked: `dart format --output=none` parse, read-only diff review, new test
+  assertions (by script). Not run: `flutter analyze`, Flutter tests, browser
+  and device checks. The audit is not proof that every close path is covered.
+- Remaining: Home feed and "My page" keep the pixel offset, so rows inserted
+  above can shift the visible card (needs a card anchor); a property/campaign
+  link from the communication hub still returns to the dashboard.
+
 ## 2026-12-30 | Profile privilege protection and role separation
 
 - `20261230070000_protect_profile_privileges.sql` passed eight cases on a local

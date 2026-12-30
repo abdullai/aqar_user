@@ -8,10 +8,17 @@ class AppGesturePreferences {
   static const edgeOnlySwipeBackKey = 'gesture_edge_only_swipe_back_v1';
   static const keyboardBackEnabledKey = 'gesture_keyboard_back_enabled_v1';
 
-  static bool get supportsTouchBack =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+  /// القيم الحالية تقرؤها إيماءة الرجوع مباشرة دون إعادة فتح الصفحات.
+  static final ValueNotifier<bool> swipeBack = ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> edgeOnly = ValueNotifier<bool>(false);
+
+  static Future<void> load() async {
+    swipeBack.value = await swipeBackEnabled();
+    edgeOnly.value = await edgeOnlySwipeBack();
+  }
+
+  /// كل شاشة لمسية: الإيماءة لا تقبل إلا اللمس، فلا تتأثر الفأرة.
+  static bool get supportsTouchBack => true;
 
   static bool get supportsKeyboardBack =>
       kIsWeb ||
@@ -19,8 +26,7 @@ class AppGesturePreferences {
       defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.linux;
 
-  static bool get shouldShowSettings =>
-      supportsTouchBack || supportsKeyboardBack;
+  static bool get shouldShowSettings => true;
 
   static Future<bool> swipeBackEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -29,6 +35,7 @@ class AppGesturePreferences {
 
   static Future<void> setSwipeBackEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
+    swipeBack.value = value;
     await prefs.setBool(swipeBackEnabledKey, value);
   }
 
@@ -39,6 +46,7 @@ class AppGesturePreferences {
 
   static Future<void> setEdgeOnlySwipeBack(bool value) async {
     final prefs = await SharedPreferences.getInstance();
+    edgeOnly.value = value;
     await prefs.setBool(edgeOnlySwipeBackKey, value);
   }
 

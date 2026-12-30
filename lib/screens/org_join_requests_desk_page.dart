@@ -41,8 +41,8 @@ class _OrgJoinRequestsDeskPageState extends State<OrgJoinRequestsDeskPage> {
     _reload();
   }
 
-  Future<void> _reload() async {
-    setState(() => _loading = true);
+  Future<void> _reload({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     final ctx = await _svc.myOrgContext();
     if (ctx == null || ctx['org_id'] == null) {
       if (mounted) {
@@ -145,7 +145,7 @@ class _OrgJoinRequestsDeskPageState extends State<OrgJoinRequestsDeskPage> {
       AppNotice.offer(context, 
         SnackBar(content: Text(_isAr ? 'تم التحديث' : 'Updated')),
       );
-      await _reload();
+      await _reload(silent: true);
     } else {
       AppNotice.offer(context, 
         SnackBar(content: Text('${res['error'] ?? 'error'}')),

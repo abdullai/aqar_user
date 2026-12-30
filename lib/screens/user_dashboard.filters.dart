@@ -648,7 +648,11 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         facets != null ? _parseFilterNumber(facets.areaMax) : _areaMaxFilter;
 
     final filtered = src.where((r) {
-      if (!forMySubmissions && _dealHiddenRequests.contains(r.id)) return false;
+      if (!forMySubmissions &&
+          _dealHiddenRequests.contains(r.id) &&
+          !(_homeShowHiddenOnly && _dealRestorableRequests.contains(r.id))) {
+        return false;
+      }
       if (applySharedFacets &&
           q.isEmpty &&
           _isFreshPublishRevealRequest(r.id)) {
@@ -893,7 +897,13 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         : null;
 
     final filtered = src.where((p) {
-      if (excludePropertiesInCart && _dealHiddenListings.contains(p.id)) return false;
+      final restoring =
+          _homeShowHiddenOnly && _dealRestorableListings.contains(p.id);
+      if (excludePropertiesInCart &&
+          !restoring &&
+          _dealHiddenListings.contains(p.id)) {
+        return false;
+      }
       // كشف بعد النشر العام فقط — لا تُدخَل معاينات التسويق/72 ساعة للرئيسية.
       if (applySharedFacets &&
           q.isEmpty &&
@@ -902,6 +912,7 @@ extension _UserDashboardStateFilters on _UserDashboardState {
         return true;
       }
       if (cartPropIds != null &&
+          !restoring &&
           cartPropIds.contains(p.id) &&
           !_cancelledListingIdsAwaitingServer.contains(p.id)) {
         return false;
@@ -1014,30 +1025,33 @@ extension _UserDashboardStateFilters on _UserDashboardState {
     return copy;
   }
 
+  static bool _isCompletedDealListing(Property p) {
+    const done = {'sold', 'closed', 'completed'};
+    return done.contains((p.status ?? '').trim().toLowerCase()) ||
+        done.contains((p.reservationStatus ?? '').trim().toLowerCase());
+  }
+
+  static bool _isCompletedDealRequest(MarketPropertyRequestRow r) =>
+      r.completedAt != null ||
+      const {'completed', 'closed', 'sold', 'cancelled', 'canceled'}
+          .contains(r.status.trim().toLowerCase());
+
   /// فلتر «المخفية» المحلي: إما إظهار المخفية فقط أو إخفاؤها من الرئيسية.
   ///
   /// الضيف لا يضيف لقائمة الإخفاء من الواجهة، لكن المفتاح في [SharedPreferences] عام
   /// (`user_hidden_property_ids_v1`) فيرث نفس الجهاز قيماً من جلسة مسجّل سابقاً — نتجاهلها للضيف.
   List<Property> _applyHiddenFeedFilterToProperties(List<Property> list) {
-    bool completedDeal(Property p) {
-      final s = (p.status ?? '').trim().toLowerCase();
-      final rs = (p.reservationStatus ?? '').trim().toLowerCase();
-      return s == 'sold' ||
-          s == 'closed' ||
-          s == 'completed' ||
-          rs == 'sold' ||
-          rs == 'closed' ||
-          rs == 'completed';
-    }
-
-    final activeList = list.where((p) => !completedDeal(p)).toList();
+    final activeList =
+        list.where((p) => !_isCompletedDealListing(p)).toList();
     if (_isGuest) {
       if (_homeShowHiddenOnly) return const [];
       return activeList;
     }
     if (_homeShowHiddenOnly) {
       return activeList
-          .where((p) => _hiddenPropertyIds.contains(p.id))
+          .where((p) =>
+              _hiddenPropertyIds.contains(p.id) ||
+              _dealRestorableListings.contains(p.id))
           .toList();
     }
     return activeList.where((p) {
@@ -1052,24 +1066,16 @@ extension _UserDashboardStateFilters on _UserDashboardState {
   List<MarketPropertyRequestRow> _applyHiddenFeedFilterToRequests(
     List<MarketPropertyRequestRow> list,
   ) {
-    bool completedRequest(MarketPropertyRequestRow r) {
-      final st = r.status.trim().toLowerCase();
-      if (r.completedAt != null) return true;
-      return st == 'completed' ||
-          st == 'closed' ||
-          st == 'sold' ||
-          st == 'cancelled' ||
-          st == 'canceled';
-    }
-
-    final active = list.where((r) => !completedRequest(r)).toList();
+    final active = list.where((r) => !_isCompletedDealRequest(r)).toList();
     if (_isGuest) {
       if (_homeShowHiddenOnly) return const [];
       return active;
     }
     if (_homeShowHiddenOnly) {
       return active
-          .where((r) => _hiddenMarketRequestIds.contains(r.id))
+          .where((r) =>
+              _hiddenMarketRequestIds.contains(r.id) ||
+              _dealRestorableRequests.contains(r.id))
           .toList();
     }
     return active.where((r) {
@@ -1635,6 +1641,25 @@ class _DashboardAdvDraftHolder {
         governorate.trim().isNotEmpty ||
         district.trim().isNotEmpty;
   }
+
+  int get paintSignature => Object.hash(
+        query,
+        city,
+        type,
+        purpose,
+        furnished,
+        priceMin,
+        priceMax,
+        areaMin,
+        areaMax,
+        sort,
+        homeKind,
+        hidden,
+        photoFilter,
+        region,
+        governorate,
+        district,
+      );
 
   void absorb(_DashboardAdvDraftHolder other) {
     query = other.query.trim();

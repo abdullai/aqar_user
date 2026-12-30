@@ -148,9 +148,6 @@ class _UserDashboardState extends State<UserDashboard>
   /// أسماء مسارات الجسم المضمّن (لإخفاء X في تبويب إدارتي الرئيسي).
   final List<String> _nestedRouteNameStack = <String>[];
 
-  Offset? _dashboardSwipeStart;
-  bool _swipeBackEnabled = true;
-  bool _edgeOnlySwipeBack = false;
   bool _keyboardBackEnabled = true;
 
   // =========================
@@ -179,6 +176,10 @@ class _UserDashboardState extends State<UserDashboard>
   bool _hasDealSnapshot = false;
   Set<String> _dealHiddenListings = {};
   Set<String> _dealHiddenRequests = {};
+
+  /// سحبتها مرة واحدة: تظهر في «المخفية» ويمكن إعادتها للرئيسية.
+  Set<String> _dealRestorableListings = {};
+  Set<String> _dealRestorableRequests = {};
   int _navigationRevision = 0;
   final _dashboardLoads = DashboardLoads();
 
@@ -310,6 +311,7 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// إعادة الجولة من الإعدادات فقط — بعدها يُعرض اختيار الألوان مرة.
   bool _offerAccentAfterTourReplay = false;
+  int? _tabBeforeTourReplay;
   final GlobalKey _tourHomeTargetKey =
       GlobalKey(debugLabel: 'tour-home-destination');
   final GlobalKey _tourMyAdsTargetKey =
@@ -835,33 +837,57 @@ class _UserDashboardState extends State<UserDashboard>
     setState(fn);
   }
 
+  /// كل ما يغيّر البطاقات المعروضة: بحث، فلاتر، فرز، وتبويبات فرعية.
+  int _currentFilterSignature() => Object.hashAll([
+        _searchQuery,
+        _submissionsSearchQuery,
+        _cityFilter,
+        _regionFilter,
+        _governorateFilter,
+        _districtFilter,
+        _typeFilter,
+        _purposeFilter,
+        _furnishedFilter,
+        _paidPriorityOnlyFilter,
+        _priceMinFilter,
+        _priceMaxFilter,
+        _areaMinFilter,
+        _areaMaxFilter,
+        _sortBy,
+        _homeFeedKind,
+        _homeShowHiddenOnly,
+        _feedFilterBusy,
+        _marketerPhotographyMarketFilter,
+        _myPageAdvancedFilters.paintSignature,
+        _submissionsAdvanced.paintSignature,
+        _myPageRoleKind,
+        _marketerPublisherHubMode,
+        _marketerContractHubSegment,
+        _chatMode,
+        _cartPaneIndex,
+        _dealSide,
+        _dealAsset,
+        _dealsTypeFilter,
+        _dealsSortFilter,
+        _dealsOngoingStatusFilter,
+        _dealsExclusionRoleFilter,
+        _incomingDealSortNewest,
+      ]);
+
+  int? _filterSignature;
+  int _filterRevision = 0;
+
+  static T _toggled<T>(T current, T value, T fallback) =>
+      current == value ? fallback : value;
+
   @override
   void setState(VoidCallback fn) {
     final tabBefore = _tabIndex;
-    final paneBefore = _cartPaneIndex;
-    final sideBefore = _dealSide;
-    final assetBefore = _dealAsset;
-    final dealsTypeBefore = _dealsTypeFilter;
-    final dealsSortBefore = _dealsSortFilter;
-    final ongoingBefore = _dealsOngoingStatusFilter;
-    final exclusionBefore = _dealsExclusionRoleFilter;
-    final newestBefore = _incomingDealSortNewest;
+    _filterSignature ??= _currentFilterSignature();
     super.setState(() {
       fn();
       _holdDashboardTabAgainstStrayHome();
       final tabChanged = _tabIndex != tabBefore;
-      if (!tabChanged &&
-          _overlayNavDepth == 0 &&
-          (_cartPaneIndex != paneBefore ||
-              _dealSide != sideBefore ||
-              _dealAsset != assetBefore ||
-              _dealsTypeFilter != dealsTypeBefore ||
-              _dealsSortFilter != dealsSortBefore ||
-              _dealsOngoingStatusFilter != ongoingBefore ||
-              _dealsExclusionRoleFilter != exclusionBefore ||
-              _incomingDealSortNewest != newestBefore)) {
-        _requestQuietPaint();
-      }
       // إغلاق صفحة لا يُعد وصولاً لتبويب جديد: لا مسح فلاتر ولا قفز لأول تبويب فرعي.
       if (_arriveClean && tabChanged) {
         _arriveClean = false;
@@ -870,9 +896,15 @@ class _UserDashboardState extends State<UserDashboard>
         // لا يُترك العلم معلّقاً فيلتقطه إغلاق لاحق ويمسح البحث ويحدّث البطاقات.
         _arriveClean = false;
       }
-      // إعادة بناء جسم اللوحة فقط عند تبديل التبويب. كل setState كان
-      // يعيد رسم البطاقات فيتجمد الشريط حتى ينتهي التحديث.
+      // إعادة بناء جسم اللوحة فقط عند تبديل التبويب أو تغيّر فلتر. كل setState
+      // كان يعيد رسم البطاقات فيتجمد الشريط حتى ينتهي التحديث.
       if (tabChanged) _dashboardBodyEpoch++;
+      final signature = _currentFilterSignature();
+      if (signature != _filterSignature) {
+        _filterSignature = signature;
+        _filterRevision++;
+        _requestQuietPaint();
+      }
     });
   }
 
@@ -1977,7 +2009,8 @@ class _UserDashboardState extends State<UserDashboard>
       return;
     }
     if (deepRoute == InAppDeepRoutes.photographerHub ||
-        const {
+        deepRoute != InAppDeepRoutes.propertyDetails &&
+            const {
           InAppNotifTypes.photoShootRequested,
           InAppNotifTypes.photoShootAccepted,
           InAppNotifTypes.photoShootRejected,
@@ -2049,11 +2082,27 @@ class _UserDashboardState extends State<UserDashboard>
             accountType: acct,
             organizationId: oid,
             initialIndex: 0,
+            openPaymentHistory:
+                notificationType == InAppNotifTypes.billingPaymentSuccess,
             embedAppBar: false,
           ),
         ),
       );
       return;
+    }
+
+    // فتح إعلان فقط: لا تبديل تبويب، فيعيد الإغلاق المستخدم إلى مكانه.
+    if (deepRoute == InAppDeepRoutes.propertyDetails && requestId.isEmpty) {
+      final target = from([
+        WorkflowNotificationKeys.previewPropertyId,
+        WorkflowNotificationKeys.propertyId,
+      ]);
+      if (target.isNotEmpty) {
+        await _markInAppNotifReadAndRefresh(notif);
+        if (!mounted) return;
+        await _openPropertyFromNotification(target);
+        return;
+      }
     }
 
     if (mainTab == WorkflowMainSections.home || mainTab == 'main') {
@@ -2175,20 +2224,32 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   Future<void> _openPropertyFromNotification(String propertyId) async {
-    if (propertyId.trim().isEmpty) return;
-
-    Property? p =
-        _propertyCache[propertyId] ?? _propertyFromLocalCaches(propertyId);
-
-    if (p == null) {
-      await _loadHome(force: true);
-      await _loadMineAndOffers(force: true);
-      p = _propertyCache[propertyId] ?? _propertyFromLocalCaches(propertyId);
-    }
-
-    if (!mounted || p == null) return;
-    _openDetails(p);
+    final id = propertyId.trim();
+    if (id.isEmpty) return;
+    if (await _openPropertyById(id)) return;
+    if (!mounted) return;
+    _showNotification(
+      widget.isAr ? 'تنبيه' : 'Notice',
+      widget.isAr ? 'هذا الإعلان غير متاح.' : 'This listing is not available.',
+      isError: true,
+    );
   }
+
+  /// جلب الإعلان وحده دون إعادة تحميل الرئيسية أو إعلاناتي.
+  Future<bool> _openPropertyById(String id, {bool overRoot = false}) async {
+    Property? p = _propertyCache[id] ?? _propertyFromLocalCaches(id);
+    if (p == null) {
+      try {
+        p = await _fetchPropertyById(id);
+      } catch (_) {}
+    }
+    if (!mounted || p == null) return false;
+    unawaited(_openDetails(p, overRoot: overRoot));
+    return true;
+  }
+
+  Future<bool> _openPropertyAbove(String id) =>
+      _openPropertyById(id, overRoot: true);
 
   Future<void> _openPropertyFromNotificationByRequestId(
       String requestId) async {
@@ -2931,7 +2992,10 @@ class _UserDashboardState extends State<UserDashboard>
                                         icon: Icons.home_work_outlined,
                                         onTap: () {
                                           setModalState(() => sheet.homeKind =
-                                              HomeFeedKind.listings);
+                                              _toggled(
+                                                  sheet.homeKind,
+                                                  HomeFeedKind.listings,
+                                                  HomeFeedKind.all));
                                           _scheduleAdvSearchDraftSave(sheet);
                                         },
                                       ),
@@ -2944,7 +3008,10 @@ class _UserDashboardState extends State<UserDashboard>
                                         icon: Icons.request_quote_outlined,
                                         onTap: () {
                                           setModalState(() => sheet.homeKind =
-                                              HomeFeedKind.requests);
+                                              _toggled(
+                                                  sheet.homeKind,
+                                                  HomeFeedKind.requests,
+                                                  HomeFeedKind.all));
                                           _scheduleAdvSearchDraftSave(sheet);
                                         },
                                       ),
@@ -3016,7 +3083,10 @@ class _UserDashboardState extends State<UserDashboard>
                                         icon: Icons.home_work_outlined,
                                         onTap: () {
                                           setModalState(() => sheet.homeKind =
-                                              HomeFeedKind.listings);
+                                              _toggled(
+                                                  sheet.homeKind,
+                                                  HomeFeedKind.listings,
+                                                  HomeFeedKind.all));
                                           _scheduleAdvSearchDraftSave(sheet);
                                         },
                                       ),
@@ -3029,7 +3099,10 @@ class _UserDashboardState extends State<UserDashboard>
                                         icon: Icons.request_quote_outlined,
                                         onTap: () {
                                           setModalState(() => sheet.homeKind =
-                                              HomeFeedKind.requests);
+                                              _toggled(
+                                                  sheet.homeKind,
+                                                  HomeFeedKind.requests,
+                                                  HomeFeedKind.all));
                                           _scheduleAdvSearchDraftSave(sheet);
                                         },
                                       ),
@@ -3056,7 +3129,10 @@ class _UserDashboardState extends State<UserDashboard>
                                           icon: Icons.camera_alt_outlined,
                                           onTap: () {
                                             setModalState(() =>
-                                                sheet.photoFilter = 'required');
+                                                sheet.photoFilter = _toggled(
+                                                    sheet.photoFilter,
+                                                    'required',
+                                                    'all'));
                                             _scheduleAdvSearchDraftSave(sheet);
                                           },
                                         ),
@@ -3069,7 +3145,10 @@ class _UserDashboardState extends State<UserDashboard>
                                           icon: Icons.no_photography_outlined,
                                           onTap: () {
                                             setModalState(() => sheet
-                                                .photoFilter = 'not_required');
+                                                .photoFilter = _toggled(
+                                                    sheet.photoFilter,
+                                                    'not_required',
+                                                    'all'));
                                             _scheduleAdvSearchDraftSave(sheet);
                                           },
                                         ),
@@ -3358,7 +3437,9 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.sell_outlined,
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.purpose = 'sale');
+                                            () => sheet.purpose =
+                                                _toggled<String?>(
+                                                    sheet.purpose, 'sale', null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3369,7 +3450,9 @@ class _UserDashboardState extends State<UserDashboard>
                                           Icons.calendar_month_outlined),
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.purpose = 'rent');
+                                            () => sheet.purpose =
+                                                _toggled<String?>(
+                                                    sheet.purpose, 'rent', null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3379,7 +3462,9 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.gavel_outlined,
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.purpose = 'auction');
+                                            () => sheet.purpose =
+                                                _toggled<String?>(sheet.purpose,
+                                                    'auction', null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3390,7 +3475,9 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.trending_up_outlined,
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.purpose = 'investment');
+                                            () => sheet.purpose =
+                                                _toggled<String?>(sheet.purpose,
+                                                    'investment', null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3427,7 +3514,9 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.chair_outlined,
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.furnished = true);
+                                            () => sheet.furnished =
+                                                _toggled<bool?>(
+                                                    sheet.furnished, true, null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3439,7 +3528,9 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.event_seat_outlined,
                                       onTap: () {
                                         setModalState(
-                                            () => sheet.furnished = false);
+                                            () => sheet.furnished =
+                                                _toggled<bool?>(
+                                                    sheet.furnished, false, null));
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
                                     ),
@@ -3476,7 +3567,8 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.near_me_outlined,
                                       onTap: () {
                                         setModalState(
-                                          () => sheet.sort = 'nearest',
+                                          () => sheet.sort = _toggled(
+                                              sheet.sort, 'nearest', 'latest'),
                                         );
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
@@ -3489,7 +3581,8 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.arrow_downward_rounded,
                                       onTap: () {
                                         setModalState(
-                                          () => sheet.sort = 'price_asc',
+                                          () => sheet.sort = _toggled(
+                                              sheet.sort, 'price_asc', 'latest'),
                                         );
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
@@ -3502,7 +3595,8 @@ class _UserDashboardState extends State<UserDashboard>
                                       icon: Icons.arrow_upward_rounded,
                                       onTap: () {
                                         setModalState(
-                                          () => sheet.sort = 'price_desc',
+                                          () => sheet.sort = _toggled(
+                                              sheet.sort, 'price_desc', 'latest'),
                                         );
                                         _scheduleAdvSearchDraftSave(sheet);
                                       },
@@ -5057,6 +5151,8 @@ class _UserDashboardState extends State<UserDashboard>
         _visibilityVersion++;
         _dealHiddenListings = {};
         _dealHiddenRequests = {};
+        _dealRestorableListings = {};
+        _dealRestorableRequests = {};
         _cancelledListingIdsAwaitingServer.clear();
         _marketRequestIdsHiddenAfterTwoWithdrawals = <String>{};
         _marketRequestIdsPreviouslyOffered = <String>{};
@@ -5470,6 +5566,7 @@ class _UserDashboardState extends State<UserDashboard>
     SafeOverlayPop.popNested = _popDashboardBodyRoute;
     SafeOverlayPop.canPopNested =
         () => _dashboardBodyNavKey.currentState?.canPop() ?? false;
+    SafeOverlayPop.shellBack = _handleDashboardSwipeBack;
 
     _lastAuthUserId = _sb.auth.currentUser?.id;
     _hydrateAccountRoleFromCache();
@@ -5522,6 +5619,7 @@ class _UserDashboardState extends State<UserDashboard>
     };
 
     InAppDashboardDeepLink.pending.addListener(_onDashboardDeepLinkPending);
+    InAppDashboardDeepLink.openPropertyAbove = _openPropertyAbove;
     if (kIsWeb) {
       _notificationPoll ??= Timer.periodic(const Duration(seconds: 8), (_) {
         if (!mounted || _isGuest || _uid.isEmpty) return;
@@ -5619,6 +5717,7 @@ class _UserDashboardState extends State<UserDashboard>
         _nestedDashboardMixedEntries.length,
         _errorHome,
         _homeFeedKind,
+        _filterRevision,
         _homeFeedDataEpoch,
         _homeRevealOwnPropertyId,
         _homeRevealOwnMarketRequestId,
@@ -5708,6 +5807,7 @@ class _UserDashboardState extends State<UserDashboard>
         _myPageAdvancedFilters.purpose,
         _marketerPhotographyMarketFilter,
         _myPageRoleKind,
+        _filterRevision,
       ]),
     );
     final hubChanged = _webTabChildrenHubSig != hubSig;
@@ -5737,6 +5837,7 @@ class _UserDashboardState extends State<UserDashboard>
       _dealsSortFilter,
       _dealsOngoingStatusFilter,
       _dealsExclusionRoleFilter,
+      _filterRevision,
       _myPendingMarketOffersForCart.length,
       _myArchivedMarketOffersForCart.length,
       _marketRequestIdsWithMyPendingOffer.length,
@@ -5865,17 +5966,9 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   Future<void> _loadDashboardGesturePreferences() async {
-    final values = await Future.wait<bool>([
-      AppGesturePreferences.swipeBackEnabled(),
-      AppGesturePreferences.edgeOnlySwipeBack(),
-      AppGesturePreferences.keyboardBackEnabled(),
-    ]);
+    final keyboardBack = await AppGesturePreferences.keyboardBackEnabled();
     if (!mounted) return;
-    setState(() {
-      _swipeBackEnabled = values[0];
-      _edgeOnlySwipeBack = values[1];
-      _keyboardBackEnabled = values[2];
-    });
+    setState(() => _keyboardBackEnabled = keyboardBack);
   }
 
   Future<void> _loadPackageVersionLine() async {
@@ -6078,8 +6171,8 @@ class _UserDashboardState extends State<UserDashboard>
     final previous = _previousDashboardTabIndex;
     final target = previous == current ? 0 : previous;
     _ss(() {
-      _previousDashboardTabIndex = current;
-      _tabIndex = target;
+      // لا تبديل متكرر بين تبويبين: الرجوع التالي يصل إلى الرئيسية.
+      _previousDashboardTabIndex = 0;
       _bottomNavTransientIndex = null;
       if (kIsWeb) _webVisitedTabs.add(target);
     });
@@ -6128,10 +6221,20 @@ class _UserDashboardState extends State<UserDashboard>
       }
     }
 
+    bool dealGone(String id, Set<String> hidden, Set<String> restorable) =>
+        hidden.contains(id) &&
+        !(_homeShowHiddenOnly && restorable.contains(id));
+
     final merged = <HomeShortsItem>[
       for (final p in listings)
-        if (!dealLocked.contains(p.id)) HomeShortsItem.property(p),
-      for (final r in requests) HomeShortsItem.request(r),
+        if (!dealLocked.contains(p.id) &&
+            !_UserDashboardStateFilters._isCompletedDealListing(p) &&
+            !dealGone(p.id, _dealHiddenListings, _dealRestorableListings))
+          HomeShortsItem.property(p),
+      for (final r in requests)
+        if (!_UserDashboardStateFilters._isCompletedDealRequest(r) &&
+            !dealGone(r.id, _dealHiddenRequests, _dealRestorableRequests))
+          HomeShortsItem.request(r),
     ];
     merged.sort((a, b) => _shortsItemWhen(b).compareTo(_shortsItemWhen(a)));
     return merged;
@@ -6285,7 +6388,8 @@ class _UserDashboardState extends State<UserDashboard>
     // ويب: سهم المتصفح يمر عبر [WebInAppNav.handleBack] فقط — لا إغلاق مزدوج.
     if (kIsWeb) return;
     if (_handleDashboardBack()) return;
-    SafeOverlayPop.pop(context);
+    // لا شيء مفتوح: رجوع النظام يطابق السحب (التبويب السابق ثم الرئيسية).
+    _handleDashboardSwipeBack();
   }
 
   Future<void> _refreshOrgJoinRequestBadge() async {
@@ -6314,27 +6418,19 @@ class _UserDashboardState extends State<UserDashboard>
     });
   }
 
-  void _handleDashboardSwipeStart(DragStartDetails details) {
-    _dashboardSwipeStart = details.globalPosition;
-  }
-
-  void _handleDashboardSwipeEnd(DragEndDetails details) {
-    if (!_swipeBackEnabled ||
-        !AppGesturePreferences.supportsTouchBack ||
-        !_dashboardCanGoBack()) {
+  /// إيماءة السحب على اللوحة: صفحة الجسم أولاً ثم التبويب السابق حتى الرئيسية.
+  void _handleDashboardSwipeBack() {
+    if (!mounted) return;
+    final body = _dashboardBodyNavKey.currentState;
+    if (body != null && body.canPop()) {
+      AppHaptics.selection();
+      unawaited(body.maybePop());
+      _showDashboardChromeImmediately();
       return;
     }
-    final start = _dashboardSwipeStart;
-    _dashboardSwipeStart = null;
-    if (start == null) return;
-    final width = MediaQuery.sizeOf(context).width;
-    if (_edgeOnlySwipeBack && start.dx > 32 && start.dx < width - 32) return;
-    if (details.primaryVelocity == null ||
-        details.primaryVelocity!.abs() < 220) {
-      return;
-    }
+    if (_tabIndex == 0) return;
     AppHaptics.selection();
-    _handleDashboardBack();
+    _returnToPreviousDashboardTab();
   }
 
   KeyEventResult _handleDashboardKeyEvent(FocusNode node, KeyEvent event) {
@@ -6385,6 +6481,7 @@ class _UserDashboardState extends State<UserDashboard>
       WebInAppNav.popNested = null;
     }
     if (identical(SafeOverlayPop.popNested, _popDashboardBodyRoute)) {
+      SafeOverlayPop.shellBack = null;
       SafeOverlayPop.popNested = null;
       SafeOverlayPop.canPopNested = null;
       SafeOverlayPop.nestedNavigatorKey = null;
@@ -6408,6 +6505,9 @@ class _UserDashboardState extends State<UserDashboard>
     InAppNotificationHub.onInboxInvalidate = null;
     InAppNotificationHub.onMarkedRead = null;
     InAppDashboardDeepLink.pending.removeListener(_onDashboardDeepLinkPending);
+    if (InAppDashboardDeepLink.openPropertyAbove == _openPropertyAbove) {
+      InAppDashboardDeepLink.openPropertyAbove = null;
+    }
     _notificationPoll?.cancel();
     _chatBadgeChannel?.unsubscribe();
     _chatBadgeChannel = null;
@@ -7456,6 +7556,9 @@ class _UserDashboardState extends State<UserDashboard>
                 if (mounted) setState(() => _tabIndex = i);
               },
               onComplete: () {
+                final back = _tabBeforeTourReplay;
+                _tabBeforeTourReplay = null;
+                if (back != null && mounted) setState(() => _tabIndex = back);
                 unawaited(
                   _completeDashboardOnboarding(resetTabToHome: false),
                 );
@@ -7488,13 +7591,9 @@ class _UserDashboardState extends State<UserDashboard>
       child: Focus(
         autofocus: AppGesturePreferences.supportsKeyboardBack,
         onKeyEvent: _handleDashboardKeyEvent,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragStart: _handleDashboardSwipeStart,
-          onHorizontalDragEnd: _handleDashboardSwipeEnd,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
               dashboardWithOnboarding,
               if (!hasInternet && !kIsWeb)
                 Positioned.fill(
@@ -7588,8 +7687,7 @@ class _UserDashboardState extends State<UserDashboard>
                     ],
                   ),
                 ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -8304,6 +8402,7 @@ class _UserDashboardState extends State<UserDashboard>
       if (!mounted) return;
       setState(() {
         _offerAccentAfterTourReplay = true;
+        _tabBeforeTourReplay = _tabIndex;
         _showDashboardOnboarding = true;
       });
     } catch (_) {}
@@ -10282,13 +10381,15 @@ class _UserDashboardState extends State<UserDashboard>
                   ),
                 ],
                 onSelect: (value) {
-                  if (_myPageAdvancedFilters.photoFilter == value &&
-                      _marketerPhotographyMarketFilter == value) {
+                  final next = _toggled(
+                      _myPageAdvancedFilters.photoFilter, value, 'all');
+                  if (_myPageAdvancedFilters.photoFilter == next &&
+                      _marketerPhotographyMarketFilter == next) {
                     return;
                   }
                   setState(() {
-                    _myPageAdvancedFilters.photoFilter = value;
-                    _marketerPhotographyMarketFilter = value;
+                    _myPageAdvancedFilters.photoFilter = next;
+                    _marketerPhotographyMarketFilter = next;
                   });
                 },
               ),
@@ -11590,19 +11691,50 @@ class _UserDashboardState extends State<UserDashboard>
     return _greetingNameCache.trim();
   }
 
-  Widget _dealsSharedFilterBar() {
-    final l10n = AppLocalizations.of(context)!;
-    Widget chip(String label, bool selected, VoidCallback onTap) {
-      return FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(label, maxLines: 1),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onSelected: (_) => onTap(),
-      );
-    }
+  Widget _dealChip(String label, bool selected, VoidCallback onTap) {
+    return FilterChip(
+      selected: selected,
+      showCheckmark: false,
+      label: Text(label, maxLines: 1),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      onSelected: (_) => onTap(),
+    );
+  }
 
+  // ضغطة ثانية على الفلتر المختار تلغيه وتعيده للوضع الافتراضي.
+  Widget _dealSortChip(String label, String value) => _dealChip(
+        label,
+        _dealsSortFilter == value,
+        () => setState(() {
+          _dealsSortFilter = _toggled(_dealsSortFilter, value, 'newest');
+          _incomingDealSortNewest = _dealsSortFilter == 'newest';
+        }),
+      );
+
+  Widget _dealTypeChip(String label, String value) => _dealChip(
+        label,
+        _dealsTypeFilter == value,
+        () => setState(() =>
+            _dealsTypeFilter = _toggled(_dealsTypeFilter, value, 'all')),
+      );
+
+  Widget _dealStatusChip(String label, String value) => _dealChip(
+        label,
+        _dealsOngoingStatusFilter == value,
+        () => setState(() => _dealsOngoingStatusFilter =
+            _toggled(_dealsOngoingStatusFilter, value, 'all')),
+      );
+
+  Widget _dealExclusionChip(String label, String value) => _dealChip(
+        label,
+        _dealsExclusionRoleFilter == value,
+        () => setState(() => _dealsExclusionRoleFilter =
+            _toggled(_dealsExclusionRoleFilter, value, 'all')),
+      );
+
+  /// صف شرائح الفلترة؛ القيمة `null` ترسم فاصلاً.
+  Widget _dealFilterStrip(List<Widget?> chips) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
       child: SingleChildScrollView(
@@ -11610,27 +11742,27 @@ class _UserDashboardState extends State<UserDashboard>
         physics: const BouncingScrollPhysics(),
         child: Row(
           children: [
-            chip(
-              l10n.cartFilterNewest,
-              _dealsSortFilter == 'newest',
-              () => setState(() {
-                _dealsSortFilter = 'newest';
-                _incomingDealSortNewest = true;
-              }),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              l10n.cartFilterOldest,
-              _dealsSortFilter == 'oldest',
-              () => setState(() {
-                _dealsSortFilter = 'oldest';
-                _incomingDealSortNewest = false;
-              }),
-            ),
+            for (var i = 0; i < chips.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              chips[i] ??
+                  Container(
+                    width: 1,
+                    height: 20,
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _dealsSharedFilterBar() {
+    final l10n = AppLocalizations.of(context)!;
+    return _dealFilterStrip([
+      _dealSortChip(l10n.cartFilterNewest, 'newest'),
+      _dealSortChip(l10n.cartFilterOldest, 'oldest'),
+    ]);
   }
 
   List<MapEntry<String, List<Map<String, dynamic>>>> _groupIncomingDeals(
@@ -12112,282 +12244,54 @@ class _UserDashboardState extends State<UserDashboard>
   }
 
   Widget _incomingDealFilterBar(AppLocalizations l10n) {
-    Widget chip(String label, bool selected, VoidCallback onTap) {
-      return FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(label, maxLines: 1),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onSelected: (_) => onTap(),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            chip(
-              _isArabic ? 'الترتيب: الأحدث' : 'Sort: Newest',
-              _dealsSortFilter == 'newest',
-              () => setState(() {
-                _dealsSortFilter = 'newest';
-                _incomingDealSortNewest = true;
-              }),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الترتيب: الأقدم' : 'Sort: Oldest',
-              _dealsSortFilter == 'oldest',
-              () => setState(() {
-                _dealsSortFilter = 'oldest';
-                _incomingDealSortNewest = false;
-              }),
-            ),
-            const SizedBox(width: 8),
-            Container(
-                width: 1,
-                height: 20,
-                color: Theme.of(context).colorScheme.outlineVariant),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الكل' : 'All types',
-              _dealsTypeFilter == 'all',
-              () => setState(() => _dealsTypeFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'إعلانات' : 'Listings',
-              _dealsTypeFilter == 'listings',
-              () => setState(() => _dealsTypeFilter = 'listings'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'طلبات' : 'Requests',
-              _dealsTypeFilter == 'requests',
-              () => setState(() => _dealsTypeFilter = 'requests'),
-            ),
-          ],
-        ),
-      ),
-    );
+    return _dealFilterStrip([
+      _dealSortChip(_isArabic ? 'الترتيب: الأحدث' : 'Sort: Newest', 'newest'),
+      _dealSortChip(_isArabic ? 'الترتيب: الأقدم' : 'Sort: Oldest', 'oldest'),
+      null,
+      _dealTypeChip(_isArabic ? 'الكل' : 'All types', 'all'),
+      _dealTypeChip(_isArabic ? 'إعلانات' : 'Listings', 'listings'),
+      _dealTypeChip(_isArabic ? 'طلبات' : 'Requests', 'requests'),
+    ]);
   }
 
   Widget _activeDealFilterBar(AppLocalizations l10n) {
-    Widget chip(String label, bool selected, VoidCallback onTap) {
-      return FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(label, maxLines: 1),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onSelected: (_) => onTap(),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            chip(
-              _isArabic ? 'الأحدث' : 'Newest',
-              _dealsSortFilter == 'newest',
-              () => setState(() => _dealsSortFilter = 'newest'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الأقدم' : 'Oldest',
-              _dealsSortFilter == 'oldest',
-              () => setState(() => _dealsSortFilter = 'oldest'),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 1,
-              height: 20,
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الكل' : 'All status',
-              _dealsOngoingStatusFilter == 'all',
-              () => setState(() => _dealsOngoingStatusFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'بانتظار الرد' : 'Pending',
-              _dealsOngoingStatusFilter == 'pending',
-              () => setState(() => _dealsOngoingStatusFilter = 'pending'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'مقبولة' : 'Accepted',
-              _dealsOngoingStatusFilter == 'accepted',
-              () => setState(() => _dealsOngoingStatusFilter = 'accepted'),
-            ),
-            const SizedBox(width: 8),
-            Container(
-                width: 1,
-                height: 20,
-                color: Theme.of(context).colorScheme.outlineVariant),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'كل الأنواع' : 'All types',
-              _dealsTypeFilter == 'all',
-              () => setState(() => _dealsTypeFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'إعلانات' : 'Listings',
-              _dealsTypeFilter == 'listings',
-              () => setState(() => _dealsTypeFilter = 'listings'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'طلبات' : 'Requests',
-              _dealsTypeFilter == 'requests',
-              () => setState(() => _dealsTypeFilter = 'requests'),
-            ),
-          ],
-        ),
-      ),
-    );
+    return _dealFilterStrip([
+      _dealSortChip(_isArabic ? 'الأحدث' : 'Newest', 'newest'),
+      _dealSortChip(_isArabic ? 'الأقدم' : 'Oldest', 'oldest'),
+      null,
+      _dealStatusChip(_isArabic ? 'الكل' : 'All status', 'all'),
+      _dealStatusChip(_isArabic ? 'بانتظار الرد' : 'Pending', 'pending'),
+      _dealStatusChip(_isArabic ? 'مقبولة' : 'Accepted', 'accepted'),
+      null,
+      _dealTypeChip(_isArabic ? 'كل الأنواع' : 'All types', 'all'),
+      _dealTypeChip(_isArabic ? 'إعلانات' : 'Listings', 'listings'),
+      _dealTypeChip(_isArabic ? 'طلبات' : 'Requests', 'requests'),
+    ]);
   }
 
   Widget _completedDealFilterBar(AppLocalizations l10n) {
-    Widget chip(String label, bool selected, VoidCallback onTap) {
-      return FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(label, maxLines: 1),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onSelected: (_) => onTap(),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            chip(
-              _isArabic ? 'الكل' : 'All types',
-              _dealsTypeFilter == 'all',
-              () => setState(() => _dealsTypeFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'إعلانات' : 'Listings',
-              _dealsTypeFilter == 'listings',
-              () => setState(() => _dealsTypeFilter = 'listings'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'طلبات' : 'Requests',
-              _dealsTypeFilter == 'requests',
-              () => setState(() => _dealsTypeFilter = 'requests'),
-            ),
-            const SizedBox(width: 8),
-            Container(
-                width: 1,
-                height: 20,
-                color: Theme.of(context).colorScheme.outlineVariant),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الأحدث' : 'Newest',
-              _dealsSortFilter == 'newest',
-              () => setState(() {
-                _dealsSortFilter = 'newest';
-                _incomingDealSortNewest = true;
-              }),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'الأقدم' : 'Oldest',
-              _dealsSortFilter == 'oldest',
-              () => setState(() {
-                _dealsSortFilter = 'oldest';
-                _incomingDealSortNewest = false;
-              }),
-            ),
-          ],
-        ),
-      ),
-    );
+    return _dealFilterStrip([
+      _dealTypeChip(_isArabic ? 'الكل' : 'All types', 'all'),
+      _dealTypeChip(_isArabic ? 'إعلانات' : 'Listings', 'listings'),
+      _dealTypeChip(_isArabic ? 'طلبات' : 'Requests', 'requests'),
+      null,
+      _dealSortChip(_isArabic ? 'الأحدث' : 'Newest', 'newest'),
+      _dealSortChip(_isArabic ? 'الأقدم' : 'Oldest', 'oldest'),
+    ]);
   }
 
   Widget _exclusionsDealFilterBar(AppLocalizations l10n) {
-    Widget chip(String label, bool selected, VoidCallback onTap) {
-      return FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(label, maxLines: 1),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onSelected: (_) => onTap(),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            chip(
-              _isArabic ? 'الكل' : 'All exclusions',
-              _dealsExclusionRoleFilter == 'all',
-              () => setState(() => _dealsExclusionRoleFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'استبعدتهم كمالك' : 'Excluded by me',
-              _dealsExclusionRoleFilter == 'excluded_by_me',
-              () =>
-                  setState(() => _dealsExclusionRoleFilter = 'excluded_by_me'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'تم استبعادي' : 'Excluded as applicant',
-              _dealsExclusionRoleFilter == 'excluded_me',
-              () => setState(() => _dealsExclusionRoleFilter = 'excluded_me'),
-            ),
-            const SizedBox(width: 8),
-            Container(
-                width: 1,
-                height: 20,
-                color: Theme.of(context).colorScheme.outlineVariant),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'كل الأنواع' : 'All types',
-              _dealsTypeFilter == 'all',
-              () => setState(() => _dealsTypeFilter = 'all'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'إعلانات' : 'Listings',
-              _dealsTypeFilter == 'listings',
-              () => setState(() => _dealsTypeFilter = 'listings'),
-            ),
-            const SizedBox(width: 8),
-            chip(
-              _isArabic ? 'طلبات' : 'Requests',
-              _dealsTypeFilter == 'requests',
-              () => setState(() => _dealsTypeFilter = 'requests'),
-            ),
-          ],
-        ),
-      ),
-    );
+    return _dealFilterStrip([
+      _dealExclusionChip(_isArabic ? 'الكل' : 'All exclusions', 'all'),
+      _dealExclusionChip(
+          _isArabic ? 'استبعدتهم كمالك' : 'Excluded by me', 'excluded_by_me'),
+      _dealExclusionChip(
+          _isArabic ? 'تم استبعادي' : 'Excluded as applicant', 'excluded_me'),
+      null,
+      _dealTypeChip(_isArabic ? 'كل الأنواع' : 'All types', 'all'),
+      _dealTypeChip(_isArabic ? 'إعلانات' : 'Listings', 'listings'),
+      _dealTypeChip(_isArabic ? 'طلبات' : 'Requests', 'requests'),
+    ]);
   }
 
   List<MarketPropertyRequestRow> get _completedOwnedMarketRequests {
