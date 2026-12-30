@@ -8,8 +8,11 @@
   market gates skip it; desk lists refresh about every 32 seconds; a failed
   staff check no longer drops staff to the refusal screen, which now offers
   retry and contact actions. Staff on web/mobile remain ordinary users.
-- Targeted `dart analyze` was clean before the last desk screen edit; that edit
-  was only parsed locally (low memory) and relies on the CI web build.
+- Targeted `dart analyze` is clean; the web deploy of `ddc3200` succeeded and
+  the site returned 200.
+- The migration replay workflow (branch `ci/migration-replay`) fails on an empty
+  database: the first migration expects `public.users_profiles`, so a baseline
+  schema is missing.
 - Unverified: device testing on Windows, mobile and web.
 - Next: build the Windows desktop app and test with staff and market accounts.
 
