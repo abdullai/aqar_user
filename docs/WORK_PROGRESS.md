@@ -1,7 +1,133 @@
 # Subscription work progress
 
+## 2026-12-30 | Broken database functions repaired
+
+- `20261230060000_fix_broken_functions.sql` passed runtime calls on a
+  schema-only local copy (PostgreSQL 19), then was applied with approval.
+- Remote lint leaves three guarded findings (temp table, column check,
+  exception handler). The request-code fallback in `submit_photographer_offer`
+  is silently ineffective.
+- Platform management (`platform_staff`, Windows desktop) is separate from
+  account teams; `is_platform_manager()` reads platform staff only.
+- Unverified: app screens against the repaired functions.
+- Next: user tests the web and desktop app; review column-level write access.
+
+## 2026-12-30 | Migration reconciliation completed
+
+- Tested: pending migrations against a local schema copy, then the 10 missing
+  ones against a local copy of real data (PostgreSQL 19; server is 17).
+- Applied with approval: 9 versions repaired as applied, 10 pushed. Dry run
+  reports the remote is up to date; no public table is without RLS.
+- A structure diff misses data-only changes (realtime publication); check those
+  on the live database before marking a migration as applied.
+- Unverified: app screens against the new database functions, backup restore.
+- Next: user tests the web app; review remaining database function defects.
+
 ## 2026-12-25 | Migration reconciliation checkpoint
 
+- User asked to continue with a local schema-only baseline. PostgreSQL is not
+  installed (Scoop offers 18.3, suitable for dumping version 17). After the
+  user reported closing the browsers, free RAM was 242 MiB (Edge background
+  processes still used 182 MB), below the 500 MiB threshold, so nothing was
+  installed or dumped. Next: restart, open only VS Code, recheck memory, then
+  install and take the schema-only dump outside the repository.
+- Disposable replay on GitHub Actions (branch ci/migration-replay, run
+  52650477213, no secrets) failed at the first file,
+  20250610000000_wathq_integration_tables.sql: public.users_profiles does not
+  exist. The migration chain cannot rebuild the database from empty because
+  base tables are not in it; no pending migration was tested. Next: obtain a
+  schema-only baseline of the linked database and keep it out of this public
+  repository, then test pending migrations against it in isolation.
+- User asked to free memory and disk space. Cleared npm and scoop download
+  caches only; no project, personal or backup files were deleted. C: rose from
+  14.96 to 15.38 GiB free. The machine has 2,924 MiB total RAM; free RAM was
+  363 MiB afterwards, mostly used by VS Code and browsers. Running the local
+  Supabase Docker stack on this machine is not realistic. Candidate next step
+  (not verified): test the migration chain on an ephemeral database in GitHub
+  Actions, on a non-main branch so Firebase deployment is not triggered.
+- User requested staged, safe application of all migrations. Read-only
+  preflight measured 149 MiB available RAM, 14.96 GiB free on C: and 41 GiB
+  on D:. The latest completed physical backup remains 2026-12-29 21:25:18
+  UTC and there are no listed test branches. A fresh linked dry run failed
+  before inspection with Supabase login-role HTTP 520; the earlier successful
+  dry run listed 18 before the new employees migration was added, so the
+  present pending count is unverified. No migration or repair was performed.
+  Next restore memory, establish isolated testing and a current verified
+  backup, then retry read-only inspection and reconcile each migration.
+- Added the requested employees table definition to the user's previously
+  empty 20261230004708 migration. RLS is enabled with no client access
+  policies; intended access rules still need definition and testing. The
+  remote table's existence was not checked, and the migration was not run.
+  Memory was 175 MiB; isolated database testing, current backup validation,
+  reconciliation, and separate production approval remain prerequisites.
+- User requested reconciling and testing migrations individually. The first
+  unrecorded file, 20261219034000_hide_listing_after_deal_accept.sql, only
+  drops the named reservations trigger and its zero-argument function.
+  Their live existence, listing behavior and dependencies remain unverified;
+  no migration or history repair was performed. The newest listed physical
+  backup is still from 2026-12-29 21:25:18 UTC, before a known later gate
+  update; restore remains untested. Free local memory was 125 MiB, and no
+  verified isolated database or local PostgreSQL tools are available. Next:
+  inspect those object identities read-only, then validate behavior in
+  isolated staging and secure a current restorable backup before any changes.
+- The user supplied a read-only SQL result for 20261219034000: reservations
+  exists, while both the named trigger and zero-argument function are absent.
+  This matches the migration's target object state, but does not prove listing
+  behavior or test execution. No history entry was repaired or migration run.
+- The user authorized checking and presenting staging costs, not creating a
+  paid project. Supabase's published pricing lists Micro compute at $0.01344
+  per hour, approximately $10 per month, with paid organizations receiving
+  $10 monthly compute credit across projects; other usage may incur charges.
+  Actual billing and available credits for this organization were not
+  verified. Obtain separate cost approval before paid project creation.
+- 2026-12-30 after the user's CLI login: `supabase projects list` confirmed
+  the existing linked project, and `supabase db push --dry-run --linked`
+  connected successfully and listed the same 18 unrecorded migrations.
+  The dry run applied no migrations and does not determine whether manually
+  executed SQL is equivalent. Available local memory was 87 MiB, so heavy
+  work remains stopped. No repair, migration push, restore or deployment
+  was performed; isolated testing and a current restorable backup remain
+  prerequisites.
+- 2026-12-30 backup recheck: the user reported upgrading the Supabase plan.
+  The linked project's CLI now lists seven completed physical backups; the
+  latest is 2026-12-29 21:25:18 UTC, matching the user's Studio screenshot.
+  It predates the gate row's previously reported 23:37:37 UTC update and
+  therefore is not a verified backup of the current post-migration state.
+  Restore has not been tested; Studio warns that storage objects are excluded.
+  No restore, migration, project creation, or deployment was performed.
+  Available memory is now 200 MiB. The user's project-creation authorization
+  was limited to a free project, so do not create an additional project under
+  the upgraded plan without separately confirming cost and approval.
+- 2026-12-30 reconciliation recheck: available memory was 277 MiB; only the
+  linked Aqar-Reliable project is listed, and its branch list is empty. The
+  user reported manually executing 20261230020000 and 20261230021000; their
+  history entries remain absent in the previous CLI check, which does not
+  establish schema equivalence. The former file was also changed after the
+  initial commit, so its original manually applied body needs comparison.
+  Inspection of the latter file found that its offer trigger does not consume
+  the atomic authorization before recording quota, and that authenticated
+  users are granted execute on a security-definer bypass-recording function
+  accepting a user and asset. Verify actual deployed definitions and grants;
+  do not rely on earlier assurances that deal gating and accounting are fully
+  correct. No database changes or integration tests were performed. Next:
+  verify a restorable backup and isolated staging with external side effects
+  disabled, reconcile deployed bodies and migration history, and test fixes
+  before separate approval for production changes.
+- Follow-up read-only backup discovery: the user reported no known verified
+  backup and was unsure whether external integrations are isolated. Supabase
+  physical backup listing returned WALG=true, PITR=false and zero earliest
+  and latest timestamps; this does not establish an available or restorable
+  backup. A filename search in the workspace found no recognizable backup or
+  dump files; migration SQL and snapshot-named source files are not backups.
+  No backup was restored, and no database or deployment changes were made.
+- The user authorized creating a separate empty test project only if free.
+  CLI project metadata does not establish the organization's billing plan;
+  Supabase pricing says extra projects on paid plans incur compute costs.
+  The user subsequently identified the organization's plan as Free, but
+  billing was not independently verified. Available memory then measured
+  256 MiB, below the heavy-work threshold. No project was created. Next
+  restore sufficient memory, independently confirm eligibility and cost, and
+  establish isolated testing and a verifiable backup before reconciliation.
 - Database reconciliation preflight on 2026-12-30 found the linked project
   Aqar-Reliable (czfvqhepsqkgsrfnknwm). Supabase migration history reports 18
   local migrations pending, including 20261230020000 and 20261230021000.
