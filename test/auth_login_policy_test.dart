@@ -267,7 +267,8 @@ void main() {
     final src = File('lib/screens/device_management_page.dart').readAsStringSync();
     expect(src.contains('requestOtpDetailed'), isTrue);
     expect(src.contains('AuthChallengeService.verify'), isTrue);
-    expect(src.contains('pollLatestCode'), isTrue);
+    // الرمز لا يُلتقط ولا يُخزَّن تلقائياً هنا.
+    expect(src.contains('pollLatestCode'), isFalse);
     expect(src.contains('OtpPinLayout.of'), isTrue);
     expect(src.contains('otpAttemptsRemaining'), isTrue);
   });

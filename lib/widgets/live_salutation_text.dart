@@ -57,10 +57,28 @@ class _LiveSalutationTextState extends State<LiveSalutationText>
   }
 
   @override
-  Widget build(BuildContext context) => Text(
-        DashboardGreeting.partnerSalutationLine(isAr: widget.isAr),
-        maxLines: 1,
-        softWrap: false,
-        style: widget.style,
-      );
+  Widget build(BuildContext context) {
+    final morning = DashboardGreeting.nowSaudiArabia().hour < 12;
+    final size = (widget.style ?? DefaultTextStyle.of(context).style).fontSize;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            morning ? Icons.wb_sunny_rounded : Icons.nightlight_round,
+            size: (size ?? 14) * 1.1,
+            color: morning ? const Color(0xFFF59E0B) : const Color(0xFF6C7BD9),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            DashboardGreeting.partnerSalutationLine(isAr: widget.isAr),
+            maxLines: 1,
+            softWrap: false,
+            style: widget.style,
+          ),
+        ],
+      ),
+    );
+  }
 }

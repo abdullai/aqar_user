@@ -402,9 +402,9 @@ class _UserDashboardState extends State<UserDashboard>
 
   /// إظهار شريط اللوحة العلوي والسفلي أثناء التصفح باللمس.
   bool _bottomNavSlideVisible = true;
-  bool _dashboardTouchScrollActive = false;
+  final TouchScrollChrome _dashboardScrollChrome = TouchScrollChrome();
+  int _addButtonPeek = 0;
   Timer? _dashboardChromeRevealTimer;
-  DateTime? _lastChromeToggleAt;
 
   /// للضيف: عرض رقم الإصدار في شريط الرئيسية.
   String _packageVersionLine = '';
@@ -1605,7 +1605,7 @@ class _UserDashboardState extends State<UserDashboard>
       _chatReservationId = reservationId;
       _chatTitle = title;
       _dashboardChromeRevealTimer?.cancel();
-      _dashboardTouchScrollActive = false;
+      _dashboardScrollChrome.reset();
       _bottomNavSlideVisible = true;
     });
     final isRequest = mode == 'market_request' ||
@@ -6092,39 +6092,19 @@ class _UserDashboardState extends State<UserDashboard>
     if (AppKeyboardInset.isOpen(context)) {
       return false;
     }
-    if (n.metrics.axis != Axis.vertical) {
-      return false;
-    }
-
-    if (n is ScrollStartNotification) {
-      final kind = n.dragDetails?.kind;
-      _dashboardTouchScrollActive =
-          kind != null && ViewportScrollPolicy.isTouchPointerKind(kind);
-      return false;
-    }
-
-    if (n is ScrollUpdateNotification) {
-      // تجاهل تمرير التخطيط/الكيبورد — فقط سحب اللمس يُخفي الشريط.
-      if (n.dragDetails == null) return false;
-      final kind = n.dragDetails?.kind;
-      if (kind != null) {
-        _dashboardTouchScrollActive =
-            ViewportScrollPolicy.isTouchPointerKind(kind);
-      }
-      if (!_dashboardTouchScrollActive) return false;
-
-      final delta = n.scrollDelta;
-      if (delta == null) return false;
-      if (delta > 12) {
+    switch (_dashboardScrollChrome.read(n)) {
+      case ScrollChromeSignal.hide:
         _setDashboardChromeVisible(false);
-      } else if (delta < -12) {
+      case ScrollChromeSignal.show:
         _setDashboardChromeVisible(true);
-      }
-      return false;
-    }
-
-    if (n is ScrollEndNotification) {
-      _dashboardTouchScrollActive = false;
+      case ScrollChromeSignal.stopped:
+        _dashboardChromeRevealTimer?.cancel();
+        _dashboardChromeRevealTimer = Timer(
+          const Duration(milliseconds: 120),
+          () => _setDashboardChromeVisible(true),
+        );
+      case null:
+        break;
     }
     return false;
   }
@@ -6132,19 +6112,12 @@ class _UserDashboardState extends State<UserDashboard>
   void _setDashboardChromeVisible(bool visible) {
     _dashboardChromeRevealTimer?.cancel();
     if (_bottomNavSlideVisible == visible || !mounted) return;
-    final last = _lastChromeToggleAt;
-    if (last != null &&
-        DateTime.now().difference(last) < const Duration(milliseconds: 280)) {
-      return;
-    }
-    _lastChromeToggleAt = DateTime.now();
     setState(() => _bottomNavSlideVisible = visible);
   }
 
   void _showDashboardChromeImmediately() {
     _dashboardChromeRevealTimer?.cancel();
-    _dashboardTouchScrollActive = false;
-    _lastChromeToggleAt = null;
+    _dashboardScrollChrome.reset();
     if (!_bottomNavSlideVisible && mounted) {
       setState(() => _bottomNavSlideVisible = true);
     }
@@ -6571,6 +6544,7 @@ class _UserDashboardState extends State<UserDashboard>
                           _loadMyMarketSubmissions(force: true, silent: true),
                         ]);
                       } else {
+                        setState(() => _addButtonPeek++);
                         await Future.wait([
                           _loadHome(
                             force: true,
@@ -6610,7 +6584,7 @@ class _UserDashboardState extends State<UserDashboard>
             (_tabIndex == 0 || _tabIndex == 1 || _tabIndex == 2))
           Positioned.directional(
             textDirection: Directionality.of(context),
-            end: 14,
+            start: 14,
             bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
             child: IgnorePointer(
               child: Material(
@@ -7402,7 +7376,7 @@ class _UserDashboardState extends State<UserDashboard>
             if (dashboardAppBar != null)
               ClipRect(
                 child: TweenAnimationBuilder<double>(
-                  duration: const Duration(milliseconds: 260),
+                  duration: const Duration(milliseconds: 160),
                   curve: Curves.easeOutCubic,
                   tween: Tween<double>(
                     begin: 1,
@@ -7446,40 +7420,27 @@ class _UserDashboardState extends State<UserDashboard>
         ),
       ),
       floatingActionButton: _showBottomNavAddSlot &&
-              (useSideNav || !_bottomNavSlideVisible) &&
               MediaQuery.viewInsetsOf(context).bottom < 80 &&
               !_showDashboardOnboarding &&
               !_savedSearchesOpen &&
               !_shortsRouteOpen &&
               !_dashboardMapRouteOpen &&
-              !bodyNavCanPop &&
-              _tabIndex == 0
-          ? Builder(
-              builder: (_) {
-                final unreadPhotoAlerts = _notifications.where((row) {
-                  final type = (row['type'] ?? '').toString().toLowerCase();
-                  return (type.contains('photo') ||
-                          type.contains('photographer')) &&
-                      MarketingFlowService.countsForInboxUnreadBadge(row);
-                }).length;
-                final addIcon = Badge(
-                  isLabelVisible: unreadPhotoAlerts > 0,
-                  backgroundColor: cs.error,
-                  textColor: cs.onError,
-                  label: Text(
-                      unreadPhotoAlerts > 99 ? '99+' : '$unreadPhotoAlerts'),
-                  child: const Icon(Icons.add_rounded, size: 28),
-                );
-                return FloatingActionButton(
-                  tooltip:
-                      _isArabic ? 'إضافة / إتمام صفقة' : 'Add / Complete deal',
-                  onPressed: () {
-                    AppHaptics.medium();
-                    _openCenterPlus();
-                  },
-                  backgroundColor: cs.primary,
-                  foregroundColor: cs.onPrimary,
-                  child: addIcon,
+              !bodyNavCanPop
+          ? SmartAddButton(
+              isAr: _isArabic,
+              wide: useSideNav,
+              tucked: !_bottomNavSlideVisible,
+              peekToken: (_tabIndex, _addButtonPeek),
+              badgeCount: _notifications.where((row) {
+                final type = (row['type'] ?? '').toString().toLowerCase();
+                return (type.contains('photo') ||
+                        type.contains('photographer')) &&
+                    MarketingFlowService.countsForInboxUnreadBadge(row);
+              }).length,
+              onPressed: () {
+                AppHaptics.medium();
+                unawaited(
+                  _isGuest ? _guestOpenCenterPlusFlow() : _openCenterPlus(),
                 );
               },
             )
@@ -7489,7 +7450,7 @@ class _UserDashboardState extends State<UserDashboard>
               ? null
               : ClipRect(
                   child: TweenAnimationBuilder<double>(
-                    duration: const Duration(milliseconds: 260),
+                    duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
                     tween: Tween<double>(
                       begin: 1,
@@ -7870,6 +7831,7 @@ class _UserDashboardState extends State<UserDashboard>
     switch (slots[i]) {
       case DashboardBottomSlot.home:
         goTab(0);
+        setState(() => _addButtonPeek++);
         _scrollHomeFeedToTop();
         break;
       case DashboardBottomSlot.shorts:

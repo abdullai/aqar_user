@@ -1,7 +1,52 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import '../platform/viewport_scroll_policy.dart';
+
+enum ScrollChromeSignal { hide, show, stopped }
+
+/// حكم موحّد لإخفاء الأشرطة: سحب اللمس فقط (الماوس لا يحرّكها)، وتتراكم
+/// المسافة فلا يهم بطء السحب أو حساسية الشاشة.
+class TouchScrollChrome {
+  static const double slop = 10;
+
+  bool _touch = false;
+  double _travel = 0;
+
+  void reset() {
+    _touch = false;
+    _travel = 0;
+  }
+
+  ScrollChromeSignal? read(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return null;
+
+    if (n is ScrollStartNotification) {
+      final kind = n.dragDetails?.kind;
+      _touch = kind != null && ViewportScrollPolicy.isTouchPointerKind(kind);
+      _travel = 0;
+    } else if (n is ScrollUpdateNotification) {
+      final drag = n.dragDetails;
+      // القصور الذاتي وتصحيحات التخطيط والارتداد لا تغيّر القرار.
+      if (drag == null || n.metrics.outOfRange) return null;
+      final kind = drag.kind;
+      if (kind != null) {
+        _touch = ViewportScrollPolicy.isTouchPointerKind(kind);
+      }
+      final delta = n.scrollDelta ?? 0;
+      if (!_touch || delta == 0) return null;
+      if (delta.sign != _travel.sign) _travel = 0;
+      _travel += delta;
+      if (_travel >= slop) return ScrollChromeSignal.hide;
+      if (_travel <= -slop) return ScrollChromeSignal.show;
+    } else if (n is ScrollEndNotification && _touch) {
+      reset();
+      return ScrollChromeSignal.stopped;
+    }
+    return null;
+  }
+}
 
 /// إظهار/إخفاء شريط سفلي (أو علوي) عند التمرير — سريع وذكي مع إظهار عند التوقف.
 class ScrollDrivenBarVisibility extends StatefulWidget {
@@ -10,15 +55,13 @@ class ScrollDrivenBarVisibility extends StatefulWidget {
     required this.child,
     required this.bar,
     this.enabled = true,
-    this.hideDeltaThreshold = 8,
-    this.showDelayOnStop = const Duration(milliseconds: 230),
-    this.slideDuration = const Duration(milliseconds: 180),
+    this.showDelayOnStop = const Duration(milliseconds: 120),
+    this.slideDuration = const Duration(milliseconds: 150),
   });
 
   final Widget child;
   final Widget bar;
   final bool enabled;
-  final double hideDeltaThreshold;
   final Duration showDelayOnStop;
   final Duration slideDuration;
 
@@ -29,7 +72,7 @@ class ScrollDrivenBarVisibility extends StatefulWidget {
 
 class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
   bool _visible = true;
-  bool _touchScrollActive = false;
+  final TouchScrollChrome _chrome = TouchScrollChrome();
   Timer? _revealTimer;
 
   @override
@@ -52,38 +95,17 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
 
   bool _onScroll(ScrollNotification n) {
     if (!widget.enabled || !mounted) return false;
-
-    if (n.metrics.axis != Axis.vertical) return false;
-
-    if (n is ScrollStartNotification) {
-      final kind = n.dragDetails?.kind;
-      _touchScrollActive = kind == PointerDeviceKind.touch ||
-          kind == PointerDeviceKind.stylus ||
-          kind == PointerDeviceKind.invertedStylus;
-      return false;
-    }
-
-    if (n is ScrollUpdateNotification) {
-      final kind = n.dragDetails?.kind;
-      if (kind != null) {
-        _touchScrollActive = kind == PointerDeviceKind.touch ||
-            kind == PointerDeviceKind.stylus ||
-            kind == PointerDeviceKind.invertedStylus;
-      }
-      if (!_touchScrollActive) return false;
-
-      final d = n.scrollDelta;
-      if (d == null) return false;
-      if (d > widget.hideDeltaThreshold) {
+    switch (_chrome.read(n)) {
+      case ScrollChromeSignal.hide:
         _revealTimer?.cancel();
         _setVisible(false);
-      } else if (d < -widget.hideDeltaThreshold) {
+      case ScrollChromeSignal.show:
         _revealTimer?.cancel();
         _setVisible(true);
-      }
-    } else if (n is ScrollEndNotification && _touchScrollActive) {
-      _touchScrollActive = false;
-      _scheduleReveal();
+      case ScrollChromeSignal.stopped:
+        _scheduleReveal();
+      case null:
+        break;
     }
     return false;
   }
@@ -108,58 +130,5 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
         ),
       ],
     );
-  }
-}
-
-/// مزوّد حالة لإخفاء [Scaffold.bottomNavigationBar] داخل جسم واحد.
-mixin ScrollDrivenBottomNavMixin<T extends StatefulWidget> on State<T> {
-  bool bottomNavSlideVisible = true;
-  Timer? _bottomNavRevealTimer;
-
-  static const Duration kBottomNavSlideDuration = Duration(milliseconds: 130);
-
-  @override
-  void dispose() {
-    _bottomNavRevealTimer?.cancel();
-    super.dispose();
-  }
-
-  bool handleScrollForBottomNav(
-    ScrollNotification n, {
-    bool enabled = false,
-    double hideThreshold = 6,
-  }) {
-    if (!enabled || !mounted) return false;
-
-    if (n is ScrollUpdateNotification) {
-      final d = n.scrollDelta;
-      if (d == null) return false;
-      if (d > hideThreshold) {
-        _bottomNavRevealTimer?.cancel();
-        if (bottomNavSlideVisible) {
-          setState(() => bottomNavSlideVisible = false);
-        }
-      } else if (d < -hideThreshold) {
-        _bottomNavRevealTimer?.cancel();
-        if (!bottomNavSlideVisible) {
-          setState(() => bottomNavSlideVisible = true);
-        }
-      }
-    } else if (n is ScrollEndNotification) {
-      _bottomNavRevealTimer?.cancel();
-      _bottomNavRevealTimer = Timer(const Duration(milliseconds: 60), () {
-        if (mounted && !bottomNavSlideVisible) {
-          setState(() => bottomNavSlideVisible = true);
-        }
-      });
-    }
-    return false;
-  }
-
-  void showBottomNavImmediately() {
-    _bottomNavRevealTimer?.cancel();
-    if (!bottomNavSlideVisible) {
-      setState(() => bottomNavSlideVisible = true);
-    }
   }
 }

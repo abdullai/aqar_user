@@ -1,5 +1,21 @@
 # Subscription work progress
 
+## 2026-12-30 | Floating add button, touch scroll bars, test repairs
+
+- The add button had been limited to Home with the bottom bar hidden. It now
+  floats above the bar on Home, my page, my ads/requests and my desk, shows its
+  label on each Home visit or refresh, then collapses, and tucks to the edge
+  while scrolling. Guests get the guest add flow.
+- Top and bottom bars use one touch-only rule (`TouchScrollChrome`): 10 px of
+  accumulated drag hides, reverse drag or stop shows; mouse never moves them.
+- Gifts: sun/moon beside the greeting; themed progress, sheets, menus,
+  tooltips.
+- Fixed: a corrupt image in shorts export threw `RangeError`. Updated two stale
+  tests (OTP auto-capture removal; selected-offer requests stay on Home).
+- Checked: analyze on changed files (no issues); full suite 394/397 before the
+  three repairs, affected files 35/35 after. No migration.
+- Unverified: no device or browser click-through.
+
 ## 2026-12-30 | Membership tiers, password affixes, greeting, shorts authors
 
 - Migration `20261230090000_partner_membership.sql` applied to the linked

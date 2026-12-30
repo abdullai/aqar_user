@@ -60,7 +60,13 @@ abstract final class ShortsBrandedExport {
     required String brandLine,
     required String idLine,
   }) {
-    final decoded = im.decodeImage(raw);
+    final im.Image? decoded;
+    try {
+      decoded = im.decodeImage(raw);
+    } catch (_) {
+      // المكتبة ترمي RangeError على الملفات التالفة بدل إرجاع null.
+      throw const FormatException('Unsupported image');
+    }
     if (decoded == null) {
       throw const FormatException('Unsupported image');
     }

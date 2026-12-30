@@ -68,15 +68,10 @@ mixin MarketingStateMixin on State<UserDashboard> {
     return _middleNavDeskLike;
   }
 
-  /// مدخل + يبقى متاحاً للوصول إلى خدمات التصوير؛ خيارات الإعلان/الطلب
-  /// نفسها تظل محكومة بصلاحيات الحساب.
-  bool get _showBottomNavAddSlot {
-    if (_overlayNavDepth > 0 ||
-        (_tabIndex != 0 && _tabIndex != 1 && _tabIndex != 2)) {
-      return false;
-    }
-    return true;
-  }
+  /// زر «إضافة» العائم: في التبويبات التي يُنشأ منها محتوى (الرئيسية، صفحتي،
+  /// طلباتي/إعلاناتي، إدارتي)؛ خيارات النافذة تظل محكومة بصلاحيات الحساب.
+  bool get _showBottomNavAddSlot =>
+      _overlayNavDepth == 0 && const {0, 1, 2, 5}.contains(_tabIndex);
 
   /// هل يُستخدم زر «إدارتي» كلوحة (مكتب/مسوّق/معلن فردي) — يظهر الآن كتبويب منفصل عن +.
   bool get _middleNavDeskLike {

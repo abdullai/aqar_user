@@ -503,9 +503,41 @@ class AppTheme {
       );
     }
 
+    final corner = BorderRadius.circular(14);
     return base.copyWith(
       textTheme: strengthenTheme(base.textTheme),
       primaryTextTheme: strengthenTheme(base.primaryTextTheme),
+      progressIndicatorTheme: base.progressIndicatorTheme.copyWith(
+        strokeCap: StrokeCap.round,
+        linearTrackColor: cs.primary.withValues(alpha: 0.14),
+      ),
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      popupMenuTheme: base.popupMenuTheme.copyWith(
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: corner,
+          side: BorderSide(color: accent.withValues(alpha: 0.25)),
+        ),
+      ),
+      tooltipTheme: base.tooltipTheme.copyWith(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: cs.inverseSurface.withValues(alpha: 0.94),
+          borderRadius: corner,
+        ),
+        textStyle: _tajawal(
+          color: cs.onInverseSurface,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+        ),
+      ),
     );
   }
 

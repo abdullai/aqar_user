@@ -118,7 +118,7 @@ void main() {
     });
   });
 
-  test('completed or selected requests are excluded from public home', () {
+  test('only completed requests leave public home; a selected offer stays', () {
     final completed = request(
       id: 'completed',
       createdAt: DateTime.utc(2026, 10, 12),
@@ -144,7 +144,7 @@ void main() {
     );
     expect(
       ListingPermissionsHelper.shouldShowMarketRequestWithoutDeal(selected),
-      isFalse,
+      isTrue,
     );
   });
 }

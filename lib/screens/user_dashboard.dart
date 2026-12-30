@@ -123,6 +123,8 @@ import '../widgets/deal_clasp_icon.dart';
 import '../widgets/login_known_user_hero.dart';
 import '../widgets/live_salutation_text.dart';
 import '../widgets/partner_membership_card.dart';
+import '../widgets/smart_add_button.dart';
+import '../core/navigation/scroll_driven_bar_visibility.dart';
 import '../core/session/dashboard_greeting_cache.dart';
 import '../core/motion/app_motion_widgets.dart';
 import '../core/config/app_config.dart' show AppConfig, AppLayout;
