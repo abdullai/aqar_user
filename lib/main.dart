@@ -1604,11 +1604,30 @@ class _AqarUserAppState extends State<AqarUserApp> with WidgetsBindingObserver {
                           return ContractVerifyPage(
                             contractId: contractId.trim(),
                             lang: resolvedLang,
-                            verifyToken: verifyToken.trim().isEmpty
+                              verifyToken: verifyToken.trim().isEmpty
                                 ? null
                                 : verifyToken.trim(),
                           );
                         },
+                        // لوحة تشغيل ويندوز لا تفتح صفحات السوق أو فرق الحسابات.
+                        if (kIsOpsDesktopSurface)
+                          for (final name in [
+                            '/accountTypeSetup',
+                            '/verificationRequest',
+                            AppRoutes.ownerRequests,
+                            AppRoutes.marketerDashboard,
+                            AppRoutes.photographerHub,
+                            AppRoutes.photographerJoin,
+                            AppRoutes.marketInsights,
+                            AppRoutes.orgTeamManagement,
+                            AppRoutes.orgMonitoring,
+                            AppRoutes.createListingRequest,
+                            AppRoutes.listingRequestStatus,
+                            AppRoutes.ownerOffers,
+                            AppRoutes.submitOffer,
+                            AppRoutes.submitPermits,
+                          ])
+                            name: (_) => const _DropToHome(),
                       },
                     );
                   },

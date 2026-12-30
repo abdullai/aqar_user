@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/utils/date_helper.dart';
 import '../core/utils/users_profiles_safe_select.dart';
+import '../shared/core/app_flags.dart';
 import 'auth_service.dart';
 
 /// مؤسسة / فريق للمكاتب والمؤسسات والشركات العقارية.
@@ -1030,6 +1031,8 @@ class OrgTeamService {
   }
 
   Future<bool> isPlatformStaffUser() async {
+    // لا أدوات منصة داخل إدارة فريق الحساب على الجوال أو الويب.
+    if (!kIsOpsDesktopSurface) return false;
     try {
       final raw = await _sb.rpc('is_platform_staff');
       return raw == true;

@@ -23,6 +23,7 @@ import '../services/compliance_legal_service.dart';
 import '../services/org_team_service.dart';
 import '../services/user_install_session_service.dart';
 import '../services/account_management_service.dart';
+import '../shared/core/app_flags.dart';
 import 'change_password_screen.dart';
 import 'fal_renewal_gate_screen.dart';
 import 'legal_terms_acceptance_screen.dart';
@@ -516,6 +517,7 @@ class _PostAuthShellState extends State<PostAuthShell>
       platformBan: _platformBan,
       complianceDeferredOnWeb: _complianceDeferredOnWeb,
       profileEnrollmentDeferred: _profileEnrollmentDeferred,
+      opsSurface: kIsOpsDesktopSurface,
     );
 
     if (step == PostAuthShellStep.ready ||

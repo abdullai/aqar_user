@@ -491,6 +491,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
   int _searchGeneration = 0;
   String? _loadedUser;
   bool _pollingDesk = false;
+  bool _verifyFailed = false;
   String _dest = '';
   Map<String, dynamic> _profile = const {'ok': false, 'is_staff': false};
   Map<String, bool> _notificationProposalCaps = const {};
@@ -588,11 +589,13 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     }
     _userQ.addListener(_onUserQueryChanged);
     unawaited(_load());
+    var tick = 0;
     _poll = Timer.periodic(const Duration(seconds: 8), (_) async {
       if (!_isStaff || _pollingDesk || _loading) return;
       _pollingDesk = true;
       try {
-        await _load(quiet: true);
+        // القوائم (الفريق/الدليل/التدقيق/العروض/الحملات) كل ~32 ثانية.
+        await _load(quiet: true, lists: ++tick % 4 == 0);
       } finally {
         _pollingDesk = false;
       }
@@ -679,7 +682,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool quiet = false}) async {
+  Future<void> _load({bool quiet = false, bool lists = false}) async {
     if (!mounted || (quiet && _loading)) return;
     final auth = Supabase.instance.client.auth;
     final uid = auth.currentUser?.id;
@@ -691,6 +694,9 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     if (!quiet && mounted) setState(() => _loading = true);
     final p = await _acct.myStaffProfile();
     if (!current()) return;
+    // فشل الشبكة ليس سحباً للصلاحية: أبقِ اللوحة وأعد المحاولة في الدورة التالية.
+    if (p['ok'] != true && quiet) return;
+    _verifyFailed = p['ok'] != true;
     final access = StaffDeskAccess(p);
     final changed = !access.sameScope(StaffDeskAccess(_profile));
     if (changed) {
@@ -701,7 +707,7 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
         _chimeReady = false;
       });
     }
-    final refreshLists = !quiet || changed;
+    final refreshLists = !quiet || changed || lists;
     final market = await _acct.myMarketProfile();
     if (!current()) return;
     var complaints = <SupportTicketRow>[];
@@ -4409,66 +4415,106 @@ class _PlatformStaffDeskScreenState extends State<PlatformStaffDeskScreen> {
     final hello = name == l10n.opsDeskDeniedHelloGuest
         ? l10n.opsDeskDeniedHelloGuest
         : l10n.opsDeskDeniedHello(name);
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            appGlyph(Icons.handshake_outlined),
-            size: 64,
-            color: Theme.of(context).colorScheme.primary,
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CircleAvatar(
+                    radius: 36,
+                    backgroundColor: cs.primaryContainer,
+                    child: Icon(
+                      appGlyph(_verifyFailed
+                          ? Icons.wifi_off_rounded
+                          : Icons.lock_outline_rounded),
+                      size: 36,
+                      color: cs.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    hello,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w900),
+                  ),
+                  if (!_verifyFailed) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Text(
+                    _verifyFailed
+                        ? (_isAr
+                            ? 'تعذّر التحقق من صلاحيتك. تأكد من الاتصال ثم أعد المحاولة.'
+                            : 'We could not verify your access. Check the connection and retry.')
+                        : l10n.opsDeskDeniedPolite,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        height: 1.5, fontWeight: FontWeight.w600),
+                  ),
+                  if (!_verifyFailed) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _isAr
+                          ? 'إن كنت من موظفي المنصة فراجع مدير المنصة لتفعيل صلاحيتك، ثم اضغط إعادة التحقق.'
+                          : 'If you are platform staff, ask the platform manager to activate your access, then check again.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          height: 1.4, fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                  const SizedBox(height: 22),
+                  if (!_verifyFailed) ...[
+                    FilledButton.icon(
+                      onPressed: () =>
+                          unawaited(_openExternal(AppBranding.websiteUrl)),
+                      icon: Icon(appGlyph(Icons.language_rounded)),
+                      label: Text(l10n.opsDeskOpenWeb),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_load()),
+                    icon: Icon(appGlyph(Icons.refresh_rounded)),
+                    label: Text(_isAr ? 'إعادة التحقق' : 'Check again'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(
+                      _openExternal('mailto:${AppBranding.supportEmail}'),
+                    ),
+                    icon: Icon(appGlyph(Icons.support_agent_outlined)),
+                    label: Text(_isAr ? 'مراسلة المنصة' : 'Contact platform'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => unawaited(_logout()),
+                    child: Text(l10n.logoutLabel),
+                  ),
+                  TextButton(
+                    onPressed: () => unawaited(_exitDenied()),
+                    child: Text(l10n.opsDeskExit),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            hello,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            l10n.opsDeskDeniedPolite,
-            textAlign: TextAlign.center,
-            style: const TextStyle(height: 1.45, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.opsDeskDeniedBody,
-            textAlign: TextAlign.center,
-            style: const TextStyle(height: 1.4, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: () => unawaited(_openExternal(AppBranding.websiteUrl)),
-            icon: Icon(appGlyph(Icons.language_rounded)),
-            label: Text(l10n.opsDeskOpenWeb),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => unawaited(_openExternal(AppBranding.websiteUrl)),
-            icon: Icon(appGlyph(Icons.smartphone_rounded)),
-            label: Text(l10n.opsDeskOpenMobile),
-          ),
-          const SizedBox(height: 16),
-          TextButton(
-            onPressed: () => unawaited(_logout()),
-            child: Text(l10n.logoutLabel),
-          ),
-          TextButton(
-            onPressed: () => unawaited(_exitDenied()),
-            child: Text(l10n.opsDeskExit),
-          ),
-        ],
+        ),
       ),
     );
   }

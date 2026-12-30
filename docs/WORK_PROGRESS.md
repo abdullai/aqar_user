@@ -1,5 +1,18 @@
 # Subscription work progress
 
+## 2026-12-30 | Profile privilege protection and role separation
+
+- `20261230070000_protect_profile_privileges.sql` passed eight cases on a local
+  schema copy and was applied to production with approval.
+- App: platform tools and notification navigation follow the ops surface;
+  market gates skip it; desk lists refresh about every 32 seconds; a failed
+  staff check no longer drops staff to the refusal screen, which now offers
+  retry and contact actions. Staff on web/mobile remain ordinary users.
+- Targeted `dart analyze` was clean before the last desk screen edit; that edit
+  was only parsed locally (low memory) and relies on the CI web build.
+- Unverified: device testing on Windows, mobile and web.
+- Next: build the Windows desktop app and test with staff and market accounts.
+
 ## 2026-12-30 | Broken database functions repaired
 
 - `20261230060000_fix_broken_functions.sql` passed runtime calls on a

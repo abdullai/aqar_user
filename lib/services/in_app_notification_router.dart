@@ -14,6 +14,7 @@ import '../screens/subscriptions/subscriptions_root_screen.dart';
 import 'in_app_notification_hub.dart';
 import 'marketing_flow_service.dart';
 import '../widgets/property_viewing_panel.dart';
+import '../shared/core/app_flags.dart';
 
 /// توجيه موحّد عالمي من صف `in_app_notifications` — أي شاشة في التطبيق تستخدم [open] فقط.
 class InAppNotificationRouter {
@@ -104,6 +105,8 @@ class InAppNotificationRouter {
     if (markAsRead) {
       await markRead(row);
     }
+    // سطح تشغيل المنصة لا يفتح شاشات السوق من الإشعارات.
+    if (kIsOpsDesktopSurface || !context.mounted) return;
 
     final enriched = InAppNotificationCatalog.enrichedRowForNavigation(
       Map<String, dynamic>.from(row),

@@ -48,6 +48,7 @@ import '../models/property.dart';
 import '../navigation/chat_inbox_launch.dart';
 import '../navigation/chat_navigation.dart';
 import '../services/guest_session_bridge.dart';
+import '../shared/core/app_flags.dart';
 import '../services/guest_unlock_service.dart';
 import '../services/listing_payment_service.dart';
 import '../services/marketing_flow_service.dart';
@@ -2685,18 +2686,15 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   Future<void> _loadPlatformStaff() async {
-    if (_isGuest || widget.currentUserId.trim().isEmpty) {
+    // أدوات المنصة على سطح تشغيل ويندوز فقط؛ على الجوال والويب الموظف مستخدم عادي.
+    if (!kIsOpsDesktopSurface ||
+        _isGuest ||
+        widget.currentUserId.trim().isEmpty) {
       if (mounted) setState(() => _platformStaff = false);
       return;
     }
     try {
-      final row = await _sb
-          .from('users_profiles')
-          .select('platform_staff')
-          .eq('user_id', widget.currentUserId.trim())
-          .maybeSingle();
-      final v = row?['platform_staff'];
-      final ok = v == true || '${v ?? ''}'.toLowerCase() == 'true';
+      final ok = await _sb.rpc('is_platform_staff') == true;
       if (mounted) setState(() => _platformStaff = ok);
     } catch (_) {
       if (mounted) setState(() => _platformStaff = false);

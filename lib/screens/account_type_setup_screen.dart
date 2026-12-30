@@ -55,7 +55,7 @@ class _AccountTypeSetupScreenState extends State<AccountTypeSetupScreen> {
     try {
       await AccountTypeService.setAccountType(
         accountType: type,
-        verificationStatus: 'none',
+        verificationStatus: 'unverified',
       );
       if (!mounted) return;
       setState(() {

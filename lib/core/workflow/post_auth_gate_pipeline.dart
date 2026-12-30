@@ -77,12 +77,23 @@ abstract final class PostAuthGatePipeline {
     Map<String, dynamic>? platformBan,
     bool complianceDeferredOnWeb = false,
     bool profileEnrollmentDeferred = false,
+    bool opsSurface = false,
   }) {
     if (loading) return PostAuthShellStep.checkingLoading;
     if (showTerms && legal != null) return PostAuthShellStep.legalTerms;
     if (needPassword) return PostAuthShellStep.mandatoryPassword;
     if (deviceBlocked) return PostAuthShellStep.deviceLimitBlocked;
     if (!deviceReady) return PostAuthShellStep.deviceRegistering;
+
+    final banned = platformBan != null &&
+        platformBan.isNotEmpty &&
+        platformBan['blocks_app'] != false;
+    // لوحة تشغيل المنصة لا تخضع لبوابات السوق (فال/توقيع/اكتمال الملف/انضمام).
+    if (opsSurface) {
+      return banned
+          ? PostAuthShellStep.platformAccountSuspended
+          : PostAuthShellStep.ready;
+    }
 
     if (complianceRow == null) {
       // ويب: لا نحجب اللوحة أبداً بسبب فشل/تأخر تحميل الامتثال — يُعاد المحاولة في الخلفية.
@@ -95,11 +106,7 @@ abstract final class PostAuthGatePipeline {
       return PostAuthShellStep.profileRecordMissing;
     }
 
-    if (platformBan != null &&
-        platformBan.isNotEmpty &&
-        platformBan['blocks_app'] != false) {
-      return PostAuthShellStep.platformAccountSuspended;
-    }
+    if (banned) return PostAuthShellStep.platformAccountSuspended;
 
     final joinRid = (pendingOrgJoin?['request_id'] ?? '').toString().trim();
     if (joinRid.isNotEmpty) {
