@@ -4526,8 +4526,9 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                 .uploadBinary(
                   path,
                   sealed.bytes,
+                  // الاسم فريد، وupsert يتطلب صلاحية قراءة على التخزين فيُرفض بـ 403.
                   fileOptions: FileOptions(
-                    upsert: true,
+                    upsert: false,
                     contentType: sealed.mime,
                   ),
                 )
@@ -4538,6 +4539,15 @@ class _AddPropertyPageState extends State<AddPropertyPage> {
                 .add((bytes: sealed.bytes, sha256: sealed.sha256Hex));
             uploaded = true;
           } catch (e) {
+            // انتهت مهلة المحاولة السابقة لكن الملف وصل فعلاً.
+            if (ListingStoragePaths.looksLikeAlreadyUploaded(e)) {
+              paths.add(path);
+              hashes.add(sealed.sha256Hex);
+              sealedForSimilarity
+                  .add((bytes: sealed.bytes, sha256: sealed.sha256Hex));
+              uploaded = true;
+              continue;
+            }
             lastErr = e;
             if (ListingStoragePaths.looksLikePermissionDenied(e)) {
               break;

@@ -11,6 +11,28 @@ enum ScrollChromeSignal { hide, show, stopped }
 class TouchScrollChrome {
   static const double slop = 10;
 
+  /// أكبر من ارتفاع الشريطين معاً؛ القائمة الأقصر لا تُخفي حتى لا تعلق مخفية.
+  static const double minScrollableToHide = 200;
+
+  static const Duration revealDelay = Duration(milliseconds: 220);
+  static const Duration slide = Duration(milliseconds: 200);
+
+  /// يُزيح موضع التمرير مع تغيّر ارتفاع الشريط العلوي فيبقى المحتوى ثابتاً
+  /// على الشاشة بلا قفزة.
+  static void keepContentStill(ScrollPosition? position, double delta) {
+    if (position == null ||
+        delta == 0 ||
+        position.context.notificationContext?.mounted != true ||
+        !position.hasPixels ||
+        !position.hasContentDimensions) {
+      return;
+    }
+    final room = position.minScrollExtent - position.pixels;
+    final applied = delta < 0 && delta < room ? room : delta;
+    if (delta < 0 && applied > 0) return;
+    position.correctBy(applied);
+  }
+
   bool _touch = false;
   double _travel = 0;
 
@@ -29,7 +51,12 @@ class TouchScrollChrome {
     } else if (n is ScrollUpdateNotification) {
       final drag = n.dragDetails;
       // القصور الذاتي وتصحيحات التخطيط والارتداد لا تغيّر القرار.
-      if (drag == null || n.metrics.outOfRange) return null;
+      if (drag == null) return null;
+      if (n.metrics.outOfRange) {
+        return _touch && n.metrics.pixels < n.metrics.minScrollExtent
+            ? ScrollChromeSignal.show
+            : null;
+      }
       final kind = drag.kind;
       if (kind != null) {
         _touch = ViewportScrollPolicy.isTouchPointerKind(kind);
@@ -38,10 +65,21 @@ class TouchScrollChrome {
       if (!_touch || delta == 0) return null;
       if (delta.sign != _travel.sign) _travel = 0;
       _travel += delta;
-      if (_travel >= slop) return ScrollChromeSignal.hide;
+      final scrollable =
+          n.metrics.maxScrollExtent - n.metrics.minScrollExtent;
+      if (_travel >= slop && scrollable > minScrollableToHide) {
+        return ScrollChromeSignal.hide;
+      }
       if (_travel <= -slop) return ScrollChromeSignal.show;
+    } else if (n is OverscrollNotification) {
+      // سحب للأسفل من أعلى القائمة يُظهر الأشرطة دائماً.
+      if (n.dragDetails != null && n.overscroll < 0 && _touch) {
+        return ScrollChromeSignal.show;
+      }
     } else if (n is ScrollEndNotification && _touch) {
       reset();
+      // في آخر القائمة تبقى مخفية حتى لا تغطي أزرار آخر بطاقة.
+      if (n.metrics.extentAfter < 1 && n.metrics.extentBefore > 0) return null;
       return ScrollChromeSignal.stopped;
     }
     return null;
@@ -55,8 +93,8 @@ class ScrollDrivenBarVisibility extends StatefulWidget {
     required this.child,
     required this.bar,
     this.enabled = true,
-    this.showDelayOnStop = const Duration(milliseconds: 120),
-    this.slideDuration = const Duration(milliseconds: 150),
+    this.showDelayOnStop = TouchScrollChrome.revealDelay,
+    this.slideDuration = TouchScrollChrome.slide,
   });
 
   final Widget child;
@@ -95,6 +133,7 @@ class _ScrollDrivenBarVisibilityState extends State<ScrollDrivenBarVisibility> {
 
   bool _onScroll(ScrollNotification n) {
     if (!widget.enabled || !mounted) return false;
+    if (n is ScrollStartNotification) _revealTimer?.cancel();
     switch (_chrome.read(n)) {
       case ScrollChromeSignal.hide:
         _revealTimer?.cancel();

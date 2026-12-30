@@ -111,7 +111,7 @@ class _PhotographerJoinPageState extends State<PhotographerJoinPage> {
       await Supabase.instance.client.storage.from('property-images').uploadBinary(
             path,
             bytes,
-            fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'),
+            fileOptions: const FileOptions(contentType: 'image/jpeg'),
           );
       if (!mounted) return;
       setState(() => _certs.add(path));

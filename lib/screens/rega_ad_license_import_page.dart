@@ -762,14 +762,15 @@ class _RegaManualLicenseDialogState extends State<_RegaManualLicenseDialog> {
                       setState(() => _uploading = true);
                       try {
                         final bytes = await f.readAsBytes();
-                        final path = 'rega-manual/${const Uuid().v4()}.jpg';
+                        final owner = Supabase
+                            .instance.client.auth.currentUser?.id;
+                        final path = '$owner/rega-manual/${const Uuid().v4()}.jpg';
                         await Supabase.instance.client.storage
                             .from('property-images')
                             .uploadBinary(
                               path,
                               bytes,
                               fileOptions: const FileOptions(
-                                upsert: true,
                                 contentType: 'image/jpeg',
                               ),
                             );

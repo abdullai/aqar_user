@@ -1954,8 +1954,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await _sb.storage.from('property-images').uploadBinary(
             path,
             bytes,
-            fileOptions:
-                const FileOptions(upsert: true, contentType: 'image/jpeg'),
+            fileOptions: const FileOptions(contentType: 'image/jpeg'),
           );
       final url = _sb.storage.from('property-images').getPublicUrl(path);
       final cap = _tc.text.trim();

@@ -1,5 +1,20 @@
 # Subscription work progress
 
+## 2026-12-30 | Bars over last card, calm reveal, publish upload failure
+
+- Bottom bar re-appeared at the end of a list and clipped the last card's
+  buttons; it now stays hidden there (the add button slides away too) and
+  returns on reverse scroll. Short lists never hide it.
+- Top bar no longer pushes content: scroll offset is corrected per frame.
+  Visibility uses notifiers, so the dashboard is not rebuilt on each toggle.
+- Publish failed with "could not upload to storage": `upsert: true` needs a
+  storage SELECT policy that does not exist. Unique-name uploads no longer
+  upsert. Reproduced and confirmed on the local test database.
+- **Pending migration** `20261230100000_storage_own_media_access.sql` (not
+  applied to production): needed for replacing the profile photo, occasion
+  theme images and photographer uploads. Publishing does not depend on it.
+- Unverified: no device click-through; real publish from a phone.
+
 ## 2026-12-30 | Floating add button, touch scroll bars, test repairs
 
 - The add button had been limited to Home with the bottom bar hidden. It now

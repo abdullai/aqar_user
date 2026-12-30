@@ -191,10 +191,7 @@ class _PhotographerDeliverPageState extends State<PhotographerDeliverPage> {
             .uploadBinary(
               path,
               bytes,
-              fileOptions: const FileOptions(
-                upsert: true,
-                contentType: 'image/jpeg',
-              ),
+              fileOptions: const FileOptions(contentType: 'image/jpeg'),
             );
         paths.add(path);
       }
@@ -209,7 +206,6 @@ class _PhotographerDeliverPageState extends State<PhotographerDeliverPage> {
               videoPath,
               video,
               fileOptions: FileOptions(
-                upsert: true,
                 contentType: _guessVideoMime(_videoExt),
               ),
             );

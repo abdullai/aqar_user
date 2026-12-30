@@ -401,8 +401,12 @@ class _UserDashboardState extends State<UserDashboard>
   String? _nestedShellTitle;
 
   /// إظهار شريط اللوحة العلوي والسفلي أثناء التصفح باللمس.
-  bool _bottomNavSlideVisible = true;
+  /// مُنبّهات حتى لا يُعاد بناء اللوحة كاملة مع كل إخفاء/إظهار.
+  final ValueNotifier<bool> _dashboardChromeVisible = ValueNotifier(true);
+  final ValueNotifier<bool> _dashboardListAtEnd = ValueNotifier(false);
   final TouchScrollChrome _dashboardScrollChrome = TouchScrollChrome();
+  ScrollPosition? _chromeScrollPosition;
+  double _topBarFactor = 1;
   int _addButtonPeek = 0;
   Timer? _dashboardChromeRevealTimer;
 
@@ -1599,14 +1603,12 @@ class _UserDashboardState extends State<UserDashboard>
       return;
     }
 
+    _showDashboardChromeImmediately();
     setState(() {
       _chatMode = mode;
       _chatPropertyId = propertyId;
       _chatReservationId = reservationId;
       _chatTitle = title;
-      _dashboardChromeRevealTimer?.cancel();
-      _dashboardScrollChrome.reset();
-      _bottomNavSlideVisible = true;
     });
     final isRequest = mode == 'market_request' ||
         kind == ConversationKind.marketRequest ||
@@ -6092,6 +6094,21 @@ class _UserDashboardState extends State<UserDashboard>
     if (AppKeyboardInset.isOpen(context)) {
       return false;
     }
+    final metrics = n.metrics;
+    if (metrics.axis == Axis.vertical) {
+      if (n is ScrollStartNotification) {
+        _dashboardChromeRevealTimer?.cancel();
+      }
+      if (n is ScrollUpdateNotification || n is ScrollEndNotification) {
+        final scrollContext = n.context;
+        if (scrollContext != null) {
+          _chromeScrollPosition = Scrollable.maybeOf(scrollContext)?.position;
+        }
+        _dashboardListAtEnd.value =
+            metrics.maxScrollExtent > metrics.minScrollExtent &&
+                metrics.extentAfter < 1;
+      }
+    }
     switch (_dashboardScrollChrome.read(n)) {
       case ScrollChromeSignal.hide:
         _setDashboardChromeVisible(false);
@@ -6100,7 +6117,7 @@ class _UserDashboardState extends State<UserDashboard>
       case ScrollChromeSignal.stopped:
         _dashboardChromeRevealTimer?.cancel();
         _dashboardChromeRevealTimer = Timer(
-          const Duration(milliseconds: 120),
+          TouchScrollChrome.revealDelay,
           () => _setDashboardChromeVisible(true),
         );
       case null:
@@ -6111,16 +6128,15 @@ class _UserDashboardState extends State<UserDashboard>
 
   void _setDashboardChromeVisible(bool visible) {
     _dashboardChromeRevealTimer?.cancel();
-    if (_bottomNavSlideVisible == visible || !mounted) return;
-    setState(() => _bottomNavSlideVisible = visible);
+    if (!mounted) return;
+    _dashboardChromeVisible.value = visible;
   }
 
   void _showDashboardChromeImmediately() {
-    _dashboardChromeRevealTimer?.cancel();
     _dashboardScrollChrome.reset();
-    if (!_bottomNavSlideVisible && mounted) {
-      setState(() => _bottomNavSlideVisible = true);
-    }
+    _chromeScrollPosition = null;
+    _dashboardListAtEnd.value = false;
+    _setDashboardChromeVisible(true);
   }
 
   bool _popDashboardBodyRoute() {
@@ -6494,6 +6510,8 @@ class _UserDashboardState extends State<UserDashboard>
     _authSub?.cancel();
     _orgJoinBadgeTimer?.cancel();
     _dashboardChromeRevealTimer?.cancel();
+    _dashboardChromeVisible.dispose();
+    _dashboardListAtEnd.dispose();
     _homeSearchCtrl.dispose();
     _myPageSearchCtrl.dispose();
     _submissionsSearchCtrl.dispose();
@@ -7375,23 +7393,31 @@ class _UserDashboardState extends State<UserDashboard>
           children: [
             if (dashboardAppBar != null)
               ClipRect(
-                child: TweenAnimationBuilder<double>(
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  tween: Tween<double>(
-                    begin: 1,
-                    end: _bottomNavSlideVisible ? 1 : 0,
-                  ),
-                  builder: (context, factor, child) {
-                    return Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: factor,
-                      child: child,
-                    );
-                  },
-                  child: IgnorePointer(
-                    ignoring: !_bottomNavSlideVisible,
-                    child: dashboardAppBar,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _dashboardChromeVisible,
+                  builder: (context, visible, _) =>
+                      TweenAnimationBuilder<double>(
+                    duration: TouchScrollChrome.slide,
+                    curve: Curves.easeInOut,
+                    tween: Tween<double>(begin: 1, end: visible ? 1 : 0),
+                    builder: (context, factor, child) {
+                      // التصحيح هنا قبل التخطيط، فيتزامن مع نفس الإطار.
+                      TouchScrollChrome.keepContentStill(
+                        _chromeScrollPosition,
+                        (factor - _topBarFactor) *
+                            dashboardAppBar.preferredSize.height,
+                      );
+                      _topBarFactor = factor;
+                      return Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: factor,
+                        child: child,
+                      );
+                    },
+                    child: IgnorePointer(
+                      ignoring: !visible,
+                      child: dashboardAppBar,
+                    ),
                   ),
                 ),
               ),
@@ -7426,48 +7452,73 @@ class _UserDashboardState extends State<UserDashboard>
               !_shortsRouteOpen &&
               !_dashboardMapRouteOpen &&
               !bodyNavCanPop
-          ? SmartAddButton(
-              isAr: _isArabic,
-              wide: useSideNav,
-              tucked: !_bottomNavSlideVisible,
-              peekToken: (_tabIndex, _addButtonPeek),
-              badgeCount: _notifications.where((row) {
-                final type = (row['type'] ?? '').toString().toLowerCase();
-                return (type.contains('photo') ||
-                        type.contains('photographer')) &&
-                    MarketingFlowService.countsForInboxUnreadBadge(row);
-              }).length,
-              onPressed: () {
-                AppHaptics.medium();
-                unawaited(
-                  _isGuest ? _guestOpenCenterPlusFlow() : _openCenterPlus(),
-                );
-              },
+          ? ValueListenableBuilder<bool>(
+              valueListenable: _dashboardListAtEnd,
+              // في آخر القائمة ينزاح الزر كاملاً حتى لا يغطي أزرار البطاقة.
+              builder: (context, atEnd, button) => IgnorePointer(
+                ignoring: atEnd,
+                child: AnimatedSlide(
+                  duration: TouchScrollChrome.slide,
+                  offset: atEnd
+                      ? Offset(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? -2
+                              : 2,
+                          0,
+                        )
+                      : Offset.zero,
+                  child: button,
+                ),
+              ),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _dashboardChromeVisible,
+                builder: (context, chromeVisible, _) => SmartAddButton(
+                  isAr: _isArabic,
+                  wide: useSideNav,
+                  tucked: !chromeVisible,
+                  peekToken: (_tabIndex, _addButtonPeek),
+                  badgeCount: _notifications.where((row) {
+                    final type = (row['type'] ?? '').toString().toLowerCase();
+                    return (type.contains('photo') ||
+                            type.contains('photographer')) &&
+                        MarketingFlowService.countsForInboxUnreadBadge(row);
+                  }).length,
+                  onPressed: () {
+                    AppHaptics.medium();
+                    unawaited(
+                      _isGuest
+                          ? _guestOpenCenterPlusFlow()
+                          : _openCenterPlus(),
+                    );
+                  },
+                ),
+              ),
             )
           : null,
       bottomNavigationBar:
           (useSideNav || bodyNavCanPop) && !_dashboardMapRouteOpen
               ? null
               : ClipRect(
-                  child: TweenAnimationBuilder<double>(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutCubic,
-                    tween: Tween<double>(
-                      begin: 1,
-                      end: _bottomNavSlideVisible ? 1 : 0,
-                    ),
-                    builder: (context, factor, child) {
-                      return Align(
-                        alignment: Alignment.bottomCenter,
-                        heightFactor: factor.clamp(0.0, 1.0),
-                        child: child,
-                      );
-                    },
-                    child: IgnorePointer(
-                      ignoring: !_bottomNavSlideVisible,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            buildBottomNavBar(constraints),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _dashboardChromeVisible,
+                    builder: (context, visible, _) =>
+                        TweenAnimationBuilder<double>(
+                      duration: TouchScrollChrome.slide,
+                      curve: Curves.easeInOut,
+                      tween: Tween<double>(begin: 1, end: visible ? 1 : 0),
+                      builder: (context, factor, child) {
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          heightFactor: factor.clamp(0.0, 1.0),
+                          child: child,
+                        );
+                      },
+                      child: IgnorePointer(
+                        ignoring: !visible,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              buildBottomNavBar(constraints),
+                        ),
                       ),
                     ),
                   ),

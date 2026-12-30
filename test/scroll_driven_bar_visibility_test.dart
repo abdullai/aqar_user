@@ -36,6 +36,18 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 230));
     expect(find.text('Navigation'), findsOneWidget);
+
+    // عند آخر القائمة تبقى مخفية بعد التوقف حتى لا تغطي أزرار آخر بطاقة.
+    emitterKey.currentState!.sendTouchScroll(20, end: true, pixels: 500);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Navigation'), findsNothing);
+
+    // القائمة القصيرة لا تُخفي الشريط أصلاً.
+    emitterKey.currentState!.sendTouchScroll(-20);
+    await tester.pumpAndSettle();
+    emitterKey.currentState!.sendTouchScroll(20, max: 100);
+    await tester.pump();
+    expect(find.text('Navigation'), findsOneWidget);
   });
 
   test('slow touch drags hide the bar; a mouse never moves it', () {
@@ -91,12 +103,17 @@ class _ScrollNotificationEmitterState
     extends State<_ScrollNotificationEmitter> {
   late BuildContext _notificationContext;
 
-  void sendTouchScroll(double delta, {bool end = false}) {
+  void sendTouchScroll(
+    double delta, {
+    bool end = false,
+    double max = 500,
+    double? pixels,
+  }) {
     final context = _notificationContext;
     final metrics = FixedScrollMetrics(
       minScrollExtent: 0,
-      maxScrollExtent: 100,
-      pixels: 50 + delta,
+      maxScrollExtent: max,
+      pixels: pixels ?? 50 + delta,
       viewportDimension: 50,
       axisDirection: AxisDirection.down,
       devicePixelRatio: 1,

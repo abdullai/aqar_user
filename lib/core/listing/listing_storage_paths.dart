@@ -32,6 +32,11 @@ abstract final class ListingStoragePaths {
     return '${ownerId.trim()}/licenses/${fileId.trim()}.pdf';
   }
 
+  static bool looksLikeAlreadyUploaded(Object e) {
+    final s = e.toString().toLowerCase();
+    return s.contains('already exists') || s.contains('duplicate');
+  }
+
   static bool looksLikePermissionDenied(Object e) {
     final s = e.toString().toLowerCase();
     return s.contains('403') ||

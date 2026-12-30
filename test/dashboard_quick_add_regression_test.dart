@@ -9,13 +9,13 @@ void main() {
   test('quick-add stays reachable while the bottom bar is visible', () {
     final src = File('lib/screens/user_dashboard.ui.dart').readAsStringSync();
     final start = src.indexOf('floatingActionButton:');
-    final end = src.indexOf('? SmartAddButton(', start);
+    final end = src.indexOf('? ValueListenableBuilder<bool>(', start);
     expect(start, isNonNegative);
     expect(end, greaterThan(start));
     final visibility =
         src.substring(start, end).replaceAll(RegExp(r'\s+'), ' ');
 
-    expect(visibility, isNot(contains('_bottomNavSlideVisible')));
+    expect(visibility, isNot(contains('_dashboardChromeVisible')));
     for (final guard in [
       '_showBottomNavAddSlot &&',
       'MediaQuery.viewInsetsOf(context).bottom < 80 &&',
