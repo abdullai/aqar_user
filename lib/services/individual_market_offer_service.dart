@@ -43,11 +43,10 @@ class IndividualMarketOfferAllowance {
   final String? planId;
   final String? error;
 
-  bool get isUnlimited => (isTrial && audience == 'marketing') || max >= 999999;
+  bool get isUnlimited => max >= 999999;
 
   bool get canSubmitNow {
     if (!ok) return false;
-    if (isUnlimited) return true;
     if (!hasSubscription) return false;
     if (isUnlimited) return true;
     return remaining > 0;
@@ -100,7 +99,9 @@ class IndividualMarketOfferAllowance {
   String shortStatusAr() {
     if (!ok) return 'تعذّر التحقق من الحصة.';
     if (isTrial && audience == 'marketing') {
-      return 'الفترة التجريبية مفعّلة — يمكنك إتمام الصفقات.';
+      return canSubmitNow
+          ? 'الفترة التجريبية مفعّلة — يمكنك إتمام الصفقات.'
+          : 'لا توجد حصة متاحة لإتمام الصفقة في الفترة التجريبية.';
     }
     if (!hasSubscription) {
       return 'يلزم اشتراك باقة صفقات مناسب لنوع حسابك لإتمام الصفقات.';
@@ -114,7 +115,9 @@ class IndividualMarketOfferAllowance {
   String shortStatusEn() {
     if (!ok) return 'Could not verify quota.';
     if (isTrial && audience == 'marketing') {
-      return 'Trial active — you can complete deals.';
+      return canSubmitNow
+          ? 'Trial active — you can complete deals.'
+          : 'No deal quota remains in your trial.';
     }
     if (!hasSubscription) {
       return 'Subscribe to the deal plan for your account type to complete deals.';

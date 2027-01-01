@@ -1,5 +1,375 @@
 # Subscription work progress
 
+## 2027-01-02 | Final review and publication safety
+
+- The focused allowance test passed all three cases, and editor diagnostics
+  reported no errors in the modified Dart files. A guarded `flutter analyze`
+  attempt was skipped because the preflight measured 390 MiB, below the
+  500 MiB threshold.
+- Corrected the un-applied market-offer migration draft so a requester's
+  instant-priority purchase no longer exempts the offerer from their own
+  subscription/quota requirement. Static search confirms the draft has no
+  instant-paid bypass; PostgreSQL execution and behavior tests remain absent.
+- `supabase migration list --linked` still shows both `20270101231000` and
+  `20270102010000` pending. The first was manually executed per the user, but
+  its full remote effects are not reconciled. Docker, `pg_dump`, and `psql` are
+  unavailable, so no restorable isolated database or safe SQL test exists.
+  Neither migration was pushed and migration history was not repaired.
+- `.github/workflows/deploy-web.yml` deploys to Firebase `live` on a push to
+  `main`. Avoid pushing `main` until the release build and database behavior
+  are verified; any source publication must use a separate review branch.
+- No release build or database write was performed. Existing workspace edits
+  remain local pending validation and safe review-branch publication.
+
+## 2027-01-02 | Recheck after moving workspace to D:
+
+- The workspace is at `D:\aqar_user`, but Windows reports 376 MiB free of
+  2,924 MiB physical memory. Moving the repository to another drive does not
+  increase available RAM; this remains below the required 500 MiB threshold.
+- A later read-only process snapshot reports only 163 MiB free. The largest
+  visible consumers include Chrome (271 MiB), Code (306 MiB), Defender
+  (185 MiB), Dart (168 MiB) and Copilot runtime (125 MiB). Do not terminate
+  them forcefully; close unneeded apps gracefully and leave Defender running.
+- After the user-reported reboot, free memory measured 378 MiB. The verified
+  Dart language-server process was stopped by its specific PID at the user's
+  request to free resources; free memory then measured 410 MiB, still below
+  threshold. No tests, build, SQL execution, or migration were attempted.
+- On the latest cleanup request, the shell-session manager reported no active
+  PowerShell sessions. The Dart language server was stopped by its verified
+  PID, but VS Code relaunched it. Free RAM measured 307 MiB during cleanup;
+  remaining substantial processes belong to VS Code, Copilot runtime, and
+  Windows Defender. They were left running to preserve the editor/session and
+  system protection. No tests, build, SQL execution, or migration were run.
+- After the latest user-reported closure, a fresh check reports 238 MiB free of
+  2,924 MiB physical memory; no
+  PowerShell sessions are active. The linked migration list still shows both
+  202701 versions pending. No database write was made.
+- A memory-process review showed no active terminal sessions and identified
+  Xbox Game Bar as an optional background app. Its verified process was stopped,
+  but free RAM measured only 396 MiB afterward; VS Code, Copilot runtime and
+  Defender were preserved. Still below the 500 MiB threshold; no heavy task ran.
+- A later check found Edge running with `--no-startup-window`; its verified
+  process tree was closed under the user's request to stop background apps.
+  Free RAM measured 464 MiB during cleanup, still below threshold. Linked
+  migration history continues to show both 202701 versions pending. No tests or
+  database writes were performed.
+- A subsequent check measured 580 MiB, and the restarted Xbox Game Bar was
+  stopped by its verified PID. A guarded pre-test check then measured 439 MiB,
+  so the focused Flutter test was skipped before startup. No active terminal
+  sessions were present; no database writes were made.
+- On the next attempt, memory measured 543 MiB; Xbox Game Bar was stopped
+  again, and the guarded test started with 527 MiB available. The focused
+  `individual_market_offer_allowance_test.dart` passed all three cases. Memory
+  measured 857 MiB afterward. Completed PowerShell sessions 172, 173 and 174
+  were stopped; the shell-session list is now empty. No SQL or migration ran.
+- A read-only `supabase migration list --linked` succeeded and still shows
+  `20270101231000` and `20270102010000` pending remotely. The first was
+  previously reported manually executed by the user; the second remains an
+  untested local draft. No push or migration-history repair was run.
+- Per the acceptance checklist, no database write or heavy Flutter analysis,
+  build, or test was attempted: there is no verified, restorable isolated
+  development copy, and available RAM is still below threshold. No code files
+  were changed in this recheck; existing worktree edits remain preserved.
+- Next: free at least 500 MiB of physical memory, then reconcile the complete
+  remote schema and migration effects on a restorable isolated development
+  copy before tests or migration. Recheck RAM before each heavy operation.
+
+## 2027-01-02 | Corrective market-offer migration draft
+
+- The user confirmed the linked project is still in development and requested
+  applying the migrations there. Current CLI metadata identifies the linked
+  project as `Aqar-Reliable`; migration history still has both 202701 files
+  pending. A dry run listed both files without applying either. Available
+  memory measured 362 MiB, below the 500 MiB project limit, so migration and
+  database tests are paused; no remote write was made.
+- Added `20270102010000_restore_market_offer_gate_and_billing.sql` as a new
+  forward migration; the manually executed `20270101231000` file was left
+  unchanged. The draft restores the request subscription gate and instant-paid
+  exception, records bypass usage when the admin gate is disabled, bills main
+  plan usage to the allowance's billing owner, and tries regular quota before
+  one-use credits.
+- The draft adds `billing_user_id` to offer usage events and backfills it from
+  each event's subscription owner, so existing event counts can align with the
+  allowance RPC. Editor diagnostics reported no errors and whitespace checks
+  passed. SQL execution/tests were not run: no isolated staging database is
+  available and the latest measured free memory was below 500 MiB.
+- The corrective draft is local only. No migration was pushed or repaired in
+  remote history; compare/test it on a restorable non-production copy before
+  applying it to the only linked database.
+- `supabase db push --linked --dry-run` completed without writes and listed
+  both `20270101231000_scope_deal_subscription_to_market_requests.sql` and
+  `20270102010000_restore_market_offer_gate_and_billing.sql` as pending. The
+  first was manually executed per the user but is unrecorded; the second is
+  untested. No actual push was run.
+
+## 2027-01-02 | Linked database migration preflight
+
+- The user clarified there is only one database and requested applying the
+  migration. The linked project metadata still does not identify its
+  environment, and no restorable backup or verified non-production copy is
+  available. A review of the selected migration also confirms its request
+  offer path calls quota consumption without the platform subscription gate,
+  so applying it as-is would not meet the requested gate behavior.
+- Workspace editor diagnostics currently report no errors. Available memory
+  measured 258 MiB, below the 500 MiB threshold; no heavy Flutter test,
+  analysis, or build was run.
+- Read-only `supabase migration list --linked` succeeded. It shows local and
+  remote history aligned through `20261230100000`; the local
+  `20270101231000` version is absent from remote history. The user supplied
+  the successful result of executing the full SQL manually
+  (`Success. No rows returned`), so do not rerun the migration.
+- Supabase project metadata lists one linked active project, `Aqar-Reliable`,
+  with no staging/test project identified. The active project environment and
+  full remote migration effects have not been independently verified. A
+  read-only SQL result supplied by the user confirms the remote definitions
+  of the offer submission, usage, single-credit, allowance, and gate helper
+  functions. The submission function matches the local 202701 migration and
+  calls usage without checking the gate; single-credit consumption uses the
+  caller UID while main-plan allowance is counted against the billing owner.
+  The remaining migration effects still need comparison. No migration was
+  pushed by the agent and no migration-history repair was run.
+- The local corrective draft addresses the missing admin gate and team billing
+  mismatch, but still needs SQL behavior tests and complete remote schema
+  reconciliation. Do not apply it to the linked project until it is tested on
+  an isolated, restorable non-production database.
+- Available memory was below 500 MiB; no Flutter tests/build were run. No
+  payment was processed and no deployment was made.
+
+## 2027-01-02 | Usage tab coverage and refresh
+
+- Added the usage tab to subscription navigation for all account roles, not
+  only marketing accounts. The usage screen no longer exits early when there
+  is no main subscription, so server-reported one-time offer credits and
+  listing allowance data remain visible; it now explains when no main or
+  one-time market-offer balance exists.
+- The screen listens for subscription Realtime events and reloads its data.
+  A generation guard prevents an older overlapping refresh from overwriting a
+  newer allowance snapshot.
+- Formatted the touched Dart files. Editor diagnostics reported no errors,
+  and `git diff --check` passed. Available RAM fell to approximately 369 MiB;
+  Flutter tests, full analysis, database migration, payment verification and
+  deployment were not run.
+- Still unresolved: the SQL draft for team billing and deduction order is not
+  tested; the desktop requirement switch is not enforced by the reported
+  migration; test Moyasar requires a verified, isolated server setting. No
+  production readiness claim.
+
+## 2027-01-02 | Resource check before focused test
+
+- No active PowerShell tool sessions or background agents were present at the
+  initial check; reported available RAM briefly measured 521 MiB. Before the
+  focused test could start, its in-process preflight measured 365 MiB and
+  correctly refused to run. No test result was produced.
+- No VS Code, Copilot, system, or active Dart services were terminated.
+
+## 2027-01-02 | PowerShell terminal closure
+
+- At the user's request, closed the verified VS Code PowerShell Editor Services
+  process (PID 3396); it had no child processes. No other PowerShell shell or
+  background agent was active. Available RAM rose from 190 MiB to 235 MiB.
+- Did not stop VS Code, Copilot, Defender, or the active Dart language server;
+  stopping those could interrupt the editor/project and Dart is automatically
+  restarted by VS Code. No files or caches were deleted.
+- RAM remains below 500 MiB; tests, migrations and deployment remain stopped.
+
+## 2027-01-02 | Dart server restart after resource release
+
+- With the user's authorization, stopped only the verified Dart VS Code
+  language-server PID. VS Code immediately started a replacement for the
+  workspace; it grew to approximately 344 MiB. Available RAM then measured
+  240 MiB, so repeated termination would disrupt editor diagnostics without
+  providing stable test capacity.
+- The PowerShell VS Code extension host had no child process at inspection,
+  but remains the user's editor terminal service; it was left running to avoid
+  interrupting terminal work. No source files were changed by the process
+  stop. `git diff --check` passed.
+- No test, migration, payment or deployment was performed. Next: free stable
+  memory outside active editor/runtime processes, then run the focused tests;
+  reconcile and validate migrations only against a verified isolated staging
+  database and backup.
+
+## 2027-01-02 | Earlier resource-release method
+
+- Reviewed the 2026-12-30 session: it reported stopping idle Dart servers and
+  two terminals, including a VS Code PowerShell extension terminal. This is
+  distinct from the separate npm/Scoop disk-cache cleanup.
+- This session has no active task-owned shell. The current Dart and PowerShell
+  candidates are children of VS Code; ownership by this task and idleness were
+  not established. They were not stopped on the shared machine. Available RAM
+  measured approximately 217 MiB, below the 500 MiB project threshold.
+- A new unrelated worktree change appeared in `lib/l10n/app_localizations.dart`;
+  it was preserved. No tests, migrations, payments, or deployment were run.
+  Next: obtain stable free memory, then rerun the focused test and reconcile and
+  test the database on an isolated non-production copy before release.
+
+## 2027-01-01 | Prior cleanup method and focused test attempt
+
+- Reviewed prior session history: the earlier cleanup removed npm and Scoop
+  download caches and recovered disk space, not enough available RAM for the
+  500 MiB threshold. A later migration reconciliation was tested and approved
+  at that time; it does not establish the current remote migration state.
+- Free RAM briefly reached approximately 550 MiB. Started the focused
+  `flutter test --no-pub test\individual_market_offer_allowance_test.dart`
+  and stopped its process tree when free RAM dropped to 458 MiB. No test
+  result was obtained, and it must not be reported as passed.
+- Removed only a temporary tool-output file created during this review. Did not
+  remove project caches, terminate unrelated processes, migrate the database,
+  run payments, or deploy. Next: restore sufficient stable RAM, rerun the
+  focused tests, and verify an isolated staging schema and backup before any
+  migration or release.
+
+## 2027-01-01 | Storage, memory and migration safety check
+
+- Available physical memory was 219 MiB; C: had 19.5 GiB and D: had 40.7 GiB
+  free. The limiting resource for the pending tests remains RAM, not disk.
+- No task-owned background shell was active. A read-only process check showed
+  VS Code and its supporting runtime among the largest consumers; stopping
+  them could disrupt the shared session. No processes were terminated.
+- `C:\Windows.old` was absent. The project build and Dart tool directories
+  exist, but their contents and ownership were not established as disposable;
+  no caches, build outputs, or unrelated files were deleted. The session files
+  directory had no visible entries.
+- Database environment and migration history remain unverified. Historical
+  migrations may already be reflected in the schema despite missing history;
+  no blanket push or database operation was performed. The user-reported SQL
+  success remains unverified independently.
+- No tests, builds, payments or production deployment were run. Next: restore
+  available RAM, identify a verified isolated staging database with a
+  restorable backup, reconcile migration history against its schema, and test
+  the remaining subscription and payment changes before considering production.
+
+## 2027-01-01 | Verification and resource check
+
+- Available physical memory was 255 MiB, below the 500 MiB project threshold;
+  drive D: had 40.7 GiB free. Storage capacity is not the observed blocker.
+  No task-owned background shell was active. No unrelated process or cache
+  was closed or deleted.
+- Editor diagnostics reported no errors in the checkout, usage details,
+  home actions, platform panel, paywall or request sheet. `git diff --check`
+  passed. These checks do not replace Flutter analysis, tests, builds, database
+  verification or an end-to-end payment test; none of those were run.
+- The open functional gaps and the unverified reported SQL execution remain
+  as documented below. Next: restore available memory above the threshold,
+  verify an isolated non-production database and test-payment environment,
+  then implement and test the remaining usage, quota, admin and payment work.
+
+## 2027-01-01 | Usage-tab review and checkout lint
+
+- Corrected `restrictedBuild` to `const` in the checkout screen; it still
+  enforces the same debug and non-production requirements. Editor diagnostics
+  show no errors in that screen or the home-action file. `git diff --check`
+  passed; no Flutter analysis, tests or build were run.
+- Preliminary review only: the usage tab is currently added for marketing
+  accounts; its details screen returns early when there is no current
+  subscription, potentially hiding an eligible one-time offer credit. It
+  loads on initialization or manual pull-to-refresh rather than demonstrating
+  immediate synchronization after a purchase. Team offer figures also retain
+  the previously documented billing-owner/consumption mismatch. These issues
+  have not been fixed or tested.
+- The desktop switch, privileged grants/delegated deals, notifications and
+  test-payment flow remain unimplemented or unverified as noted below. No new
+  migration, database operation, payment or deployment was performed.
+- Available memory during this batch was approximately 240–310 MiB, below the
+  500 MiB project threshold. No task-owned background shell was running;
+  unrelated processes were not terminated. Stop heavy work until memory is
+  restored.
+- Next: with sufficient memory, review all usage data sources and account
+  variants, repair the quota and refresh contract on verified staging, design
+  audited platform grants and notifications, and run targeted Flutter,
+  database and isolated Moyasar integration tests before release.
+
+## 2027-01-01 | Deal allowance confirmation and desktop switch
+
+- User reports executing `20270101231000_scope_deal_subscription_to_market_requests.sql`
+  successfully ("Success. No rows returned"). The target database, remote
+  function definitions and migration-history record have not been independently
+  verified; do not assume it was tested on staging or push it again.
+- The reported SQL enforces request quota unconditionally and does not consult
+  the desktop subscription-requirement switch. Consequently the existing
+  desktop panel cannot currently be relied on to enable or disable that rule.
+- The unified allowance can resolve an organization billing owner while the
+  legacy consumption path uses the current user; per-plan and team figures are
+  not yet verified against actual consumption. Do not promise which plan will
+  be charged from a client-side snapshot.
+- Available memory at the start of this batch was approximately 219 MiB,
+  below 500 MiB. No heavy tests, database changes, payments, production
+  deployment or unrelated-process termination were performed.
+- Added a request-offer confirmation summary in the existing home dialog.
+  Individual totals are a server snapshot; marketing/team totals are withheld
+  because the display and consumption billing owners may differ. The dialog
+  warns that one credit may be used only on successful submission and that
+  the balance may change.
+- Updated the Windows panel to identify the displayed value as a saved setting
+  and warn that request-offer enforcement is not yet linked to it. This is a
+  warning, not a server-side policy fix.
+- `git diff --check` passed. Editor diagnostics for the desktop panel showed
+  no errors, but diagnostics for the home action file remained stale after a
+  corrected intermediate edit; compilation and the requested `const` warning
+  could not be verified. No Flutter tests or visual checks were run. Moyasar
+  activation and the full per-plan/one-time history remain unimplemented.
+- Next: restore memory, reconcile the target schema and isolate a non-production
+  database, then test the switch, atomic quota consumption and Moyasar test
+  payment end to end before deployment.
+
+## 2027-01-01 | Home deal scope and test-payment review
+
+- Corrected the missing paywall import and removed the unused request-sheet
+  allowance cache; eligibility is rechecked when the action is pressed.
+- Included the one-deal operation credit in the marketing offer-plan filter.
+  An unlimited allowance no longer grants access when the server reports no
+  subscription, and a marketing trial no longer bypasses a finite quota.
+  Added three focused allowance tests, not yet run. After successful purchase,
+  the subscription page now returns to the original offer without opening a
+  second offer flow.
+- The previous batch was not Home-only: it also changed the request details
+  sheet, listing contact flow, shared role gate and server RPCs. The new
+  migration affects every caller of those RPCs. User clarified that all users,
+  including other marketers without a subscription, may apply to published
+  listings from Home or listing details; request offers require an eligible
+  active subscription with quota or a one-time credit.
+- Moyasar test checkout is blocked unless the client is a non-production debug
+  build and server-backed development settings are enabled. The local settings
+  migration requires an explicit non-production server opt-in. Server-side
+  billing isolation and deployed settings have not been verified. Saved-card
+  web 3DS currently opens a popup; it is not an entirely embedded flow. The
+  subscription checkout now distinguishes restricted build, unavailable
+  settings and disabled settings, with a retry when applicable. It does not
+  enable test payments or bypass the server.
+- Outstanding: the unified allowance resolves the organization's billing owner,
+  while the legacy consumption path uses the current user. Team quota display
+  and consumption may therefore disagree and must be reconciled and tested on
+  an isolated database before claiming the requested behavior works for teams.
+  The earlier draft migration no longer recreates the removed one-argument sale
+  overload, which could conflict with the existing defaulted overload.
+- Verified: source review, editor diagnostics on changed files and
+  `git diff --check`; available memory dropped
+  below 500 MiB (approximately 266 MiB). No Flutter analysis, tests, build,
+  database changes or payments were run. Release remains unverified.
+- Next: verify schema and team quota handling on isolated staging, verify the
+  non-production test-payment backend and embedded 3DS feasibility, then run
+  targeted tests when memory permits. No production migration or deployment.
+
+## 2027-01-01 | Home deal offers and role-aware subscription gate
+
+- Home listing offers are available to every signed-in account type without a
+  deal subscription; owners and the listing publisher remain excluded. The
+  Home request button now opens the offer flow directly, where every account
+  type (including instant-priority requests) must have an eligible quota.
+- The request paywall uses a solid-color surface hierarchy, clear status copy
+  and monthly/yearly/one-time choices, then opens the plans for the account's
+  role. The server migration scopes quota enforcement to request offers,
+  removes the global-toggle and instant-request bypasses, and avoids a second
+  active-subscription check when closing a deal (so one-time credits work).
+  Property sales remain ungated.
+- Database migration not run; no production database changed. Requires a
+  verified, seeded non-production database before execution.
+- Verified: source inspection and `git diff --check`. Available memory was
+  437 MiB (<500 MiB), so Flutter analysis/tests/build and database validation
+  were not run; this change is not release-ready.
+- Next: restore memory, test ordinary/marketing roles and monthly/yearly/
+  one-time access (including instant-priority requests) on isolated staging,
+  execute the migration there, then run targeted Flutter checks.
+
 ## 2026-12-30 | Short-feed comments
 
 - Comments sheet (`lib/widgets/shorts_comments_sheet.dart`) lifts above the

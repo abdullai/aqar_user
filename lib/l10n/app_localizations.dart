@@ -2639,7 +2639,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortsCommenterMyDeal.
   ///
   /// In en, this message translates to:
-  /// **'My deal'**
+  /// **'You'**
   String get shortsCommenterMyDeal;
 
   /// No description provided for @marketPropertySubmitSuccessTitle.

@@ -190,18 +190,19 @@ class _SubscriptionsRootScreenState extends State<SubscriptionsRootScreen>
               : null,
         ),
       );
-      add(
-        Tab(
-          icon: const Icon(Icons.pie_chart_outline),
-          child: _tabLabel(t.subscriptionsTabUsage),
-        ),
-        SubscriptionDetailsScreen(
-          lang: widget.lang,
-          accountType: widget.accountType,
-          organizationId: widget.organizationId,
-        ),
-      );
     }
+
+    add(
+      Tab(
+        icon: const Icon(Icons.pie_chart_outline),
+        child: _tabLabel(t.subscriptionsTabUsage),
+      ),
+      SubscriptionDetailsScreen(
+        lang: widget.lang,
+        accountType: widget.accountType,
+        organizationId: widget.organizationId,
+      ),
+    );
 
     if (orgEntity) {
       add(

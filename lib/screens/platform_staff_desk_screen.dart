@@ -176,8 +176,8 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
             ),
             Text(
               widget.isAr
-                  ? 'إذا كان اشتراط الباقة متوقفًا يمكن لكل أنواع الحسابات إتمام الصفقات دون اشتراك. عند تفعيله تُطبق الحصص الفعلية للباقة، وتبقى الصفقات التي أُبرمت أثناء الإعفاء مفتوحة دون خصم جديد.'
-                  : 'When the subscription requirement is off, every account type can complete deals without a subscription. When on, actual plan allowances apply, while deals completed during the exemption remain valid without an extra deduction.',
+                  ? 'يعرض هذا المفتاح إعداد اشتراط الباقة المحفوظ. ربطه بعروض الطلبات يحتاج إلى إصلاح والتحقق من الخادم؛ لا تعتمد على تغيير المفتاح لإيقاف احتساب الحصص حاليًا. الإعلانات العقارية لها سياسة منفصلة.'
+                  : 'This switch shows the saved subscription requirement setting. Its connection to request offers needs a server fix and verification; do not rely on it to disable quota enforcement yet. Property listings follow a separate policy.',
             ),
             const SizedBox(height: 8),
             if (_loading)
@@ -189,8 +189,8 @@ class _DealCompletionGatePanelState extends State<_DealCompletionGatePanel> {
                     ? 'اشتراط باقة لإتمام الصفقات'
                     : 'Require a subscription for deal completion'),
                 subtitle: Text(subscriptionRequired
-                    ? (widget.isAr ? 'اشتراط الباقة مفعّل الآن' : 'Subscription requirement enabled')
-                    : (widget.isAr ? 'الإتمام متاح للجميع الآن' : 'Everyone can complete deals now')),
+                    ? (widget.isAr ? 'الإعداد المحفوظ: الاشتراط مفعّل' : 'Saved setting: requirement enabled')
+                    : (widget.isAr ? 'الإعداد المحفوظ: الاشتراط متوقف' : 'Saved setting: requirement disabled')),
                 value: subscriptionRequired,
                 onChanged: !_busy && (widget.isOwner || widget.canDelegate)
                     ? (v) => unawaited(_change(v))

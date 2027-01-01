@@ -19,9 +19,6 @@ import '../core/listing/listing_media_urls.dart';
 import '../core/utils/chat_display_initials.dart';
 import '../core/input/saudi_input_formatters.dart';
 import '../core/listing/property_listing_display.dart';
-import '../core/subscription/app_subscription_gate.dart';
-import '../core/subscription/subscription_gate_helper.dart';
-import '../core/workflow/app_role_helper.dart';
 import '../core/utils/app_money.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/phone_display.dart';
@@ -43,6 +40,7 @@ import 'instant_market_request_badge.dart';
 import 'in_app_tour_viewer.dart';
 import 'listing_media_gallery.dart';
 import 'marketer_policy_notice_card.dart';
+import 'market_offer_paywall_dialog.dart';
 import 'property_video_sheet.dart';
 import 'specified_budget_display.dart';
 import 'saudi_riyal_symbol_icon.dart';
@@ -172,7 +170,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
   List<Map<String, dynamic>> _offers = const [];
   String? _offersErr;
   bool _autoOfferPromptConsumed = false;
-  IndividualMarketOfferAllowance? _allowance;
   int _myPriorWithdrawCount = 0;
 
   bool get _guest =>
@@ -250,7 +247,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
   void initState() {
     super.initState();
     unawaited(_reloadOffers());
-    unawaited(_reloadAllowance());
     unawaited(_reloadPriorWithdrawCount());
   }
 
@@ -275,19 +271,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       final phone = (prof?['phone'] ?? '').toString().trim();
       if (!mounted) return;
       setState(() => _requesterPhone = phone.isEmpty ? null : phone);
-    } catch (_) {}
-  }
-
-  Future<void> _reloadAllowance() async {
-    if (_guest || _isOwner) return;
-    try {
-      final allow =
-          await IndividualMarketOfferService(widget.sb).currentAllowance(
-        accountType: widget.accountType,
-        organizationId: widget.organizationId,
-      );
-      if (!mounted) return;
-      setState(() => _allowance = allow);
     } catch (_) {}
   }
 
@@ -366,7 +349,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
         marketRequestId: widget.row.id,
         offerMessage: message,
       );
-      if (added && !widget.row.isInstantPaid) unawaited(_reloadAllowance());
       widget.onDidChange?.call();
       if (!mounted) return added;
       AppNotice.offer(context, 
@@ -465,10 +447,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
   /// بعد عودته نُعيد فحص الحصة. إن نجح يُسمح بالمتابعة.
   Future<bool> _ensureOfferAllowanceOrPaywall() async {
     if (_guest || _isOwner) return false;
-    if (!AppRoleHelper.isMarketingAccountType(widget.accountType)) {
-      return true;
-    }
-    if (widget.row.isInstantPaid) return true;
     // الإجراءات للمستخدم بعد سحبتين على نفس الطلب — السحب ممنوع وتقديم العرض أيضاً.
     if (_myPriorWithdrawCount >= 2) {
       _toast(widget.isAr
@@ -476,33 +454,32 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
           : 'You withdrew your offer on this request twice before — it will not appear again.');
       return false;
     }
-    var allow = _allowance;
-    allow ??= await IndividualMarketOfferService(widget.sb).currentAllowance(
+    final allow = await IndividualMarketOfferService(widget.sb).currentAllowance(
       accountType: widget.accountType,
       organizationId: widget.organizationId,
     );
     if (!mounted) return false;
+    if (!allow.ok) {
+      _toast(widget.isAr ? allow.shortStatusAr() : allow.shortStatusEn());
+      return false;
+    }
     if (allow.canSubmitNow) return true;
 
     if (!mounted) return false;
-    final ok = await SubscriptionGateHelper.ensure(
-      context,
+    final goPlans = await showMarketOfferPaywallDialog(
+      context: context,
       isAr: widget.isAr,
-      action: SubscriptionGateAction.completeMarketDeal,
-      onGoSubscribe: () async {
-        if (widget.onSubscriptionRequiredForOffer != null) {
-          await widget.onSubscriptionRequiredForOffer!();
-        }
-      },
+      allowance: allow,
     );
-    if (!ok || !mounted) return false;
+    if (!goPlans || !mounted) return false;
+    await widget.onSubscriptionRequiredForOffer?.call();
+    if (!mounted) return false;
     final refreshed =
         await IndividualMarketOfferService(widget.sb).currentAllowance(
       accountType: widget.accountType,
       organizationId: widget.organizationId,
     );
     if (!mounted) return false;
-    setState(() => _allowance = refreshed);
     if (!refreshed.canSubmitNow) {
       _toast(
           widget.isAr ? refreshed.shortStatusAr() : refreshed.shortStatusEn());
@@ -665,7 +642,6 @@ class _MarketRequestSheetBodyState extends State<_MarketRequestSheetBody> {
       priceOffer: price,
     );
     if (!mounted) return;
-    if (!widget.row.isInstantPaid) unawaited(_reloadAllowance());
     if (!sent) {
       await showAppDialog<void>(
         context: context,

@@ -37,6 +37,7 @@ import '../../core/payment/payment_account_guard.dart';
 import '../../services/development_payment_settings.dart';
 import '../../services/payment_service.dart';
 import '../../services/subscription_service.dart';
+import '../../shared/core/app_flags.dart';
 import '../../widgets/app_shimmer.dart';
 import '../../widgets/app_page_close_button.dart';
 import '../../widgets/aqar_primary_scroll_scope.dart';
@@ -1819,15 +1820,81 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen>
     return fallback;
   }
 
+  Widget _testPaymentUnavailable() {
+    final settings = DevelopmentPaymentSettings.instance;
+    const restrictedBuild = kIsProd || !kDebugMode;
+    final message = restrictedBuild
+        ? (_isAr
+            ? 'هذا الإصدار لا يسمح بالدفع التجريبي. يلزم إصدار تطوير مأذون وبيئة اختبار معزولة.'
+            : 'Test payments are unavailable in this build. An authorized development build and isolated test environment are required.')
+        : !settings.ready
+            ? (_isAr
+                ? 'تعذّر تحميل إعدادات الدفع التجريبي من الخادم. تحقّق من الاتصال وأعد المحاولة.'
+                : 'Could not load test payment settings from the server. Check your connection and retry.')
+            : (_isAr
+                ? 'الدفع التجريبي غير مفعّل في إعدادات بيئة الاختبار.'
+                : 'Test payments are not enabled in the test environment settings.');
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        leading: AppPageCloseButton(
+          isArabic: _isAr,
+          onPressed: () => SafeOverlayPop.pop(context),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: cs.secondaryContainer,
+                  child: Icon(Icons.science_outlined,
+                      color: cs.onSecondaryContainer, size: 30),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  _isAr ? 'الدفع التجريبي غير متاح' : 'Test payment unavailable',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.5,
+                      ),
+                ),
+                if (!restrictedBuild) ...[
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () => unawaited(settings.refresh()),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(_isAr ? 'إعادة التحقق' : 'Check again'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!paymentAccountActive) return accountChangedView(_isAr);
     final t = AppLocalizations.of(context)!;
     if (PaymentService.isMoyasarTestMode && !PaymentService.testPaymentsEnabled) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: Center(child: Text(t.developmentPaymentDisabled)),
-      );
+      return _testPaymentUnavailable();
     }
     if (SubscriptionService.isRetiredPlan(widget.plan)) {
       return SubscriptionUiHelpers.dismissRetiredRoute(context);
