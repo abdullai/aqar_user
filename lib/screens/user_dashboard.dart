@@ -218,7 +218,6 @@ import '../core/marketing/marketing_workflow_ui_config.dart';
 import '../widgets/marketing_offer_submit_sheet.dart';
 import '../widgets/market_request_home_sheet.dart';
 import '../widgets/market_offer_paywall_dialog.dart';
-import '../widgets/subscription_gate_alert_chip.dart';
 import '../widgets/instant_market_request_badge.dart';
 import '../widgets/market_request_lead_thumb.dart';
 import '../widgets/card_image_pulse_badge.dart';

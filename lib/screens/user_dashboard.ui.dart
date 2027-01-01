@@ -9152,55 +9152,32 @@ class _UserDashboardState extends State<UserDashboard>
           for (final r in items)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Builder(
-                builder: (ctx) {
-                  final dealBlocked = ctx.select<AppSubscriptionGate, bool>(
-                    (g) => g.shouldShowSubscribeInsteadOfDeal,
-                  );
-                  return _MarketRequestListingStyleCard(
-                    request: r,
-                    isAr: _isArabic,
-                    bankColor: _brandPrimary,
-                    currentUserId: _uid.isEmpty ? 'guest' : _uid,
-                    timeAgo: _timeAgo,
-                    priorityLabel: _marketRequestPriorityL10nLabel(
-                      l10n,
-                      r.requestPriority,
-                    ),
-                    dealApplicantCount: _homeRequestApplicantCounts[r.id] ?? 0,
-                    previouslyOffered:
-                        _marketRequestIdsPreviouslyOffered.contains(r.id),
-                    onOpen: () => _openMarketRequestDetail(r),
-                    onSubmitOffer: () => _isGuest
-                        ? _showLoginDialog()
-                        : _openMarketRequestDetail(
-                            r,
-                          ),
-                    dealSubscriptionBlocked: dealBlocked,
-                    onSubscribeForDeal: _isGuest || !dealBlocked
-                        ? null
-                        : () => unawaited(
-                              _openSubscriptionsFromGate(
-                                SubscriptionGateAction.completeMarketDeal,
-                                resume: MarketingSubscriptionResumeIntent(
-                                  kind: MarketingSubscriptionResumeKind
-                                      .submitOffer,
-                                  requestId: r.id,
-                                ),
-                              ),
-                            ),
-                    homeFeedShowsHiddenOnly: _homeShowHiddenOnly,
-                    onRestoreMarketRequest:
-                        _isGuest ? null : _onRestoreMarketRequest,
-                    onHomeHideMarketRequest: _isGuest
-                        ? (r) async => _showLoginDialog()
-                        : _onHomeHideMarketRequest,
-                    onHomeReportMarketRequest:
-                        _isGuest ? null : _onHomeReportMarketRequest,
-                    onCopyMarketRequestWebLink: _copyMarketRequestPublicLink,
-                    onShareMarketRequestFromCard: _shareMarketRequestFromCard,
-                  );
-                },
+              child: _MarketRequestListingStyleCard(
+                request: r,
+                isAr: _isArabic,
+                bankColor: _brandPrimary,
+                currentUserId: _uid.isEmpty ? 'guest' : _uid,
+                timeAgo: _timeAgo,
+                priorityLabel: _marketRequestPriorityL10nLabel(
+                  l10n,
+                  r.requestPriority,
+                ),
+                dealApplicantCount: _homeRequestApplicantCounts[r.id] ?? 0,
+                previouslyOffered:
+                    _marketRequestIdsPreviouslyOffered.contains(r.id),
+                onOpen: () => _openMarketRequestDetail(r),
+                onSubmitOffer: () =>
+                    unawaited(_completeDealFromMarketRequestHome(r)),
+                homeFeedShowsHiddenOnly: _homeShowHiddenOnly,
+                onRestoreMarketRequest:
+                    _isGuest ? null : _onRestoreMarketRequest,
+                onHomeHideMarketRequest: _isGuest
+                    ? (r) async => _showLoginDialog()
+                    : _onHomeHideMarketRequest,
+                onHomeReportMarketRequest:
+                    _isGuest ? null : _onHomeReportMarketRequest,
+                onCopyMarketRequestWebLink: _copyMarketRequestPublicLink,
+                onShareMarketRequestFromCard: _shareMarketRequestFromCard,
               ),
             ),
         ],
@@ -9321,20 +9298,6 @@ class _UserDashboardState extends State<UserDashboard>
     }
     final onboardingScroll =
         _scrollControllerForOnboardingTab(0) ?? _homeFeedScrollCtrl;
-    final dealSubBlocked = context.select<AppSubscriptionGate, bool>(
-      (g) => g.shouldShowSubscribeInsteadOfDeal,
-    );
-    void openDealSubscribe(String requestId) {
-      unawaited(
-        _openSubscriptionsFromGate(
-          SubscriptionGateAction.completeMarketDeal,
-          resume: MarketingSubscriptionResumeIntent(
-            kind: MarketingSubscriptionResumeKind.submitOffer,
-            requestId: requestId,
-          ),
-        ),
-      );
-    }
 
     final showListings = _homeFeedKind == HomeFeedKind.all ||
         _homeFeedKind == HomeFeedKind.listings;
@@ -10210,15 +10173,8 @@ class _UserDashboardState extends State<UserDashboard>
                       previouslyOffered:
                           _marketRequestIdsPreviouslyOffered.contains(r.id),
                       onOpen: () => _openMarketRequestDetail(r),
-                      onSubmitOffer: () => _isGuest
-                          ? _showLoginDialog()
-                          : _openMarketRequestDetail(
-                              r,
-                            ),
-                      dealSubscriptionBlocked: dealSubBlocked,
-                      onSubscribeForDeal: _isGuest || !dealSubBlocked
-                          ? null
-                          : () => openDealSubscribe(r.id),
+                      onSubmitOffer: () =>
+                          unawaited(_completeDealFromMarketRequestHome(r)),
                       homeFeedShowsHiddenOnly: _homeShowHiddenOnly,
                       onRestoreMarketRequest:
                           _isGuest ? null : _onRestoreMarketRequest,

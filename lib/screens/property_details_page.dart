@@ -1,12 +1,13 @@
 // ignore_for_file: unused_element, unused_element_parameter
 
-import 'package:aqar_user/core/icons/app_glyph.dart';
-import 'package:aqar_user/widgets/deal_clasp_icon.dart';
 import 'dart:async' show Timer, unawaited;
 import 'dart:convert';
 
 import 'package:aqar_user/core/gestures/app_keyboard_popups.dart';
+import 'package:aqar_user/core/icons/app_glyph.dart';
+import 'package:aqar_user/widgets/app_notice.dart';
 import 'package:aqar_user/widgets/aqar_text_field.dart';
+import 'package:aqar_user/widgets/deal_clasp_icon.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
@@ -24,6 +25,8 @@ import '../core/listing/property_listing_display.dart';
 import '../core/listing/property_type_catalog.dart';
 import '../core/marketing/marketing_workflow_ui_config.dart';
 import '../core/navigation/safe_overlay_pop.dart';
+import '../core/notifications/in_app_notification_catalog.dart';
+import '../core/notifications/in_app_notification_writer.dart';
 import '../core/session/app_session.dart';
 import '../core/share/app_listing_links.dart';
 import '../core/share/listing_share_helper.dart';
@@ -31,24 +34,21 @@ import '../core/share/property_share_content.dart';
 import '../core/subscription/app_subscription_gate.dart';
 import '../core/subscription/subscription_gate_helper.dart';
 import '../core/utils/app_money.dart';
-import '../core/utils/geo_helper.dart';
-import '../core/utils/users_profiles_safe_select.dart';
 import '../core/utils/date_helper.dart';
 import '../core/utils/display_ids.dart';
+import '../core/utils/geo_helper.dart';
+import '../core/utils/users_profiles_safe_select.dart';
 import '../core/workflow/listing_edit_permissions.dart';
 import '../core/workflow/listing_permissions_helper.dart';
 import '../core/workflow/listing_workflow_copy.dart';
 import '../core/workflow/listing_workflow_stage.dart';
 import '../core/workflow/listing_workflow_ui_context.dart';
-import '../core/notifications/in_app_notification_catalog.dart';
-import '../core/notifications/in_app_notification_writer.dart';
 import '../core/workflow/workflow_display_texts.dart';
 import '../l10n/app_localizations.dart';
 import '../models/property.dart';
 import '../navigation/chat_inbox_launch.dart';
 import '../navigation/chat_navigation.dart';
 import '../services/guest_session_bridge.dart';
-import '../shared/core/app_flags.dart';
 import '../services/guest_unlock_service.dart';
 import '../services/listing_payment_service.dart';
 import '../services/marketing_flow_service.dart';
@@ -58,6 +58,7 @@ import '../services/property_auction_service.dart';
 import '../services/property_view_service.dart';
 import '../services/reservations_service.dart';
 import '../services/user_listing_preferences_service.dart';
+import '../shared/core/app_flags.dart';
 import '../widgets/app_logo_loading.dart';
 import '../widgets/app_page_close_button.dart';
 import '../widgets/crystal_listing_media.dart';
@@ -71,8 +72,8 @@ import '../widgets/listing_pricing_breakdown.dart';
 import '../widgets/listing_public_actions_menu.dart';
 import '../widgets/listing_report_sheet.dart';
 import '../widgets/listing_watermark_overlay.dart';
-import '../widgets/marketer_policy_notice_card.dart';
 import '../widgets/market_request_home_sheet.dart' show saveDealReappearance;
+import '../widgets/marketer_policy_notice_card.dart';
 import '../widgets/marketing_offer_submit_sheet.dart';
 import '../widgets/property_video_sheet.dart';
 import '../widgets/property_viewing_panel.dart';
@@ -81,12 +82,11 @@ import '../widgets/saudi_riyal_symbol_icon.dart';
 import '../widgets/shorts_tour_pane.dart';
 import 'listing_contract_chat_page.dart';
 import 'listing_request_status_page.dart';
-import 'submit_permits_page.dart';
 import 'owner_offers_page.dart';
 import 'photo_shoot_book_page.dart';
 import 'property_map_discovery_page.dart';
+import 'submit_permits_page.dart';
 import 'subscriptions/subscriptions_root_screen.dart';
-import 'package:aqar_user/widgets/app_notice.dart';
 
 class PropertyDetailsPage extends StatefulWidget {
   final Property property;
@@ -224,7 +224,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   bool _viewerInCartForListing = false;
   bool _viewerOwnerAcceptedDeal = false;
-  bool _buyerDealSubscriptionOk = false;
   bool _loadingBuyerDealAccess = false;
 
   bool get _isGuest => widget.currentUserId == 'guest';
@@ -360,9 +359,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final startedAt = _resolvedContractStartedAt;
     if (startedAt != null &&
         !DateTime.now().toUtc().isBefore(
-              startedAt
-                  .toUtc()
-                  .add(const Duration(hours: 72)),
+              startedAt.toUtc().add(const Duration(hours: 72)),
             )) {
       return false;
     }
@@ -566,9 +563,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final startedAt = _resolvedContractStartedAt;
     if (startedAt != null &&
         !DateTime.now().toUtc().isBefore(
-              startedAt
-                  .toUtc()
-                  .add(const Duration(hours: 72)),
+              startedAt.toUtc().add(const Duration(hours: 72)),
             )) {
       return false;
     }
@@ -614,8 +609,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       !_isPartyMarketerOnListing &&
       !_allowMarketingOfferEffective;
 
-  bool get _publicBuyerMayChatMarketer =>
-      _viewerOwnerAcceptedDeal && _buyerDealSubscriptionOk;
+  bool get _publicBuyerMayChatMarketer => _viewerOwnerAcceptedDeal;
 
   /// إعلان مُغلق للسوق: لا مراسلة عامة بعد البيع/الإغلاق أو الحذف.
   bool get _listingClosedForPublicContact {
@@ -694,13 +688,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         userId: uid,
         propertyId: _property.id,
       );
-      final gate = context.read<AppSubscriptionGate>();
-      await gate.refresh(force: false);
       if (!mounted) return;
       setState(() {
         _viewerInCartForListing = inCart;
         _viewerOwnerAcceptedDeal = accepted;
-        _buyerDealSubscriptionOk = gate.canCompleteMarketDeal;
         _loadingBuyerDealAccess = false;
       });
     } catch (_) {
@@ -1072,7 +1063,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   String _formatPartyDistanceKm(double km) {
     if (!km.isFinite) {
-      return widget.isAr ? 'المسافة غير متوفرة بعد' : 'Distance not available yet';
+      return widget.isAr
+          ? 'المسافة غير متوفرة بعد'
+          : 'Distance not available yet';
     }
     final shown = km < 1
         ? (widget.isAr ? 'أقل من 1 كم' : 'Under 1 km')
@@ -1120,12 +1113,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           ),
         );
       } else {
-        final city = (peer?['city'] ??
-                peer?['city_ar'] ??
-                peer?['city_en'] ??
-                '')
-            .toString()
-            .trim();
+        final city =
+            (peer?['city'] ?? peer?['city_ar'] ?? peer?['city_en'] ?? '')
+                .toString()
+                .trim();
         if (city.isNotEmpty) {
           line = widget.isAr ? 'موقع الجهة: $city' : 'Party location: $city';
         }
@@ -1394,7 +1385,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       if (approve) await _reloadPropertyMedia();
       await _loadPhotoShootReviews();
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             approve
@@ -1409,7 +1401,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -1514,7 +1507,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
       await _loadPhotoShootReviews();
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             widget.isAr
@@ -1525,7 +1519,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -2176,7 +2171,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   void _snack(String msg, {bool isError = false}) {
     if (!mounted) return;
     final cs = Theme.of(context).colorScheme;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: isError ? cs.error : null,
@@ -2396,32 +2392,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               : 'Add the listing to My deals first. Messaging appears after the owner accepts your deal.',
           isError: true,
         );
-        return;
-      }
-      if (!await SubscriptionGateHelper.ensure(
-        context,
-        isAr: widget.isAr,
-        action: SubscriptionGateAction.completeMarketDeal,
-        onGoSubscribe: () {
-          if (!mounted) return;
-          final lang = widget.isAr ? 'ar' : 'en';
-          unawaited(
-            Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(
-                  name: '/propertyDetails/subscriptions',
-                ),
-                builder: (_) => SubscriptionsRootScreen(
-                  lang: lang,
-                  accountType: '',
-                  embedAppBar: false,
-                  marketOfferPlansOnly: true,
-                ),
-              ),
-            ),
-          );
-        },
-      )) {
         return;
       }
       if (!mounted) return;
@@ -3972,7 +3942,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       );
       if (mine.isEmpty) {
         if (!mounted) return;
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               widget.isAr
@@ -4041,14 +4012,16 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         comment: comment.text.trim(),
       );
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(widget.isAr ? 'تم حفظ التقييم' : 'Rating saved'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(content: Text(e.toString())),
       );
     }
@@ -5218,7 +5191,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       '20_plus' => isAr ? 'أكثر من 20 سنة' : 'More than 20 years',
       _ => age,
     };
-    row(Icons.auto_awesome_outlined, isAr ? 'عمر العقار' : 'Property age', ageLabel);
+    row(Icons.auto_awesome_outlined, isAr ? 'عمر العقار' : 'Property age',
+        ageLabel);
 
     final bounds = g['parcel_boundaries'];
     if (bounds is Map) {
@@ -5227,6 +5201,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         final v = pick(bounds[key]);
         if (v.isNotEmpty) parts.add(isAr ? '$ar: $v' : '$en: $v');
       }
+
       side('north', 'شمال', 'North');
       side('south', 'جنوب', 'South');
       side('east', 'شرق', 'East');
@@ -5309,28 +5284,34 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     one('units_count', Icons.apartment_outlined, 'عدد الوحدات', 'Units');
     one('floors_count', Icons.domain_outlined, 'عدد الأدوار', 'Floors');
     one('street_count', Icons.signpost_outlined, 'عدد الشوارع', 'Streets');
-    one('street_widths', Icons.straighten_outlined, 'عرض الشوارع', 'Street widths');
+    one('street_widths', Icons.straighten_outlined, 'عرض الشوارع',
+        'Street widths');
     one('facade', Icons.explore_outlined, 'الواجهة', 'Facade');
     one('land_use', Icons.landscape_outlined, 'استخدام الأرض', 'Land use');
     one('plan_number', Icons.tag_outlined, 'رقم المخطط', 'Plan number');
     one('parcel_number', Icons.pin_outlined, 'رقم القطعة', 'Parcel number');
     one('plot_area', Icons.square_foot_outlined, 'مساحة الأرض', 'Plot area');
-    one('project_type', Icons.domain_add_outlined, 'نوع المشروع', 'Project type');
+    one('project_type', Icons.domain_add_outlined, 'نوع المشروع',
+        'Project type');
     one('is_corner', Icons.turn_right_outlined, 'قطعة زاوية', 'Corner plot');
     one('has_pool', Icons.pool_outlined, 'مسبح', 'Pool');
     one('has_garden', Icons.yard_outlined, 'حديقة', 'Garden');
     one('has_courtyard', Icons.deck_outlined, 'فناء', 'Courtyard');
     one('has_elevator', Icons.elevator_outlined, 'مصعد', 'Elevator');
-    one('independent_entrance', Icons.door_front_door_outlined, 'مدخل مستقل', 'Private entrance');
+    one('independent_entrance', Icons.door_front_door_outlined, 'مدخل مستقل',
+        'Private entrance');
     one('has_central_ac', Icons.ac_unit_outlined, 'تكييف مركزي', 'Central A/C');
     one('has_split_ac', Icons.air_outlined, 'تكييف سبليت', 'Split A/C');
     one('car_entrance', Icons.garage_outlined, 'مدخل سيارة', 'Car entrance');
     one('internal_stair', Icons.stairs_outlined, 'درج داخلي', 'Internal stair');
-    one('separate_apartment', Icons.meeting_room_outlined, 'شقة مستقلة', 'Separate apartment');
+    one('separate_apartment', Icons.meeting_room_outlined, 'شقة مستقلة',
+        'Separate apartment');
     one('has_driver_room', Icons.person_outline, 'غرفة سائق', 'Driver room');
     one('has_maid_room', Icons.person_outline, 'غرفة خادمة', 'Maid room');
-    one('has_storage_room', Icons.inventory_2_outlined, 'مستودع داخلي', 'Storage room');
-    one('has_loading_dock', Icons.local_shipping_outlined, 'رصيف تحميل', 'Loading dock');
+    one('has_storage_room', Icons.inventory_2_outlined, 'مستودع داخلي',
+        'Storage room');
+    one('has_loading_dock', Icons.local_shipping_outlined, 'رصيف تحميل',
+        'Loading dock');
     one('has_crane', Icons.precision_manufacturing_outlined, 'رافعة', 'Crane');
   }
 
@@ -6116,9 +6097,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 useAppBarStyle: true,
                 homeFeedShowsHiddenOnly: widget.homeFeedShowsHiddenOnly,
                 onShare: _openSystemShare,
-                onHideFromHome: _offerPublicHomeMutations
-                    ? _hideListingFromHomeFeed
-                    : null,
+                onHideFromHome:
+                    _offerPublicHomeMutations ? _hideListingFromHomeFeed : null,
                 onReport: _offerPublicHomeMutations &&
                         ListingPermissionsHelper.shouldOfferPublicListingReport(
                           _property,
@@ -6672,29 +6652,29 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                       ],
                       const SizedBox(height: 12),
                       if (_cleanDescription.isNotEmpty)
-                      _Card(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              widget.isAr ? 'الوصف' : 'Description',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
+                        _Card(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                widget.isAr ? 'الوصف' : 'Description',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _cleanDescription,
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: cs.onSurface,
-                                fontWeight: FontWeight.w600,
-                                height: 1.45,
+                              const SizedBox(height: 8),
+                              Text(
+                                _cleanDescription,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: cs.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.45,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                       if (_showMarketingTrackingEntry) ...[
                         const SizedBox(height: 12),
                         _Card(
@@ -6847,7 +6827,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 if (_showMarketerSubmitOfferButton)
                                   FilledButton.icon(
                                     onPressed: _submitMarketingOfferFromDetails,
-                                    icon: Icon(appGlyph(Icons.edit_note_outlined)),
+                                    icon: Icon(
+                                        appGlyph(Icons.edit_note_outlined)),
                                     label: Text(
                                       widget.isAr
                                           ? 'إرسال طلب تسويق'
@@ -6952,13 +6933,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   ),
                                   const SizedBox(height: 8),
                                   FilledButton.icon(
-                                    onPressed: widget.onPublishMarketingListing ==
-                                            null
-                                        ? null
-                                        : () => unawaited(
-                                              widget
-                                                  .onPublishMarketingListing!(),
-                                            ),
+                                    onPressed:
+                                        widget.onPublishMarketingListing == null
+                                            ? null
+                                            : () => unawaited(
+                                                  widget
+                                                      .onPublishMarketingListing!(),
+                                                ),
                                     icon: const Icon(Icons.public_outlined),
                                     label: Text(
                                       widget.isAr
@@ -6968,13 +6949,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   ),
                                   const SizedBox(height: 8),
                                   TextButton.icon(
-                                    onPressed: widget
-                                                .onReportLicenseMismatch ==
+                                    onPressed: widget.onReportLicenseMismatch ==
                                             null
                                         ? null
                                         : () => unawaited(
-                                              widget
-                                                  .onReportLicenseMismatch!(),
+                                              widget.onReportLicenseMismatch!(),
                                             ),
                                     icon: const Icon(
                                         Icons.report_gmailerrorred_outlined),
@@ -7035,7 +7014,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         ? 'تجاري ✓'
                                         : 'Commercial ✓',
                                   ),
-                                if ((_partyDistanceLine ?? '').trim().isNotEmpty)
+                                if ((_partyDistanceLine ?? '')
+                                    .trim()
+                                    .isNotEmpty)
                                   _Chip(
                                     icon: Icons.social_distance_outlined,
                                     label: _partyDistanceLine!.trim(),
@@ -7267,7 +7248,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                         mode: LaunchMode.externalApplication,
                                       );
                                       if (!ok && mounted) {
-                                        AppNotice.offer(context, 
+                                        AppNotice.offer(
+                                          context,
                                           SnackBar(
                                             content: Text(
                                               widget.isAr
@@ -7605,7 +7587,8 @@ class _InfoRow extends StatelessWidget {
                   final v = copyValue!.trim();
                   await Clipboard.setData(ClipboardData(text: v));
                   if (!context.mounted) return;
-                  AppNotice.offer(context, 
+                  AppNotice.offer(
+                    context,
                     SnackBar(
                       behavior: SnackBarBehavior.floating,
                       content:

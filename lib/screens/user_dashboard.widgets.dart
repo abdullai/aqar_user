@@ -6,9 +6,8 @@ part of 'user_dashboard.dart';
 // الهدف: Widgets مساعدة خاصة بالـ Dashboard مع تمرير جميع الدوال المطلوبة
 //
 // ✅ تعديلات هذا الإصدار:
-// 1) زر "إضافة للسلة" صار يعتمد على canShowCartButton
-//    ويظهر فقط عندما ترسل له الشاشة الرئيسية true
-//    (مثل: المشترين + المعلنين / ويختفي عن صاحب الإعلان + جميع المسوقين).
+// 1) زر الاهتمام بالعقار يظهر للحسابات المسجلة؛ وتتحقق الصلاحية من الملكية
+//    وحالة النشر، لا من نوع الحساب.
 // 2) تحسين ارتفاع بطاقات العقارات داخل الـ Grid حتى لا ينقص أسفل البطاقة.
 // 3) تحسينات بسيطة على الأداء والثبات في العرض.
 
@@ -1424,8 +1423,6 @@ class _HomeMixedTimeline extends StatelessWidget {
     this.onWithdrawPropertyReport,
     this.onRestoreMarketRequest,
     this.markPublishedItemsAsMine = false,
-    this.dealSubscriptionBlocked = false,
-    this.onSubscribeForDeal,
     this.marketRequestApplicantCount,
     this.previouslyOfferedRequest,
   });
@@ -1477,8 +1474,6 @@ class _HomeMixedTimeline extends StatelessWidget {
   final Future<void> Function(MarketPropertyRequestRow r)?
       onRestoreMarketRequest;
 
-  final bool dealSubscriptionBlocked;
-  final VoidCallback? onSubscribeForDeal;
   final int Function(String requestId)? marketRequestApplicantCount;
   final bool Function(String requestId)? previouslyOfferedRequest;
 
@@ -1582,8 +1577,6 @@ class _HomeMixedTimeline extends StatelessWidget {
       onSubmitOffer: onSubmitMarketRequestOffer == null
           ? null
           : () => onSubmitMarketRequestOffer!(r),
-      dealSubscriptionBlocked: dealSubscriptionBlocked,
-      onSubscribeForDeal: onSubscribeForDeal,
       homeFeedShowsHiddenOnly: homeFeedShowsHiddenOnly,
       onRestoreMarketRequest: onRestoreMarketRequest,
       onHomeHideMarketRequest: onHomeHideMarketRequest,
@@ -1720,8 +1713,6 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
     this.onEditMarketRequest,
     this.onCopyMarketRequestWebLink,
     this.onShareMarketRequestFromCard,
-    this.dealSubscriptionBlocked = false,
-    this.onSubscribeForDeal,
     this.dealApplicantCount = 0,
     this.previouslyOffered = false,
   });
@@ -1746,8 +1737,6 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
       onCopyMarketRequestWebLink;
   final Future<void> Function(MarketPropertyRequestRow r)?
       onShareMarketRequestFromCard;
-  final bool dealSubscriptionBlocked;
-  final VoidCallback? onSubscribeForDeal;
   final int dealApplicantCount;
   final bool previouslyOffered;
 
@@ -2076,17 +2065,6 @@ class _MarketRequestListingStyleCard extends StatelessWidget {
 
     final requestFooter = LayoutBuilder(
       builder: (context, c) {
-        if (canSubmitOffer &&
-            dealSubscriptionBlocked &&
-            !request.isInstantPaid &&
-            onSubscribeForDeal != null) {
-          return SubscriptionGateAlertChip(
-            isAr: isAr,
-            action: SubscriptionGateAction.completeMarketDeal,
-            onSubscribe: onSubscribeForDeal!,
-            compact: true,
-          );
-        }
         final mainAction = canSubmitOffer
             ? ElevatedButton.icon(
                 onPressed: onSubmitOffer ?? onOpen,

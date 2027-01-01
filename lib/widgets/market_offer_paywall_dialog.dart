@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/payment/platform_fee_catalog.dart';
 import '../core/gestures/app_keyboard_popups.dart';
 import '../services/individual_market_offer_service.dart';
 
@@ -16,66 +15,100 @@ Future<bool> showMarketOfferPaywallDialog({
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       return AlertDialog(
-        icon: Icon(Icons.lock_outline, color: cs.primary, size: 32),
+        icon: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: cs.primaryContainer,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Icon(
+            Icons.handshake_outlined,
+            color: cs.onPrimaryContainer,
+            size: 28,
+          ),
+        ),
+        iconPadding: const EdgeInsets.only(top: 24, bottom: 12),
         title: Text(
-          isAr ? 'اشتراك عروض السوق مطلوب' : 'Market offers subscription required',
+          isAr ? 'أكملها باشتراك مناسب' : 'Choose a plan to continue',
+          textAlign: TextAlign.center,
+          style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w900,
+              ),
         ),
         content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                isAr
-                    ? allowance.shortStatusAr()
-                    : allowance.shortStatusEn(),
-              ),
-              if (allowance.audience == 'marketing') ...[
-                const SizedBox(height: 12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
                   isAr
-                      ? 'حساب تسويقي: عند نفاد حصة «إتمام الصفقة» تظهر باقات إضافة الصفقات (شهري أو مرة واحدة). اشتراك الباقة الأساسية/الاحترافية/التميز يفتح مسار التسويق حسب نوع الحساب. الحصة تُحسب من تاريخ التفعيل.'
-                      : 'Marketing account: when deal quota runs out, deal top-up plans appear (monthly or one-time). Basic / Professional / Premium unlocks your marketing workflow by account type. Quota starts from activation time.',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-              ],
-              if (allowance.audience != 'marketing') ...[
-              const SizedBox(height: 16),
-              _planTile(
-                ctx,
-                isAr: isAr,
-                title: PlatformFeeCatalog.of(ctx, listen: true)
-                    .instantTitle(isAr: isAr),
-                bullets: isAr
-                    ? const [
-                        'أولوية أسبوع في منطقتك و72 ساعة في باقي المناطق',
-                        'إعلان وطلب وإتمام صفقة — مجاني بدون اشتراك',
-                        'الرصيد غير المستخدم يُسترد قبل النشر',
-                      ]
-                    : const [
-                        '1 week priority in your region, 72h elsewhere',
-                        'Listing, request, and deals — free without subscription',
-                        'Unused credit refundable before publish',
-                      ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isAr
-                      ? 'تنبيه عدالة: الاشتراك يفتح حصة لإتمام الصفقات فقط ولا يضمن إغلاق أي صفقة. الاختيار يبقى لصاحب الطلب. التفعيل يُحسب من وقت وتاريخ أول اشتراك بدقة.'
-                      : 'Fairness: subscription grants deal quota only — no deal is guaranteed. Activation starts at your exact subscription timestamp.',
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                        fontStyle: FontStyle.italic,
+                      ? 'لإرسال عرضك على هذا الطلب، يلزم وجود حصة متاحة ضمن باقة فعّالة أو رصيد لمرة واحدة.'
+                      : 'To send an offer on this request, you need available quota from an active plan or a one-time credit.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                        height: 1.5,
+                        color: cs.onSurfaceVariant,
                       ),
                 ),
-              ),
+                const SizedBox(height: 18),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _periodChip(ctx, isAr ? 'شهري' : 'Monthly'),
+                    _periodChip(ctx, isAr ? 'سنوي' : 'Yearly'),
+                    _periodChip(
+                      ctx,
+                      isAr ? 'مرة واحدة' : 'One-time',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isAr ? 'حالتك الآن' : 'Your current status',
+                        style: Theme.of(ctx).textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurfaceVariant,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isAr
+                            ? allowance.shortStatusAr()
+                            : allowance.shortStatusEn(),
+                        style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  isAr
+                      ? 'ستظهر لك الباقات المتاحة لنوع حسابك وأسعارها قبل الدفع. إتمام العرض لا يضمن قبول الطلب؛ القرار لصاحب الطلب.'
+                      : 'You’ll see plans and prices available for your account before paying. Sending an offer does not guarantee acceptance; the requester chooses.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        height: 1.45,
+                        color: cs.onSurfaceVariant,
+                      ),
+                ),
               ],
-            ],
+            ),
           ),
         ),
         actions: [
@@ -86,7 +119,9 @@ Future<bool> showMarketOfferPaywallDialog({
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.subscriptions_outlined),
-            label: Text(isAr ? 'عرض الباقات والدفع' : 'View plans & pay'),
+            label: Text(
+              isAr ? 'عرض الباقات المناسبة' : 'View eligible plans',
+            ),
           ),
         ],
       );
@@ -95,43 +130,22 @@ Future<bool> showMarketOfferPaywallDialog({
   return result == true;
 }
 
-Widget _planTile(
-  BuildContext context, {
-  required bool isAr,
-  required String title,
-  required List<String> bullets,
-}) {
+Widget _periodChip(BuildContext context, String label) {
   final cs = Theme.of(context).colorScheme;
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(12),
+  return DecoratedBox(
     decoration: BoxDecoration(
-      border: Border.all(color: cs.outlineVariant),
-      borderRadius: BorderRadius.circular(10),
+      color: cs.primaryContainer,
+      borderRadius: BorderRadius.circular(999),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: cs.primary,
-              ),
-        ),
-        const SizedBox(height: 6),
-        for (final b in bullets)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('• ', style: TextStyle(color: cs.primary)),
-                Expanded(child: Text(b)),
-              ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: cs.onPrimaryContainer,
+              fontWeight: FontWeight.w800,
             ),
-          ),
-      ],
+      ),
     ),
   );
 }

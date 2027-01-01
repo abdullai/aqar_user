@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../config/app_config.dart';
-import '../workflow/app_role_helper.dart';
 import '../../services/individual_market_offer_service.dart';
 import '../../services/subscription_service.dart';
+import '../config/app_config.dart';
+import '../workflow/app_role_helper.dart';
 import 'listing_requests_allowance.dart';
 import 'marketing_subscription_access.dart';
 import 'subscription_billing_context.dart';
@@ -46,23 +46,11 @@ class AppSubscriptionGate extends ChangeNotifier {
   bool get isMarketingAccount =>
       AppRoleHelper.isMarketingAccountType(accountType);
 
-  /// إتمام صفقة على طلبات الرئيسية — يحتاج حصة اشتراك لكل حساب مسجل.
+  /// تقديم عرض على طلب من الرئيسية — يتطلب حصة صالحة لكل أنواع الحسابات.
   bool get canCompleteMarketDeal {
-    if (AppConfig.devBypassSubscriptionGate) return true;
-    if (isGuest) return false;
-    if (!dealCompletionSubscriptionRequired) return true;
-    // أثناء التحميل لا نمنع الزر حتى لا تومض شاشة الاشتراك خطأً.
-    if (!loaded) return true;
-    final a = marketOfferAllowance;
-    if (a == null) return false;
-    return a.canSubmitNow;
-  }
-
-  /// هل نُظهر زر «اشترك» بدل «إتمام الصفقة» على بطاقة طلب في الرئيسية؟
-  bool get shouldShowSubscribeInsteadOfDeal {
     if (isGuest) return false;
     if (!loaded) return false;
-    return !canCompleteMarketDeal;
+    return marketOfferAllowance?.canSubmitNow == true;
   }
 
   /// نشر «طلب عقاري» — قواعده مستقلة عن حصة إتمام الصفقة.
@@ -316,8 +304,7 @@ class AppSubscriptionGate extends ChangeNotifier {
             dealCompletionSubscriptionRequired =
                 gateRaw['subscription_required'] as bool;
           } else {
-            dealCompletionSubscriptionRequired =
-                gateRaw['enabled'] == false;
+            dealCompletionSubscriptionRequired = gateRaw['enabled'] == false;
           }
         }
       } catch (_) {

@@ -56,9 +56,9 @@ mixin MarketingStateMixin on State<UserDashboard> {
   /// تبويب السلة في الشريط السفلي — لكل المسجّلين (عرض الحالة والوصول).
   bool get _showBottomNavCart => !_isGuest;
 
-  /// حجز «إضافة للسلة» من البطاقات: لا يُفعّل لحسابات التسويق/المؤسسة.
+  /// يمكن لكل حساب مسجّل تقديم اهتمام على إعلان عقاري.
   bool get _cartReservationFeaturesEnabled =>
-      !_isGuest && !_isMarketingAccountType;
+      !_isGuest;
 
   /// تبويب «إدارتي» في الشريط السفلي (لوحة المنشأة/المسوّق/المعلن الفردي).
   bool get _showBottomNavMyDeskSlot {

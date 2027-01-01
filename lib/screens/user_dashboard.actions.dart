@@ -2,6 +2,77 @@
 
 part of 'user_dashboard.dart';
 
+class _MarketOfferAllowanceSummary extends StatelessWidget {
+  const _MarketOfferAllowanceSummary({
+    required this.allowance,
+    required this.isAr,
+    required this.hasOrganizationBilling,
+  });
+
+  final IndividualMarketOfferAllowance allowance;
+  final bool isAr;
+  final bool hasOrganizationBilling;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final showBalance =
+        !hasOrganizationBilling && allowance.audience != 'marketing';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isAr ? 'حصة إتمام الصفقة' : 'Deal allowance',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (showBalance)
+            Text(
+              allowance.isUnlimited
+                  ? (isAr ? 'الحصة المتاحة: غير محدودة' : 'Available: unlimited')
+                  : (isAr
+                      ? 'المتبقي: ${allowance.remaining} · المستخدم من الرصيد الحالي: ${allowance.used}'
+                      : 'Remaining: ${allowance.remaining} · Used from current balance: ${allowance.used}'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          else
+            Text(
+              isAr
+                  ? 'يتحقق الخادم من أهلية حسابك والحصة المتاحة عند إرسال العرض.'
+                  : 'The server checks your account eligibility and available allowance when the offer is submitted.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            isAr
+                ? 'قد تُستهلك حصة واحدة عند إرسال العرض بنجاح، وليس عند فتح هذه النافذة. يتحقق الخادم من الرصيد وقت الإرسال وقد يتغير قبل ذلك.'
+                : 'One credit may be used when the offer is submitted successfully, not when this window opens. The server checks the balance on submission, and it may change before then.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 extension _UserDashboardStateActions on _UserDashboardState {
   // =========================
   // Navigation / actions
@@ -17,6 +88,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
       if (mounted) {
         _ss(() => _nestedShellTitle = nestedTitle);
       }
+
       final nav = _dashboardBodyNavKey.currentState;
       if (nav == null) {
         // احتياط نادر قبل جاهزية المفتاح.
@@ -433,8 +505,12 @@ extension _UserDashboardStateActions on _UserDashboardState {
       onGuestRequiresAuth: _isGuest ? _showLoginDialog : null,
       onGuestPayOfferUnlock:
           _isGuest ? () => _guestPayUnlockFlow('offer', targetTab: 2) : null,
-      onSubscriptionRequiredForOffer:
-          _isGuest ? null : () => _openSubscriptionsHubForMarketOffer(row.id),
+      onSubscriptionRequiredForOffer: _isGuest
+          ? null
+          : () => _openSubscriptionsHubForMarketOffer(
+                row.id,
+                resumeAfterPurchase: false,
+              ),
       accountType: _accountType,
       organizationId: oid,
     );
@@ -442,18 +518,27 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   /// Paywall → اشتراكات ومدفوعات. يُرجع true إذا عاد المستخدم بصلاحية تقديم عرض.
   Future<bool> _openSubscriptionsHubForMarketOffer(
-      String marketRequestId) async {
+    String marketRequestId, {
+    bool resumeAfterPurchase = true,
+  }) async {
     final isMarketing = _isMarketingAccountType;
+    final oid = await _marketingSubscriptionOrganizationId();
+    final allowance = await IndividualMarketOfferService(_sb).currentAllowance(
+      accountType: _accountType,
+      organizationId: oid,
+    );
     await _pushSubscriptionsHubForPaidActionResume(
       MarketingSubscriptionResumeIntent(
         kind: MarketingSubscriptionResumeKind.submitOffer,
         requestId: marketRequestId,
       ),
       initialIndex: 0,
-      marketOfferPlansOnly: isMarketing,
+      marketOfferPlansOnly: isMarketing && allowance.hasSubscription,
+      organizationId: oid,
+      organizationIdResolved: true,
+      resumeAction: resumeAfterPurchase,
     );
     SubscriptionService.invalidateSubscriptionCache();
-    final oid = await _marketingSubscriptionOrganizationId();
     final allow = await IndividualMarketOfferService(_sb).currentAllowance(
       accountType: _accountType,
       organizationId: oid,
@@ -1577,7 +1662,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
                     : () {
                         final reason = controller.text.trim();
                         if (reason.isEmpty) {
-                          AppNotice.offer(context, 
+                          AppNotice.offer(
+                            context,
                             SnackBar(
                               behavior: SnackBarBehavior.floating,
                               content: Text(
@@ -1590,7 +1676,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
                           return;
                         }
                         if (reason.length < 5) {
-                          AppNotice.offer(context, 
+                          AppNotice.offer(
+                            context,
                             SnackBar(
                               behavior: SnackBarBehavior.floating,
                               content: Text(
@@ -1711,7 +1798,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
       );
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(e.toString()),
           behavior: SnackBarBehavior.floating,
@@ -1727,7 +1815,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
     await Clipboard.setData(ClipboardData(text: uri.toString()));
     if (!mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           widget.isAr ? 'تم نسخ رابط الإعلان' : 'Listing link copied',
@@ -1744,7 +1833,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
     await Clipboard.setData(ClipboardData(text: uri.toString()));
     if (!mounted) return;
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           widget.isAr ? 'تم نسخ رابط الطلب' : 'Request link copied',
@@ -1786,7 +1876,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
       );
     } catch (e) {
       if (!mounted) return;
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(e.toString()),
           behavior: SnackBarBehavior.floating,
@@ -1809,12 +1900,6 @@ extension _UserDashboardStateActions on _UserDashboardState {
             : 'You cannot reserve your own listing',
         isError: true,
       );
-      return;
-    }
-
-    if (!await _ensureSubscriptionGate(
-      SubscriptionGateAction.completeMarketDeal,
-    )) {
       return;
     }
 
@@ -1897,21 +1982,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
   Future<void> _completeDealFromMarketRequestHome(
     MarketPropertyRequestRow row,
   ) async {
-    final isInstant = row.isInstantPaid;
-
     if (_isGuest) {
       _showLoginDialog();
-      return;
-    }
-
-    if (_isMarketingAccountType) {
-      _showNotification(
-        widget.isAr ? 'غير مسموح' : 'Not allowed',
-        widget.isAr
-            ? 'حساب التسويق لا يمكنه استخدام «صفقاتي».'
-            : 'Marketing accounts cannot use My deals.',
-        isError: true,
-      );
       return;
     }
 
@@ -1920,57 +1992,65 @@ extension _UserDashboardStateActions on _UserDashboardState {
       return;
     }
 
-    final draft = await _showMarketRequestCompleteDealDialog(row);
-    if (draft == null || !mounted) return;
-
-    if (!isInstant &&
-        _isMarketingAccountType &&
-        !await _ensureSubscriptionGate(
-          SubscriptionGateAction.completeMarketDeal,
-          resume: MarketingSubscriptionResumeIntent(
-            kind: MarketingSubscriptionResumeKind.submitOffer,
-            requestId: row.id,
-          ),
-        )) {
+    final used = await DealCompletionInbox.activeDealCount(_sb);
+    if (!mounted) return;
+    if (DealInventoryPolicy.dealsAtCap(used)) {
+      await showDealSlotCapDialog(
+        context: context,
+        used: used,
+        max: DealInventoryPolicy.maxActiveDeals,
+      );
       return;
     }
 
-    String? oid;
-    if (_isMarketingAccountType) {
-      oid = await _marketingSubscriptionOrganizationId();
+    final oid = await _marketingSubscriptionOrganizationId();
+    final offerService = IndividualMarketOfferService(_sb);
+    var allowance = await offerService.currentAllowance(
+      accountType: _accountType,
+      organizationId: oid,
+    );
+    if (!mounted) return;
+    if (!allowance.ok) {
+      _showNotification(
+        widget.isAr ? allowance.shortStatusAr() : allowance.shortStatusEn(),
+        '',
+        isError: true,
+      );
+      return;
     }
-
-    if (!isInstant && _isMarketingAccountType) {
-      var allow = _subscriptionGate.marketOfferAllowance ??
-          await IndividualMarketOfferService(_sb).currentAllowance(
-            accountType: _accountType,
-            organizationId: oid,
-          );
+    if (!allowance.canSubmitNow) {
+      final goPlans = await showMarketOfferPaywallDialog(
+        context: context,
+        isAr: widget.isAr,
+        allowance: allowance,
+      );
+      if (!mounted || !goPlans) return;
+      await _openSubscriptionsHubForMarketOffer(
+        row.id,
+        resumeAfterPurchase: false,
+      );
       if (!mounted) return;
-      if (!allow.canSubmitNow) {
-        final goPay = await showMarketOfferPaywallDialog(
-          context: context,
-          isAr: widget.isAr,
-          allowance: allow,
+      allowance = await offerService.currentAllowance(
+        accountType: _accountType,
+        organizationId: oid,
+      );
+      if (!mounted) return;
+      if (!allowance.ok || !allowance.canSubmitNow) {
+        _showNotification(
+          widget.isAr ? allowance.shortStatusAr() : allowance.shortStatusEn(),
+          '',
+          isError: true,
         );
-        if (!mounted || !goPay) return;
-        final didSubscribe = await _openSubscriptionsHubForMarketOffer(row.id);
-        if (!mounted || !didSubscribe) return;
-        allow = await IndividualMarketOfferService(_sb).currentAllowance(
-          accountType: _accountType,
-          organizationId: oid,
-        );
-        if (!mounted) return;
-        if (!allow.canSubmitNow) {
-          _showNotification(
-            widget.isAr ? allow.shortStatusAr() : allow.shortStatusEn(),
-            '',
-            isError: true,
-          );
-          return;
-        }
+        return;
       }
     }
+
+    final draft = await _showMarketRequestCompleteDealDialog(
+      row,
+      allowance: allowance,
+      hasOrganizationBilling: oid != null,
+    );
+    if (draft == null || !mounted) return;
 
     try {
       final added = await MarketRequestOffersService(_sb).submitOffer(
@@ -2018,8 +2098,10 @@ extension _UserDashboardStateActions on _UserDashboardState {
 
   Future<({String message, double? price})?>
       _showMarketRequestCompleteDealDialog(
-    MarketPropertyRequestRow row,
-  ) async {
+    MarketPropertyRequestRow row, {
+    required IndividualMarketOfferAllowance allowance,
+    required bool hasOrganizationBilling,
+  }) async {
     final msgCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
     final budgetMax = row.budgetMax;
@@ -2051,6 +2133,12 @@ extension _UserDashboardStateActions on _UserDashboardState {
                           fontWeight: FontWeight.w700,
                           height: 1.35,
                         ),
+                  ),
+                  const SizedBox(height: 16),
+                  _MarketOfferAllowanceSummary(
+                    allowance: allowance,
+                    isAr: widget.isAr,
+                    hasOrganizationBilling: hasOrganizationBilling,
                   ),
                   const SizedBox(height: 12),
                   AqarTextField(
@@ -2088,7 +2176,9 @@ extension _UserDashboardStateActions on _UserDashboardState {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dCtx, true),
-                child: Text(widget.isAr ? 'إتمام الصفقة' : 'Complete deal'),
+                child: Text(widget.isAr
+                    ? 'استمرار وإرسال العرض'
+                    : 'Continue and submit offer'),
               ),
             ],
           );
@@ -2470,10 +2560,10 @@ extension _UserDashboardStateActions on _UserDashboardState {
           [_loadCart(force: true), _loadMineAndOffers(force: true)]);
       if (mounted) {
         _ss(() {
-        _cartPaneIndex = _UserDashboardState.dealPaneExcluded;
-        _dealSide = _UserDashboardState.dealSideMine;
-        _dealAsset = _UserDashboardState.dealAssetListings;
-      });
+          _cartPaneIndex = _UserDashboardState.dealPaneExcluded;
+          _dealSide = _UserDashboardState.dealSideMine;
+          _dealAsset = _UserDashboardState.dealAssetListings;
+        });
         _showNotification(
           widget.isAr ? 'تم الاستبعاد' : 'Applicant excluded',
           widget.isAr
@@ -2579,9 +2669,11 @@ extension _UserDashboardStateActions on _UserDashboardState {
     try {
       await ReservationsService.cancelReservation(id);
       if (!_isCurrentDashboardAccount(uid, epoch)) return;
-      final visible = await saveDealReappearance(_sb, 'listing', propertyId, choice);
+      final visible =
+          await saveDealReappearance(_sb, 'listing', propertyId, choice);
       if (!_isCurrentDashboardAccount(uid, epoch)) return;
-      _ss(() => _commitDealCardBackToHome(propertyId: propertyId, hideListingFinally: visible != true));
+      _ss(() => _commitDealCardBackToHome(
+          propertyId: propertyId, hideListingFinally: visible != true));
       _propertyCache.remove(propertyId);
       unawaited(Future.wait([
         _loadCart(force: true, silent: true),
@@ -2720,7 +2812,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
     );
   }
 
-  Future<void> _withdrawCartMarketOffer(String requestId, String offerId) async {
+  Future<void> _withdrawCartMarketOffer(
+      String requestId, String offerId) async {
     final rid = requestId.trim();
     if (rid.isEmpty) return;
     final ar = widget.isAr;
@@ -2742,7 +2835,8 @@ extension _UserDashboardStateActions on _UserDashboardState {
       return;
     }
 
-    final visible = await saveDealReappearance(_sb, 'request', rid, choice && res['final'] != true);
+    final visible = await saveDealReappearance(
+        _sb, 'request', rid, choice && res['final'] != true);
     if (!_isCurrentDashboardAccount(uid, epoch)) return;
     final isFinal = visible != true;
     _ss(() {
@@ -3200,6 +3294,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     bool marketOfferPlansOnly = false,
     String? organizationId,
     bool organizationIdResolved = false,
+    bool resumeAction = true,
   }) async {
     if (_isGuest) {
       _showLoginDialog();
@@ -3226,7 +3321,7 @@ extension _UserDashboardStateActions on _UserDashboardState {
     if (!mounted) return;
     unawaited(_refreshSubscriptionMenuBadge());
     await _refreshSubscriptionGate(force: true);
-    if (popped != null && popped.isValid) {
+    if (resumeAction && popped != null && popped.isValid) {
       await _resumeMarketingSubscriptionAfterPurchase(popped);
     }
   }

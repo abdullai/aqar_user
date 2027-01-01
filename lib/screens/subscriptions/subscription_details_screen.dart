@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:aqar_user/core/platform/viewport_scroll_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -41,6 +43,8 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
   final _offers = IndividualMarketOfferService(Supabase.instance.client);
   bool _loading = true;
   bool _autoPayBusy = false;
+  int _loadGeneration = 0;
+  StreamSubscription<Map<String, dynamic>>? _subscriptionEventsSub;
   Map<String, dynamic>? _row;
   IndividualMarketOfferAllowance? _offerAllowance;
   Map<String, dynamic>? _listingAllowance;
@@ -51,9 +55,20 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
   void initState() {
     super.initState();
     _load();
+    _subscriptionEventsSub = SubscriptionService.subscriptionEvents.listen((_) {
+      SubscriptionService.invalidateSubscriptionCache();
+      unawaited(_load(silent: true));
+    });
+  }
+
+  @override
+  void dispose() {
+    _subscriptionEventsSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _load({bool silent = false}) async {
+    final generation = ++_loadGeneration;
     if (!silent) setState(() => _loading = true);
     final r = await _svc.getCurrentSubscription(
       organizationId: widget.organizationId,
@@ -65,7 +80,7 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     final listings = await _svc.fetchListingRequestsAllowance(
       organizationId: widget.organizationId,
     );
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _row = r;
       _offerAllowance = offers;
@@ -106,7 +121,8 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     if (!res.ok) {
       final err = res.error ?? '';
       if (err.contains('penalty_required') || err == 'penalty_required') {
-        AppNotice.offer(context, 
+        AppNotice.offer(
+          context,
           SnackBar(
             content: Text(
               _isAr
@@ -118,7 +134,8 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
         );
         return;
       }
-      AppNotice.offer(context, 
+      AppNotice.offer(
+        context,
         SnackBar(
           content: Text(
             _isAr
@@ -129,7 +146,8 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
       );
       return;
     }
-    AppNotice.offer(context, 
+    AppNotice.offer(
+      context,
       SnackBar(
         content: Text(
           desired
@@ -224,30 +242,21 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
     if (_loading) {
       return const DetailPageSkeleton();
     }
-    if (_row == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            t.subscriptionsNoSubscription,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: cs.onSurfaceVariant),
-          ),
-        ),
-      );
-    }
+    final row = _row;
     Map<String, dynamic> plan = {};
-    if (_row!['plan'] is Map) {
-      plan = Map<String, dynamic>.from(_row!['plan'] as Map);
-    } else if (_row!['subscription_plans'] is Map) {
-      plan = Map<String, dynamic>.from(_row!['subscription_plans'] as Map);
+    if (row?['plan'] is Map) {
+      plan = Map<String, dynamic>.from(row!['plan'] as Map);
+    } else if (row?['subscription_plans'] is Map) {
+      plan = Map<String, dynamic>.from(row!['subscription_plans'] as Map);
     }
-    final name = AppBranding.planNameFromRow(plan, isAr: _isAr);
-    final status = _statusLabel('${_row!['status'] ?? ''}');
-    final autoPayEnabled = _row!['auto_pay_enabled'] == true;
-    final cancelRequestedAt = _row!['cancellation_requested_at'];
-    final cancelEffectiveAt = _row!['cancellation_effective_at'];
-    final retentionUsedAt = _row!['retention_discount_used_at'];
+    final name = row == null
+        ? (_isAr ? 'استهلاك الباقات والأرصدة' : 'Plan and credit usage')
+        : AppBranding.planNameFromRow(plan, isAr: _isAr);
+    final status = _statusLabel('${row?['status'] ?? ''}');
+    final autoPayEnabled = row?['auto_pay_enabled'] == true;
+    final cancelRequestedAt = row?['cancellation_requested_at'];
+    final cancelEffectiveAt = row?['cancellation_effective_at'];
+    final retentionUsedAt = row?['retention_discount_used_at'];
     final offers = _offerAllowance;
     final listings = _listingAllowance;
 
@@ -267,32 +276,34 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          SubscriptionUiHelpers.section(
-            context: context,
-            title: name,
-            children: [
-              SubscriptionUiHelpers.tableRow(
-                context: context,
-                label: t.subscriptionsStatus,
-                value: status,
-              ),
-              SubscriptionUiHelpers.tableRow(
-                context: context,
-                label: _isAr ? 'دورة الفوترة' : 'Billing cycle',
-                value: SubscriptionUiHelpers.billingCycleStatusLine(
-                  isAr: _isAr,
-                  row: _row,
-                ),
-                emphasize: true,
-              ),
-              if (cancelEffectiveAt != null)
+          if (row != null) ...[
+            SubscriptionUiHelpers.section(
+              context: context,
+              title: name,
+              children: [
                 SubscriptionUiHelpers.tableRow(
                   context: context,
-                  label: _isAr ? 'آخر يوم فعّال' : 'Last active day',
-                  value: fmtTs(cancelEffectiveAt),
+                  label: t.subscriptionsStatus,
+                  value: status,
                 ),
-            ],
-          ),
+                SubscriptionUiHelpers.tableRow(
+                  context: context,
+                  label: _isAr ? 'دورة الفوترة' : 'Billing cycle',
+                  value: SubscriptionUiHelpers.billingCycleStatusLine(
+                    isAr: _isAr,
+                    row: row,
+                  ),
+                  emphasize: true,
+                ),
+                if (cancelEffectiveAt != null)
+                  SubscriptionUiHelpers.tableRow(
+                    context: context,
+                    label: _isAr ? 'آخر يوم فعّال' : 'Last active day',
+                    value: fmtTs(cancelEffectiveAt),
+                  ),
+              ],
+            ),
+          ],
           SubscriptionUiHelpers.section(
             context: context,
             title: t.subscriptionsUsageTitle,
@@ -321,9 +332,21 @@ class _SubscriptionDetailsScreenState extends State<SubscriptionDetailsScreen> {
                   _isAr ? 'لا تتوفر بيانات استهلاك بعد.' : 'No usage data yet.',
                   style: SubscriptionUiHelpers.denseBody(context),
                 ),
+              if (row == null &&
+                  offers?.ok == true &&
+                  offers?.hasSubscription != true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _isAr
+                        ? 'لا توجد باقة رئيسية فعّالة أو رصيد عروض لمرة واحدة.'
+                        : 'No active main plan or one-time offer credit.',
+                    style: SubscriptionUiHelpers.denseBody(context),
+                  ),
+                ),
             ],
           ),
-          if (SubscriptionUiHelpers.canModifyAutoPay(_row)) ...[
+          if (row != null && SubscriptionUiHelpers.canModifyAutoPay(row)) ...[
             _autoPayCard(cs, autoPayEnabled),
             const SizedBox(height: 8),
             _cancelCard(

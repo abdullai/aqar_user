@@ -401,7 +401,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen>
     if (widget.marketOfferPlansOnly) {
       visible = plans.where((p) {
         final n = int.tryParse('${p['sort_order'] ?? 0}') ?? 0;
-        return n == 11 || n == 12 || n == 13;
+        return n == 11 || n == 12 || n == 13 || n == 16;
       }).toList();
     }
 
